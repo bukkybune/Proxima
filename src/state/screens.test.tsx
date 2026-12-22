@@ -1,5 +1,5 @@
 import { act, renderRouter, screen, testRouter } from 'expo-router/testing-library';
-import { Alert, Share } from 'react-native';
+import { AccessibilityInfo, Alert, Share } from 'react-native';
 
 import {
   emitAuth,
@@ -14,7 +14,7 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { press, settle, type } from '@/test/helpers';
+import { advance, press, pressAndConfirm, settle, type } from '@/test/helpers';
 import { ERROR_MESSAGES, type PairingStatus } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -53,6 +53,20 @@ describe('/sign-in', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
+  it('offers the confirmation email again when the email is not confirmed', async () => {
+    await open('/sign-in');
+    expect(screen.queryByText('Send it again')).toBeNull();
+    supabase.auth.signInWithPassword.mockResolvedValue({
+      error: { status: 400, code: 'email_not_confirmed' },
+    });
+    await type('Email', ` ${EMAIL}`);
+    await press('Sign in');
+    expect(screen.getByText(ERROR_MESSAGES.email_not_confirmed)).toBeTruthy();
+    await press('Send it again');
+    expect(supabase.auth.resend).toHaveBeenCalledWith({ type: 'signup', email: EMAIL });
+    expect(screen.getByText('Sent.')).toBeTruthy();
+  });
+
   it('checks the email before sending', async () => {
     await open('/sign-in');
     await type('Email', 'ada');
@@ -66,7 +80,7 @@ describe('/sign-up', () => {
   async function fill(name: string, email: string, password: string) {
     await type('Your name', name);
     await type('Email', email);
-    await type('Password', password);
+    await type('Password (at least 8 characters)', password);
     await press('Create account');
   }
 
@@ -113,6 +127,7 @@ describe('/sign-up', () => {
 
   it.each([
     ['   ', EMAIL, 'password', 'name_invalid'],
+    ['\u200b\u3164\u202e\ufe0f', EMAIL, 'password', 'name_invalid'],
     ['a'.repeat(41), EMAIL, 'password', 'name_invalid'],
     ['Ada', 'ada', 'password', 'email_invalid'],
     ['Ada', EMAIL, 'short77', 'weak_password'],
@@ -144,22 +159,56 @@ describe('/pair', () => {
     });
     await open('/pair', unpaired());
     expect(screen.getByText('Hi Ada')).toBeTruthy();
+    expect(
+      screen.getByText('Create a code and send it to one person, or enter the code they sent you.')
+    ).toBeTruthy();
     supabase.rpc.mockResolvedValue(ok(unpaired(true)));
     await press('Create a code');
+    expect(screen.getByRole('alert')).toHaveTextContent('Your code is ready.');
     expect(screen.getByText('K7M4-2RXH')).toBeTruthy();
     expect(screen.getByText(/^Works until .*2026/)).toBeTruthy();
     await press('Share');
     expect(share).toHaveBeenCalledWith({
-      message: 'Pair with me on Proxima. My code is K7M4-2RXH.',
+      message: expect.stringMatching(/^Pair with me on Proxima, .* enter K7M4-2RXH\. It stops/),
     });
   });
 
   it('shows an error and keeps the old code', async () => {
     await open('/pair', unpaired(true));
     supabase.rpc.mockResolvedValue(failed(0));
-    await press('Make a new code');
+    await pressAndConfirm('Make a new code');
     expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
     expect(screen.getByText('K7M4-2RXH')).toBeTruthy();
+  });
+
+  it('asks before it replaces a code', async () => {
+    await open('/pair', unpaired(true));
+    const newer = unpaired(true);
+    newer.invite!.code = '22223333';
+    supabase.rpc.mockResolvedValue(ok(newer));
+    const { question, buttons } = await pressAndConfirm('Make a new code');
+    expect(question).toBe('Make a new code? The old one will stop working.');
+    expect(buttons).toEqual(['Cancel', 'Make new code']);
+    expect(screen.getByText('2222-3333')).toBeTruthy();
+    expect(screen.getByText('Your code is ready.')).toBeTruthy();
+  });
+
+  it('says so when the code runs out on screen', async () => {
+    await open('/pair', unpaired(true));
+    supabase.rpc.mockResolvedValue(ok(unpaired()));
+    await advance(3_000);
+    expect(screen.getByRole('alert')).toHaveTextContent('Your code expired. Create a new one.');
+  });
+
+  it('opens /enter-code once for a double tap', async () => {
+    await open('/pair', unpaired());
+    const button = screen.getByLabelText('I have a code');
+    await act(async () => {
+      button.props.onClick({ nativeEvent: {} });
+      button.props.onClick({ nativeEvent: {} });
+    });
+    expect(screen).toHavePathname('/enter-code');
+    await testRouter.back('/pair');
   });
 
   it('signs out even when Supabase returns an error', async () => {
@@ -210,10 +259,11 @@ describe('/enter-code', () => {
 });
 
 describe('/home', () => {
-  it('shows both people and the date', async () => {
+  it('shows and announces the partner, and shows the date', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
     await open('/home', paired());
-    expect(screen.getByText('Ada')).toBeTruthy();
-    expect(screen.getByText('Tolu')).toBeTruthy();
+    expect(screen.getByText("You're paired with Tolu.")).toBeTruthy();
+    expect(announce).toHaveBeenCalledWith("You're paired with Tolu.", { queue: true });
     expect(screen.getByText(/^Paired since .*2026/)).toBeTruthy();
   });
 
@@ -221,28 +271,23 @@ describe('/home', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     await open('/home', paired());
     await press('Unpair');
-    const [title, message, buttons] = alert.mock.calls[0];
-    expect(`${title} ${message}`).toBe(
-      'Unpair from Tolu? This happens right away for both of you.'
-    );
-    expect(buttons?.map((button) => button.text)).toEqual(['Cancel', 'Unpair']);
+    expect(alert).toHaveBeenCalled();
     expect(supabase.rpc).not.toHaveBeenCalledWith('unpair', undefined);
 
     supabase.rpc.mockResolvedValue(ok(unpaired()));
-    await act(async () => buttons?.[1].onPress?.());
-    await settle();
+    const { question, buttons } = await pressAndConfirm('Unpair');
+    expect(question).toBe(
+      "Unpair from Tolu? This happens right away for both of you. To pair again, you'll need a new code."
+    );
+    expect(buttons).toEqual(['Cancel', 'Unpair']);
     expect(supabase.rpc).toHaveBeenLastCalledWith('unpair', undefined);
     expect(screen).toHavePathname('/pair');
   });
 
   it('refreshes when the partner has already unpaired', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    alert.mockClear();
     await open('/home', paired());
-    await press('Unpair');
     supabase.rpc.mockResolvedValueOnce(refused('not_paired')).mockResolvedValue(ok(unpaired()));
-    await act(async () => alert.mock.calls[0][2]?.[1].onPress?.());
-    await settle();
+    await pressAndConfirm('Unpair');
     expect(screen).toHavePathname('/pair');
   });
 });

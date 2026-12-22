@@ -20,7 +20,7 @@ export default function SignUp() {
       if (!result.ok) return result.error;
       // With a session, the root layout moves on by itself.
       if (result.needsConfirmation) {
-        router.push({ pathname: '/check-email', params: { email: email.trim() } });
+        router.navigate({ pathname: '/check-email', params: { email: email.trim() } });
       }
       return null;
     });
@@ -56,7 +56,7 @@ export default function SignUp() {
       />
       <Field
         ref={passwordField}
-        label="Password"
+        label="Password (at least 8 characters)"
         value={password}
         onChangeText={setPassword}
         secureTextEntry

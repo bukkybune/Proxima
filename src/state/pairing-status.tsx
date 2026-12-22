@@ -29,6 +29,9 @@ type Snapshot = {
 
 const EMPTY: Snapshot = { status: null, loadError: null };
 
+/** After these the last status may be wrong. With `network` the change may have worked. */
+const MAY_BE_OUT_OF_DATE: ErrorCode[] = ['already_paired', 'not_paired', 'network'];
+
 /** One signed-in person's status. A different person gets a new store, so nothing carries over. */
 class PairingStore {
   private snapshot = EMPTY;
@@ -92,12 +95,14 @@ class PairingStore {
     this.changeCount += 1;
     this.changesPending += 1;
     const done = this.changes.then(async () => {
+      // The session that asked for this may have ended while it waited its turn.
+      if (!this.started) return null;
       const result = await request();
       this.changesPending -= 1;
       this.apply(result);
-      const outOfDate =
-        !result.ok && (result.error === 'already_paired' || result.error === 'not_paired');
-      if (outOfDate || (this.loadAfterChange && !result.ok)) void this.loadFresh();
+      if (!result.ok && (this.loadAfterChange || MAY_BE_OUT_OF_DATE.includes(result.error))) {
+        void this.loadFresh();
+      }
       if (this.changesPending === 0) this.loadAfterChange = false;
       return result.ok ? null : result.error;
     });
@@ -188,6 +193,12 @@ export function usePairingStatus(): PairingStatusValue {
   const value = use(PairingStatusContext);
   if (!value) throw new Error('usePairingStatus must be used inside PairingStatusProvider');
   return value;
+}
+
+/** For the screens where a partner may redeem the user's own code at any moment. */
+export function useInvitePolling() {
+  const { status } = usePairingStatus();
+  usePolling(status?.invite ? 3_000 : null);
 }
 
 /** Refreshes on a timer while this screen is showing and the app is open. `null` turns it off. */

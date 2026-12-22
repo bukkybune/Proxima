@@ -17,6 +17,7 @@ export const supabase = {
   rpc: jest.fn<Promise<RpcReply>, [string, Record<string, string>?]>(),
   auth: {
     getSession: jest.fn(),
+    refreshSession: jest.fn(),
     onAuthStateChange: jest.fn(),
     signInWithPassword: jest.fn(),
     signUp: jest.fn(),
@@ -64,6 +65,9 @@ export function resetFakes({ session = null }: { session?: FakeSession | null } 
   const { auth, rpc } = supabase;
   rpc.mockReset().mockResolvedValue(ok(unpaired()));
   auth.getSession
+    .mockReset()
+    .mockImplementation(async () => ({ data: { session: savedSession }, error: null }));
+  auth.refreshSession
     .mockReset()
     .mockImplementation(async () => ({ data: { session: savedSession }, error: null }));
   auth.onAuthStateChange.mockReset().mockImplementation((listener: AuthListener) => {

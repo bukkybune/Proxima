@@ -17,7 +17,7 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { press, settle } from '@/test/helpers';
+import { advance, press, settle } from '@/test/helpers';
 import { ERROR_MESSAGES } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -82,6 +82,17 @@ it('keeps someone signed in when their session cannot be renewed offline', async
   await open();
   expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
   await act(async () => emitAuth('TOKEN_REFRESHED', fakeSession()));
+  expect(screen).toHavePathname('/pair');
+});
+
+it('tries the saved session again by itself, and keeps the message until it works', async () => {
+  const offline = { data: { session: null }, error: new AuthRetryableFetchError('offline', 0) };
+  supabase.auth.getSession.mockResolvedValue(offline);
+  await open();
+  await advance(10_000);
+  expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
+  supabase.auth.getSession.mockResolvedValue({ data: { session: fakeSession() }, error: null });
+  await advance(5_000);
   expect(screen).toHavePathname('/pair');
 });
 
@@ -164,7 +175,7 @@ it('keeps the last status when a later refresh fails', async () => {
   await act(async () => emitAppState('background'));
   await act(async () => emitAppState('active'));
   expect(callsTo('get_my_status')).toBe(2);
-  expect(screen.getByText('Tolu')).toBeTruthy();
+  expect(screen.getByText("You're paired with Tolu.")).toBeTruthy();
 });
 
 it('clears the status, and ignores a late answer, when the user changes', async () => {
@@ -179,7 +190,7 @@ it('clears the status, and ignores a late answer, when the user changes', async 
 
   await act(async () => emitAuth('SIGNED_IN', fakeSession('user-b')));
   expect(screen.getByText('Loading')).toBeTruthy();
-  expect(screen.queryByText('Tolu')).toBeNull();
+  expect(screen.queryByText(/Tolu/)).toBeNull();
   await act(async () => late.resolve(refused('not_signed_in')));
   expect(supabase.auth.signOut).not.toHaveBeenCalled();
   await act(async () => fresh.resolve(ok(unpaired())));

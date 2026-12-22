@@ -26,22 +26,24 @@ export function unpair(): Promise<PairingResponse> {
 
 async function call(name: string, args?: Record<string, string>): Promise<PairingResponse> {
   try {
-    const { data, error, status } = await supabase.rpc(name, args);
-    if (!error) return readResult(data);
-    if (status === 401 && (await refreshIsFailing())) return { ok: false, error: 'network' };
-    return { ok: false, error: requestErrorCode(status) };
+    const before = await supabase.auth.getSession();
+    // An expired session that can't be renewed right now: the person is still signed in.
+    if (isAuthRetryableFetchError(before.error)) return { ok: false, error: 'network' };
+
+    let reply = await supabase.rpc(name, args);
+    if (reply.status === 401) {
+      // The phone's clock may be slow, so that it still trusts a token the server says has expired.
+      const { data, error } = await supabase.auth.refreshSession();
+      if (isAuthRetryableFetchError(error)) return { ok: false, error: 'network' };
+      const sameUser = data.session && data.session.user.id === before.data.session?.user.id;
+      if (!sameUser) return { ok: false, error: 'not_signed_in' };
+      reply = await supabase.rpc(name, args);
+    }
+    if (reply.error) return { ok: false, error: requestErrorCode(reply.status) };
+    return readResult(reply.data);
   } catch {
     return { ok: false, error: 'unexpected' };
   }
-}
-
-/**
- * When a token has expired and can't be renewed because of a bad connection, the client sends the
- * call without it and gets a 401. The person is still signed in, so they must not be signed out.
- */
-async function refreshIsFailing(): Promise<boolean> {
-  const { error } = await supabase.auth.getSession();
-  return isAuthRetryableFetchError(error);
 }
 
 function readResult(value: unknown): PairingResponse {

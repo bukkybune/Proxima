@@ -1,4 +1,5 @@
 import { act, fireEvent, screen } from 'expo-router/testing-library';
+import { Alert } from 'react-native';
 
 /** Lets pending promises finish without moving the clock. */
 export async function settle() {
@@ -20,4 +21,15 @@ export async function press(name: string) {
 
 export async function type(label: string, value: string) {
   await fireEvent.changeText(screen.getByLabelText(label), value);
+}
+
+/** Presses a button that asks first, then the button that confirms. Returns what was asked. */
+export async function pressAndConfirm(name: string) {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  alert.mockClear();
+  await press(name);
+  const [title, message, buttons] = alert.mock.calls[0];
+  await act(async () => buttons?.[1].onPress?.());
+  await settle();
+  return { question: `${title} ${message}`, buttons: buttons?.map((button) => button.text) };
 }

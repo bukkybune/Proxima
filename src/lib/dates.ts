@@ -1,12 +1,15 @@
 /** Postgres sends microseconds, and JavaScript only promises to parse milliseconds. */
-function parse(iso: string): Date {
-  return new Date(iso.replace(/(\.\d{3})\d+/, '$1'));
+export function parseTimestamp(iso: string): number {
+  return Date.parse(iso.replace(/(\.\d{3})\d+/, '$1'));
 }
 
 export function formatDate(iso: string): string {
-  return parse(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return new Date(parseTimestamp(iso)).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 
 export function formatDateTime(iso: string): string {
-  return parse(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(parseTimestamp(iso)).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
 }

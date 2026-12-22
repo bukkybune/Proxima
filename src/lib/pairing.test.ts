@@ -1,7 +1,7 @@
 import { AuthRetryableFetchError } from '@supabase/supabase-js';
 
 import { createInvite, getMyStatus, redeemInvite, unpair } from '@/lib/pairing';
-import { failed, ok, paired, refused, resetFakes, supabase } from '@/test/fake-supabase';
+import { failed, fakeSession, ok, paired, refused, resetFakes, supabase } from '@/test/fake-supabase';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
@@ -48,13 +48,49 @@ it.each([
   expect(await getMyStatus()).toEqual({ ok: false, error });
 });
 
-it('treats a 401 as a network problem when the session could not be renewed', async () => {
-  supabase.rpc.mockResolvedValue(failed(401));
+describe('after a 401', () => {
+  const offline = { data: { session: null }, error: new AuthRetryableFetchError('offline', 0) };
+  beforeEach(() => {
+    resetFakes({ session: fakeSession() });
+    supabase.rpc.mockResolvedValueOnce(failed(401));
+  });
+
+  it('refreshes the session and tries once more', async () => {
+    supabase.rpc.mockResolvedValue(ok(paired()));
+    expect(await redeemInvite('K7M42RXH')).toEqual({ ok: true, data: paired() });
+    expect(supabase.auth.refreshSession).toHaveBeenCalledTimes(1);
+    expect(supabase.rpc).toHaveBeenCalledTimes(2);
+    expect(supabase.rpc).toHaveBeenLastCalledWith('redeem_invite', { p_code: 'K7M42RXH' });
+  });
+
+  it('gives up after a second 401', async () => {
+    supabase.rpc.mockResolvedValue(failed(401));
+    expect(await getMyStatus()).toEqual({ ok: false, error: 'not_signed_in' });
+    expect(supabase.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('is a network problem when the refresh cannot get through', async () => {
+    supabase.auth.refreshSession.mockResolvedValue(offline);
+    expect(await getMyStatus()).toEqual({ ok: false, error: 'network' });
+  });
+
+  it('never tries again as someone else', async () => {
+    supabase.auth.refreshSession.mockResolvedValue({
+      data: { session: fakeSession('user-b') },
+      error: null,
+    });
+    expect(await unpair()).toEqual({ ok: false, error: 'not_signed_in' });
+    expect(supabase.rpc).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('sends nothing when the session has expired and cannot be renewed', async () => {
   supabase.auth.getSession.mockResolvedValue({
     data: { session: null },
     error: new AuthRetryableFetchError('offline', 0),
   });
   expect(await getMyStatus()).toEqual({ ok: false, error: 'network' });
+  expect(supabase.rpc).not.toHaveBeenCalled();
 });
 
 it.each([
