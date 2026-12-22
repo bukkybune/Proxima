@@ -56,8 +56,19 @@ begin
   -- The extra ranges are Unicode spaces that \s can miss, depending on the database locale.
   v_name := regexp_replace(
     new.raw_user_meta_data ->> 'display_name',
-    '[\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+', ' ', 'g');
-  v_name := btrim(left(btrim(v_name), 40));
+    '[\s\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+', ' ', 'g');
+  -- Control, zero-width, direction-changing and filler characters.
+  v_name := regexp_replace(
+    v_name,
+    '[\u0001-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u200b\u200e\u200f'
+    '\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff0-\ufffb'
+    '\U0001bca0-\U0001bca3\U0001d173-\U0001d17a]+', '', 'g');
+  -- Joiners, variation selectors and emoji tags stay, because emoji and scripts such as Persian
+  -- and Hindi need them. They mean nothing with no character before them, so a name cannot start
+  -- with one. That also empties a name made only of them.
+  v_name := regexp_replace(
+    v_name, '^[ \u180b-\u180f\u200c\u200d\ufe00-\ufe0f\U000e0000-\U000e0fff]+', '');
+  v_name := btrim(left(regexp_replace(v_name, ' +', ' ', 'g'), 40));
   insert into public.profiles (id, display_name)
   values (new.id, coalesce(nullif(v_name, ''), 'Friend'));
   return new;
@@ -294,6 +305,13 @@ end;
 $$;
 
 -- Who can run what ----------------------------------------------------------
+
+-- Anything this role adds to public later starts closed, whatever the project's defaults were.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
+alter default privileges in schema public revoke all on functions from anon, authenticated;
+-- Postgres lets PUBLIC run every new function. Only the form without a schema can undo that.
+alter default privileges revoke execute on functions from public;
 
 revoke all on all functions in schema private from public, anon, authenticated;
 
