@@ -52,6 +52,18 @@ describe('names at sign up', () => {
     ['a long name', { display_name: 'x'.repeat(500) }, 'x'.repeat(40)],
     ['a cut that lands on a space', { display_name: `${'x'.repeat(39)} yz` }, 'x'.repeat(39)],
     ['a number', { display_name: 42 }, '42'],
+    ['zero-width characters only', { display_name: '\u200b\u2060\ufeff' }, 'Friend'],
+    ['fillers only', { display_name: '\u3164\u115f\u1160\uffa0\u2800' }, 'Friend'],
+    ['direction changes only', { display_name: '\u202e \u2066\u2069 \u200f' }, 'Friend'],
+    ['joiners and selectors only', { display_name: '\u200d \u200c\ufe0f \u{e0067}' }, 'Friend'],
+    ['more than 40 joiners before a name', { display_name: `${'\u200d'.repeat(50)}Ada` }, 'Ada'],
+    ['a direction change', { display_name: '\u202eAda\u202c \u2067Obi\u2069' }, 'Ada Obi'],
+    ['control characters', { display_name: 'A\u0001d\u007fa\u009f' }, 'Ada'],
+    ['hidden characters between spaces', { display_name: 'Ada \u200b \u3164 Obi \u200b' }, 'Ada Obi'],
+    ['a joined emoji', { display_name: 'Ada 👩\u200d❤\ufe0f\u200d👩' }, 'Ada 👩\u200d❤\ufe0f\u200d👩'],
+    ['a flag made of tags', { display_name: '🏴\u{e0067}\u{e0062}\u{e007f}' }, '🏴\u{e0067}\u{e0062}\u{e007f}'],
+    ['a Persian joiner', { display_name: 'علی\u200cرضا' }, 'علی\u200cرضا'],
+    ['a Hindi joiner', { display_name: 'क्\u200dष' }, 'क्\u200dष'],
     ['accents and emoji', { display_name: 'Bùkọ́lá 🌻' }, 'Bùkọ́lá 🌻'],
   ])('handles %s', async (_, metadata, expected) => {
     const id = await signUpWithMetadata(db, metadata);
@@ -173,6 +185,37 @@ describe('privacy', () => {
       { name: 'redeem_invite', volatility: 'v', ...setup },
       { name: 'unpair', volatility: 'v', ...setup },
     ]);
+  });
+
+  describe('things added to public later', () => {
+    beforeAll(async () => {
+      await db.exec(`
+        create table public.later_table (id integer);
+        create view public.later_view as select 1 as id;
+        create sequence public.later_sequence;
+        create function public.later_function() returns integer language sql as 'select 1';
+      `);
+    });
+    afterAll(async () => {
+      await db.exec(`
+        drop table public.later_table;
+        drop view public.later_view;
+        drop sequence public.later_sequence;
+        drop function public.later_function();
+      `);
+    });
+
+    describe.each(ROLES)('%s', (role) => {
+      it.each([
+        ['read a table', 'select * from public.later_table'],
+        ['write to a table', 'insert into public.later_table values (1)'],
+        ['read a view', 'select * from public.later_view'],
+        ['use a sequence', "select nextval('public.later_sequence')"],
+        ['run a function', 'select public.later_function()'],
+      ])('cannot %s', async (_, sql) => {
+        await expect(runAs(db, role, ada, sql)).rejects.toMatchObject({ code: DENIED });
+      });
+    });
   });
 
   it('never returns an email or a user id', async () => {
