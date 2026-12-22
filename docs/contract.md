@@ -103,7 +103,7 @@ How the rules are enforced:
 
 Both are `plpgsql`, `security definer`, `set search_path = ''`.
 
-1. `private.handle_new_user()`, after insert on `auth.users`, for each row. Creates the profile from `raw_user_meta_data ->> 'display_name'`: collapse whitespace runs to one space, trim, cut to 40 characters, trim again. If nothing is left, use `Friend`. It must never make sign up fail.
+1. `private.handle_new_user()`, after insert on `auth.users`, for each row. Creates the profile from `raw_user_meta_data ->> 'display_name'`: collapse whitespace runs to one space, trim, cut to 40 characters, trim again. Before that, remove control, zero-width, direction-changing and filler characters (such as U+200B, U+202E, U+3164), but keep the joiners inside emoji. If nothing visible is left, use `Friend`. It must never make sign up fail.
 2. `private.sync_pair_members()`, after insert or update on `public.pairs`, for each row. Deletes `pair_members` rows for `new.id`. If `new.ended_at` is null, inserts one row each for `new.user_a` and `new.user_b`.
 
 ## 3. Who can read and write
@@ -208,13 +208,13 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `invalid_code_format` | A code has 8 letters and numbers. Check it and try again. |
 | `code_not_found` | That code doesn't work. Check it, or ask for a new one. |
 | `code_expired` | That code has expired. Ask for a new one. |
-| `own_code` | That's your own code. Enter the one your partner sent you. |
+| `own_code` | That's your own code. Enter the one the other person sent you. |
 | `too_many_attempts` | Too many wrong codes. Wait 15 minutes and try again. |
 | `invalid_credentials` | Wrong email or password. |
 | `email_not_confirmed` | Confirm your email first. Open the link we sent you, then sign in. |
 | `email_taken` | That email already has an account. Sign in instead. |
 | `email_invalid` | Enter a valid email address. |
-| `email_not_allowed` | We can't send email to that address. |
+| `email_not_allowed` | We can't send email to that address. Use a different one. |
 | `weak_password` | Choose a stronger password with at least 8 characters. |
 | `name_invalid` | Enter a name up to 40 characters long. |
 | `rate_limited` | Too many tries. Wait a few minutes and try again. |
@@ -231,16 +231,17 @@ The first eight come from the database. The app produces the rest:
 | Auth `email_address_invalid`, `validation_failed`; or the form's email has no `@` | `email_invalid` |
 | Auth `email_address_not_authorized` | `email_not_allowed` |
 | Auth `weak_password`; or a sign-up password under 8 characters | `weak_password` |
-| Name empty or over 40 characters after trimming | `name_invalid` |
+| Name with no visible character, or over 40 characters after trimming | `name_invalid` |
 | Auth `over_request_rate_limit`, `over_email_send_rate_limit` | `rate_limited` |
 | Auth or function call with status 0 (request never got through) | `network` |
-| Function call with HTTP status 401 | `not_signed_in` |
+| Function call with HTTP status 401 | refresh the session and retry once. Still 401: `not_signed_in`. The refresh itself could not get through: `network` |
 | Anything else, including a function result in an unknown shape | `unexpected` |
 
 What the app does beyond showing the message:
 
 - `already_paired` or `not_paired`: refresh the status, which moves the user to the right screen. This also covers a request that worked but whose reply was lost.
-- `not_signed_in` from a function: sign out on this device.
+- `not_signed_in` from a function: sign out on this device, and show the message on `/sign-in`.
+- `network` after a create, redeem or unpair: refresh the status, because the request may have worked.
 
 ## 7. App
 
@@ -271,12 +272,12 @@ Plain React Native components. Disable a button while its request runs. Show err
 
 | Route | Contents |
 | --- | --- |
-| `/sign-in` | Email, password, "Sign in", link "Create an account". Takes an optional `email` param to prefill. |
-| `/sign-up` | "Your name", email, password, "Create account", link "I already have an account". |
+| `/sign-in` | Email, password, "Sign in", link "Create an account". Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
+| `/sign-up` | "Your name", email, "Password (at least 8 characters)", "Create account", link "I already have an account". |
 | `/check-email` | "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." Also: "Already have an account? Sign in instead." |
-| `/pair` | "Hi {me}". With no code: "Create a code". With one: the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima. My code is XXXX-XXXX."), "Make a new code". Always: "I have a code" and "Sign out". |
-| `/enter-code` | One field, "Pair", and back. No autocorrect; capitals on. |
-| `/home` | Both names, "Paired since {local date}", "Unpair", "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you." with "Cancel" and "Unpair". |
+| `/pair` | "Hi {me}". "Create a code and send it to one person, or enter the code they sent you." With no code: "Create a code". With one: the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Sign up, tap \"I have a code\" and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code" and "Sign out". |
+| `/enter-code` | One field, "Pair", and back. No autocorrect; capitals on. Pasting a whole invite message works: use the `XXXX-XXXX` code found in it. |
+| `/home` | "You're paired with {partner}.", announced on arrival, "Paired since {local date}", "Unpair", "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you. To pair again, you'll need a new code." with "Cancel" and "Unpair". |
 
 ### Auth and email confirmation
 
@@ -292,11 +293,11 @@ Supabase settings: for private testing, turn off "Confirm email". Before anyone 
 
 The app calls `get_my_status()`:
 
-- every **3 seconds** on `/pair` while a live code is showing
+- every **3 seconds** on `/pair` and `/enter-code` while the user has a live code
 - every **15 seconds** on `/home`, to notice an unpair
 - once whenever the app returns to the foreground
 
-Never in the background, and never while another status call is running. If a create, redeem or unpair starts after a poll was sent, throw that poll's answer away.
+Never in the background, and never while another status call is running. If a create, redeem or unpair starts after a poll was sent, throw that poll's answer away. Every request, including reading the reply body, gives up after 15 seconds. A queued action must never run for a different signed-in user than the one who started it.
 
 Why not realtime: the wait is short, polling recovers by itself after a dropped connection, it needs no readable tables, and it can be tested without a live Supabase. Look at realtime again when moods arrive.
 
@@ -334,6 +335,8 @@ PGlite has one connection, so it cannot run two redeems at the same moment. Chec
 Nothing here is built yet. It only explains why the data has this shape.
 
 - Anything shared (moods, pictures, goals, to-dos, nudges, notes, quotes, distance) gets a `pair_id` and the id of the person it belongs to.
-- Its RLS policy checks `pair_members` for the caller and that `pair_id`, so access ends the moment a pair does and pairs never see each other's data.
+- New tables, views and functions start closed: the first migration revokes default privileges. Views use `security_invoker`.
+- Its RLS policy calls a `private` security-definer function that checks `pair_members` for the caller and that `pair_id` (the app has no grant on `pair_members`, so a plain policy would fail), so access ends the moment a pair does and pairs never see each other's data.
 - Personal settings such as quiet hours hang off `profiles`.
+- Before pictures: decide who owns shared items when someone leaves or deletes their account, clean up stored files, use private storage buckets, and move the saved session to encrypted storage.
 - Old `pairs` rows stay so later slices can decide what happens to shared memories after an unpair.
