@@ -1,9 +1,10 @@
-import { act, renderRouter, screen, testRouter } from 'expo-router/testing-library';
+import { act, renderRouter, screen } from 'expo-router/testing-library';
 
 import {
   callsTo,
   CODE,
   emitAppState,
+  emitAuth,
   failed,
   fakeSession,
   ok,
@@ -15,7 +16,7 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { advance, press, settle, type } from '@/test/helpers';
+import { advance, press, pressAndConfirm, settle, type } from '@/test/helpers';
 import type { PairingStatus } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -62,14 +63,22 @@ describe('on /pair', () => {
     expect(polls()).toBe(3);
   });
 
-  it('stops while /enter-code is on top', async () => {
+  it('keeps polling on /enter-code, and moves on when the partner redeems the code', async () => {
     await openWith(unpaired(true));
-    await testRouter.push('/enter-code');
-    await advance(30_000);
-    expect(polls()).toBe(1);
-    await testRouter.back('/pair');
+    await press('I have a code');
     await advance(3_000);
     expect(polls()).toBe(2);
+    supabase.rpc.mockResolvedValue(ok(paired()));
+    await advance(3_000);
+    expect(polls()).toBe(3);
+    expect(screen).toHavePathname('/home');
+  });
+
+  it('does not poll on /enter-code without a code', async () => {
+    await openWith(unpaired());
+    await press('I have a code');
+    await advance(30_000);
+    expect(polls()).toBe(1);
   });
 
   it('keeps going after a failed poll', async () => {
@@ -124,7 +133,7 @@ describe('a poll overtaken by a change', () => {
     const newer = unpaired(true);
     newer.invite!.code = '22223333';
     supabase.rpc.mockResolvedValueOnce(ok(newer));
-    await press('Make a new code');
+    await pressAndConfirm('Make a new code');
     await act(async () => stale.resolve(ok(unpaired(true))));
     expect(screen.getByText('2222-3333')).toBeTruthy();
     expect(screen.queryByText('K7M4-2RXH')).toBeNull();
@@ -151,7 +160,7 @@ describe('a poll overtaken by a change', () => {
     supabase.rpc.mockReturnValueOnce(stale.promise);
     await advance(3_000);
     supabase.rpc.mockReturnValueOnce(change.promise);
-    await press('Make a new code');
+    await pressAndConfirm('Make a new code');
     await act(async () => stale.resolve(ok(paired())));
     expect(screen).toHavePathname('/pair');
     await advance(9_000);
@@ -167,12 +176,81 @@ describe('a poll overtaken by a change', () => {
     supabase.rpc.mockReturnValueOnce(stale.promise);
     await advance(3_000);
     supabase.rpc.mockResolvedValueOnce(refused('already_paired'));
-    await press('Make a new code');
+    await pressAndConfirm('Make a new code');
     expect(polls()).toBe(2);
     supabase.rpc.mockResolvedValue(ok(paired()));
     await act(async () => stale.resolve(ok(unpaired(true))));
     await settle();
     expect(polls()).toBe(3);
     expect(screen).toHavePathname('/home');
+  });
+});
+
+describe('changes', () => {
+  it('run one at a time', async () => {
+    await openWith(unpaired());
+    const first = pending<RpcReply>();
+    supabase.rpc.mockReturnValueOnce(first.promise);
+    await press('Create a code');
+    await press('I have a code');
+    await type('Code', CODE);
+    await press('Pair');
+    expect(callsTo('redeem_invite')).toBe(0);
+    supabase.rpc.mockResolvedValue(ok(paired()));
+    await act(async () => first.resolve(ok(unpaired(true))));
+    await settle();
+    expect(callsTo('redeem_invite')).toBe(1);
+    expect(screen).toHavePathname('/home');
+  });
+
+  it('do not run once the person who queued them has signed out', async () => {
+    await openWith(unpaired());
+    const first = pending<RpcReply>();
+    supabase.rpc.mockReturnValueOnce(first.promise);
+    await press('Create a code');
+    await press('I have a code');
+    await type('Code', CODE);
+    await press('Pair');
+    await act(async () => emitAuth('SIGNED_OUT', null));
+    await act(async () => emitAuth('SIGNED_IN', fakeSession('user-b')));
+    await act(async () => first.resolve(ok(unpaired(true))));
+    await settle();
+    expect(callsTo('redeem_invite')).toBe(0);
+    expect(screen.queryByText('K7M4-2RXH')).toBeNull();
+  });
+
+  it('are followed by the refresh that a return to the app asked for meanwhile', async () => {
+    await openWith(unpaired());
+    const change = pending<RpcReply>();
+    supabase.rpc.mockReturnValueOnce(change.promise);
+    await press('Create a code');
+    await act(async () => emitAppState('background'));
+    await act(async () => emitAppState('active'));
+    expect(polls()).toBe(1);
+    await act(async () => change.resolve(failed(500)));
+    await settle();
+    expect(polls()).toBe(2);
+  });
+
+  it.each([
+    ['create', unpaired(), () => press('Create a code')],
+    [
+      'redeem',
+      unpaired(),
+      async () => {
+        await press('I have a code');
+        await press('Pair');
+      },
+    ],
+    ['unpair', paired(), () => pressAndConfirm('Unpair')],
+  ])('refresh the status when the reply to %s is lost', async (_name, before, change) => {
+    await openWith(before);
+    supabase.rpc
+      .mockResolvedValueOnce(failed(0))
+      .mockResolvedValue(ok(before.pair ? unpaired() : paired()));
+    await change();
+    await settle();
+    expect(polls()).toBe(2);
+    expect(screen).toHavePathname(before.pair ? '/pair' : '/home');
   });
 });

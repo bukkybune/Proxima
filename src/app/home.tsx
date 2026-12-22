@@ -1,4 +1,5 @@
-import { Alert } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, Alert } from 'react-native';
 
 import { AppText, Button, ErrorText, Screen } from '@/components/ui';
 import { formatDate } from '@/lib/dates';
@@ -15,24 +16,34 @@ export default function Home() {
   const leaving = useAction();
   usePolling(POLL_MS);
 
-  if (!status?.pair) return null;
-  const { me, pair } = status;
-  const partner = pair.partner.display_name;
+  const pair = status?.pair;
+  const heading = pair ? `You're paired with ${pair.partner.display_name}.` : null;
 
-  function askToUnpair() {
-    Alert.alert(`Unpair from ${partner}?`, 'This happens right away for both of you.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Unpair', style: 'destructive', onPress: () => void unpairing.run(unpair) },
-    ]);
+  // A live region only reports changes, and this text is there from the start. Queued, so that it
+  // does not cut off the screen's title.
+  useEffect(() => {
+    if (heading) AccessibilityInfo.announceForAccessibilityWithOptions(heading, { queue: true });
+  }, [heading]);
+
+  if (!pair) return null;
+
+  function askToUnpair(partner: string) {
+    Alert.alert(
+      `Unpair from ${partner}?`,
+      "This happens right away for both of you. To pair again, you'll need a new code.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Unpair', style: 'destructive', onPress: () => void unpairing.run(unpair) },
+      ]
+    );
   }
 
   return (
     <Screen>
-      <AppText>{me.display_name}</AppText>
-      <AppText>{partner}</AppText>
+      <AppText>{heading}</AppText>
       <AppText>{`Paired since ${formatDate(pair.paired_at)}`}</AppText>
       <ErrorText code={unpairing.error} />
-      <Button title="Unpair" disabled={unpairing.busy} onPress={askToUnpair} />
+      <Button title="Unpair" disabled={unpairing.busy} onPress={() => askToUnpair(pair.partner.display_name)} />
       <Button
         title="Sign out"
         disabled={leaving.busy}

@@ -10,17 +10,29 @@ export const isConfigured = Boolean(url && anonKey);
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
-/** React Native never times a request out, so one lost in a network change would stop polling for good. */
+/**
+ * React Native never times a request out, so one lost in a network change would stop polling for
+ * good. The body is read here too, because `fetch` resolves before it has arrived.
+ */
 const fetchWithTimeout: typeof fetch = async (input, init) => {
   const controller = new AbortController();
-  const abort = () => controller.abort();
-  const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
-  init?.signal?.addEventListener('abort', abort);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new TypeError('Request timed out'));
+    }, REQUEST_TIMEOUT_MS);
+  });
+  const request = async () => {
+    const response = await fetch(input, { ...init, signal: controller.signal });
+    const body = await response.text();
+    const { status, statusText, headers } = response;
+    return new Response(body || null, { status, statusText, headers });
+  };
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await Promise.race([request(), timeout]);
   } finally {
     clearTimeout(timer);
-    init?.signal?.removeEventListener('abort', abort);
   }
 };
 

@@ -3,13 +3,14 @@ import { useState } from 'react';
 
 import { Button, ErrorText, Field, Screen } from '@/components/ui';
 import { cleanInviteCode } from '@/lib/invite-code';
-import { usePairingStatus } from '@/state/pairing-status';
+import { useInvitePolling, usePairingStatus } from '@/state/pairing-status';
 import { useAction } from '@/state/use-action';
 
 export default function EnterCode() {
   const router = useRouter();
   const canGoBack = useCanGoBack();
   const { redeemInvite } = usePairingStatus();
+  useInvitePolling();
   const { busy, error, run } = useAction();
   const [code, setCode] = useState('');
 

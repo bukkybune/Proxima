@@ -29,6 +29,8 @@ type SessionValue = {
   signOut: (reason?: ErrorCode) => Promise<void>;
 };
 
+const RETRY_MS = 5_000;
+
 const SessionContext = createContext<SessionValue | null>(null);
 
 function fromSession(session: Session | null): SessionState {
@@ -54,8 +56,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const read = useCallback(async () => {
     const saved = await readSavedSession();
-    // An auth event that arrived meanwhile is newer than what was read.
-    setSession((current) => (current.phase === 'loading' ? saved : current));
+    setSession((current) => {
+      if (current.phase === 'loading') return saved;
+      if (current.phase === 'unavailable' && saved.phase !== 'unavailable') return saved;
+      // An auth event that arrived meanwhile is newer than what was read.
+      return current;
+    });
   }, []);
 
   useEffect(() => {
@@ -67,6 +73,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void read();
     return () => data.subscription.unsubscribe();
   }, [read]);
+
+  // After a failure supabase-js answers from memory for a minute, even back online, so asking often
+  // costs nothing and picks up the first real attempt.
+  const unavailable = session.phase === 'unavailable';
+  useEffect(() => {
+    if (!unavailable) return;
+    const timer = setInterval(() => void read(), RETRY_MS);
+    return () => clearInterval(timer);
+  }, [unavailable, read]);
 
   const retry = useCallback(async () => {
     setSession({ phase: 'loading' });
