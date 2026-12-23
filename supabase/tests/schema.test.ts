@@ -6,20 +6,34 @@ import {
   count,
   createInvite,
   dataOf,
+  finishPicture,
   getMyStatus,
   newCode,
   openDb,
   pairUp,
   redeemInvite,
   runAs,
+  sendPicture,
+  setMood,
   signUp,
   signUpWithMetadata,
+  startPicture,
   unpair,
   type Role,
 } from './db';
 
 const ROLES: Role[] = ['anon', 'authenticated'];
-const TABLES = ['invite_codes', 'pair_members', 'pairs', 'profiles', 'redeem_attempts'];
+const TABLES = [
+  'invite_codes',
+  'moods',
+  'pair_members',
+  'pairs',
+  'picture_uploads',
+  'pictures',
+  'profiles',
+  'redeem_attempts',
+];
+const POLICY_FUNCTIONS = ['can_read_picture', 'can_write_picture'];
 const DENIED = '42501';
 
 let db: PGlite;
@@ -124,7 +138,7 @@ describe('privacy', () => {
       await pairUp(db, ada, tolu);
       const { rows } = await db.query<{ name: string }>(
         `select attname as name from pg_attribute
-         where attrelid = $1::regclass and attnum = 1`,
+         where attrelid = $1::regclass and attnum > 0 and attidentity = '' order by attnum limit 1`,
         [`public.${table}`],
       );
       const column = rows[0]!.name;
@@ -148,14 +162,30 @@ describe('privacy', () => {
       expect(rows).toEqual([]);
     });
 
-    it('cannot run or reach anything in private', async () => {
+    it('has no privilege on any sequence', async () => {
+      const { rows } = await db.query(
+        `select sequencename from pg_sequences where schemaname = 'public'
+         and has_sequence_privilege($1, format('%I.%I', schemaname, sequencename), 'usage, select, update')`,
+        [role],
+      );
+      expect(rows).toEqual([]);
+    });
+
+    it('can run only what the storage policies need in private, and reach none of it', async () => {
       const { rows } = await db.query<{ name: string; can_run: boolean }>(
         `select proname as name, has_function_privilege($1, oid, 'execute') as can_run
-         from pg_proc where pronamespace = 'private'::regnamespace`,
+         from pg_proc where pronamespace = 'private'::regnamespace order by proname`,
         [role],
       );
       expect(rows.length).toBeGreaterThanOrEqual(2);
-      expect(rows.filter((row) => row.can_run)).toEqual([]);
+      expect(rows.filter((row) => row.can_run).map((row) => row.name)).toEqual(
+        role === 'authenticated' ? POLICY_FUNCTIONS : [],
+      );
+      for (const name of POLICY_FUNCTIONS) {
+        await expect(runAs(db, role, ada, `select private.${name}('x.jpg')`)).rejects.toMatchObject({
+          code: DENIED,
+        });
+      }
       await expect(runAs(db, role, ada, 'select private.new_code()')).rejects.toMatchObject({ code: DENIED });
       await expect(
         runAs(db, role, ada, 'select private.status_of($1)', [tolu]),
@@ -167,22 +197,30 @@ describe('privacy', () => {
     });
   });
 
-  it.each(['get_my_status()', 'create_invite()', "redeem_invite('22222222')", 'unpair()'])(
-    'does not let anon run %s',
-    async (call) => {
-      await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
-    },
-  );
+  it.each([
+    'get_my_status()',
+    'create_invite()',
+    "redeem_invite('22222222')",
+    'unpair()',
+    "set_mood(null, '🔥', null)",
+    'start_picture()',
+    "finish_picture('x.jpg', null)",
+  ])('does not let anon run %s', async (call) => {
+    await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
+  });
 
-  it('exposes exactly the four functions, each set up as the contract says', async () => {
+  it('exposes exactly the seven functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
     const setup = { definer: true, config: ['search_path=""'] };
     expect(rows).toEqual([
       { name: 'create_invite', volatility: 'v', ...setup },
+      { name: 'finish_picture', volatility: 'v', ...setup },
       { name: 'get_my_status', volatility: 's', ...setup },
       { name: 'redeem_invite', volatility: 'v', ...setup },
+      { name: 'set_mood', volatility: 'v', ...setup },
+      { name: 'start_picture', volatility: 'v', ...setup },
       { name: 'unpair', volatility: 'v', ...setup },
     ]);
   });
@@ -220,7 +258,11 @@ describe('privacy', () => {
 
   it('never returns an email or a user id', async () => {
     const code = await newCode(db, ada);
+    await sendPicture(db, ada);
     const results = [
+      await setMood(db, ada, '🔥', 'hello'),
+      await startPicture(db, tolu),
+      await finishPicture(db, ada, 'x.jpg'),
       await createInvite(db, tolu),
       await redeemInvite(db, tolu, '22222222'),
       await redeemInvite(db, tolu, code),
@@ -230,7 +272,7 @@ describe('privacy', () => {
       await unpair(db, ada),
       await unpair(db, tolu),
     ];
-    expect(results.filter((result) => result.ok)).toHaveLength(5);
+    expect(results.filter((result) => result.ok)).toHaveLength(7);
     const text = JSON.stringify(results);
     expect(text).not.toContain('@');
     for (const id of [ada, tolu, zoe]) expect(text).not.toContain(id);

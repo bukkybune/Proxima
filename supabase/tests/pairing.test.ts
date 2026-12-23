@@ -20,6 +20,8 @@ const CODE = /^[2-9FHKLMRWXY]{8}$/;
 const NOBODYS_CODE = '22222222';
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/;
 const failure = (error: PairingErrorCode) => ({ ok: false, error });
+const partner = (display_name: string) => ({ display_name, mood: null, picture: null });
+const me = (display_name: string) => ({ ...partner(display_name), has_history: false });
 
 let db: PGlite;
 let ada: string;
@@ -67,7 +69,7 @@ describe('get_my_status', () => {
   it('has the exact shape when there is nothing to show', async () => {
     expect(await getMyStatus(db, ada)).toEqual({
       ok: true,
-      data: { me: { display_name: 'Ada' }, pair: null, invite: null },
+      data: { me: me('Ada'), pair: null, invite: null },
     });
   });
 
@@ -76,7 +78,7 @@ describe('get_my_status', () => {
     expect(await getMyStatus(db, ada)).toEqual({
       ok: true,
       data: {
-        me: { display_name: 'Ada' },
+        me: me('Ada'),
         pair: null,
         invite: { code, expires_at: expect.stringMatching(ISO_TIME) },
       },
@@ -97,7 +99,7 @@ describe('create_invite', () => {
     expect(result).toEqual({
       ok: true,
       data: {
-        me: { display_name: 'Ada' },
+        me: me('Ada'),
         pair: null,
         invite: { code: expect.stringMatching(CODE), expires_at: expect.stringMatching(ISO_TIME) },
       },
@@ -163,8 +165,8 @@ describe('redeem_invite', () => {
     expect(result).toEqual({
       ok: true,
       data: {
-        me: { display_name: 'Tolu' },
-        pair: { paired_at: expect.stringMatching(ISO_TIME), partner: { display_name: 'Ada' } },
+        me: me('Tolu'),
+        pair: { paired_at: expect.stringMatching(ISO_TIME), partner: partner('Ada') },
         invite: null,
       },
     });
@@ -172,8 +174,8 @@ describe('redeem_invite', () => {
     expect(await getMyStatus(db, ada)).toEqual({
       ok: true,
       data: {
-        me: { display_name: 'Ada' },
-        pair: { paired_at: dataOf(result).pair!.paired_at, partner: { display_name: 'Tolu' } },
+        me: me('Ada'),
+        pair: { paired_at: dataOf(result).pair!.paired_at, partner: partner('Tolu') },
         invite: null,
       },
     });
@@ -326,7 +328,7 @@ describe('unpair', () => {
     await pairUp(db, zoe, yemi);
     expect(await unpair(db, ada)).toEqual({
       ok: true,
-      data: { me: { display_name: 'Ada' }, pair: null, invite: null },
+      data: { me: me('Ada'), pair: null, invite: null },
     });
     expect(dataOf(await getMyStatus(db, tolu)).pair).toBeNull();
     expect(await unpair(db, tolu)).toEqual(failure('not_paired'));
