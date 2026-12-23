@@ -23,10 +23,10 @@ jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
 const polls = () => callsTo('get_my_status');
 
-async function openWith(status: PairingStatus) {
+async function openWith(status: PairingStatus, initialUrl = '/pair') {
   resetFakes({ session: fakeSession() });
   supabase.rpc.mockResolvedValue(ok(status));
-  await renderRouter('./src/app');
+  await renderRouter('./src/app', { initialUrl });
   await settle();
   expect(polls()).toBe(1);
 }
@@ -90,14 +90,40 @@ describe('on /pair', () => {
   });
 });
 
-it('polls every 15 seconds on /home, and moves on after an unpair', async () => {
-  await openWith(paired());
+describe.each(['/home', '/notes', '/mood', '/settings'])('on %s', (url) => {
+  it('polls every 15 seconds with a code', async () => {
+    await openWith(unpaired(true), url);
+    await advance(14_999);
+    expect(polls()).toBe(1);
+    await advance(1);
+    expect(polls()).toBe(2);
+  });
+
+  it('does not poll without a code', async () => {
+    await openWith(unpaired(), url);
+    await advance(60_000);
+    expect(polls()).toBe(1);
+  });
+});
+
+it('never asks as a guest', async () => {
+  resetFakes();
+  await renderRouter('./src/app');
+  await settle();
+  await advance(60_000);
+  await act(async () => emitAppState('background'));
+  await act(async () => emitAppState('active'));
+  expect(supabase.rpc).not.toHaveBeenCalled();
+});
+
+it('polls every 15 seconds when paired, and moves on after an unpair', async () => {
+  await openWith(paired(), '/picture/them');
   await advance(14_999);
   expect(polls()).toBe(1);
   supabase.rpc.mockResolvedValue(ok(unpaired()));
   await advance(1);
   expect(polls()).toBe(2);
-  expect(screen).toHavePathname('/pair');
+  expect(screen).toHavePathname('/home');
 });
 
 it('stops in the background and refreshes once on return', async () => {
@@ -244,13 +270,14 @@ describe('changes', () => {
     ],
     ['unpair', paired(), () => pressAndConfirm('Unpair')],
   ])('refresh the status when the reply to %s is lost', async (_name, before, change) => {
-    await openWith(before);
+    await openWith(before, before.pair ? '/settings' : '/pair');
     supabase.rpc
       .mockResolvedValueOnce(failed(0))
       .mockResolvedValue(ok(before.pair ? unpaired() : paired()));
     await change();
     await settle();
     expect(polls()).toBe(2);
-    expect(screen).toHavePathname(before.pair ? '/pair' : '/home');
+    expect(screen).toHavePathname(before.pair ? '/settings' : '/home');
+    expect(screen.queryByText('Unpair')).toBeNull();
   });
 });

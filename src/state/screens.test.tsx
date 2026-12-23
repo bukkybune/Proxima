@@ -1,5 +1,5 @@
 import { act, renderRouter, screen, testRouter } from 'expo-router/testing-library';
-import { AccessibilityInfo, Alert, Share } from 'react-native';
+import { Alert, Share } from 'react-native';
 
 import {
   emitAuth,
@@ -128,6 +128,7 @@ describe('/sign-up', () => {
   it.each([
     ['   ', EMAIL, 'password', 'name_invalid'],
     ['\u200b\u3164\u202e\ufe0f', EMAIL, 'password', 'name_invalid'],
+    ['\ue000\u{1d159}', EMAIL, 'password', 'name_invalid'],
     ['a'.repeat(41), EMAIL, 'password', 'name_invalid'],
     ['Ada', 'ada', 'password', 'email_invalid'],
     ['Ada', EMAIL, 'short77', 'weak_password'],
@@ -158,7 +159,6 @@ describe('/pair', () => {
       activityType: undefined,
     });
     await open('/pair', unpaired());
-    expect(screen.getByText('Hi Ada')).toBeTruthy();
     expect(
       screen.getByText('Create a code and send it to one person, or enter the code they sent you.')
     ).toBeTruthy();
@@ -169,7 +169,7 @@ describe('/pair', () => {
     expect(screen.getByText(/^Works until .*2026/)).toBeTruthy();
     await press('Share');
     expect(share).toHaveBeenCalledWith({
-      message: expect.stringMatching(/^Pair with me on Proxima, .* enter K7M4-2RXH\. It stops/),
+      message: expect.stringMatching(/^Pair with me on Proxima, .* Tap Invite, .* enter K7M4-2RXH\. It stops/),
     });
   });
 
@@ -210,15 +210,6 @@ describe('/pair', () => {
     expect(screen).toHavePathname('/enter-code');
     await testRouter.back('/pair');
   });
-
-  it('signs out even when Supabase returns an error', async () => {
-    await open('/pair', unpaired());
-    supabase.auth.signOut.mockResolvedValue({ error: { status: 403 } });
-    await press('Sign out');
-    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
-    expect(screen).toHavePathname('/sign-in');
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
 });
 
 describe('/enter-code', () => {
@@ -258,18 +249,23 @@ describe('/enter-code', () => {
   });
 });
 
-describe('/home', () => {
-  it('shows and announces the partner, and shows the date', async () => {
-    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
-    await open('/home', paired());
-    expect(screen.getByText("You're paired with Tolu.")).toBeTruthy();
-    expect(announce).toHaveBeenCalledWith("You're paired with Tolu.", { queue: true });
+describe('/settings', () => {
+  it('shows both names and the date', async () => {
+    await open('/settings', paired());
+    expect(screen.getByText('Ada and Tolu')).toBeTruthy();
     expect(screen.getByText(/^Paired since .*2026/)).toBeTruthy();
   });
 
-  it('asks before it unpairs', async () => {
+  it('shows one name, and no unpair, when solo', async () => {
+    await open('/settings', unpaired());
+    expect(screen.getByText('Ada')).toBeTruthy();
+    expect(screen.queryByText('Unpair')).toBeNull();
+    expect(screen.queryByText(/^Paired since/)).toBeNull();
+  });
+
+  it('asks before it unpairs, then stays', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    await open('/home', paired());
+    await open('/settings', paired());
     await press('Unpair');
     expect(alert).toHaveBeenCalled();
     expect(supabase.rpc).not.toHaveBeenCalledWith('unpair', undefined);
@@ -281,13 +277,43 @@ describe('/home', () => {
     );
     expect(buttons).toEqual(['Cancel', 'Unpair']);
     expect(supabase.rpc).toHaveBeenLastCalledWith('unpair', undefined);
-    expect(screen).toHavePathname('/pair');
+    expect(screen.queryByText('Unpair')).toBeNull();
   });
 
   it('refreshes when the partner has already unpaired', async () => {
-    await open('/home', paired());
+    await open('/settings', paired());
     supabase.rpc.mockResolvedValueOnce(refused('not_paired')).mockResolvedValue(ok(unpaired()));
     await pressAndConfirm('Unpair');
-    expect(screen).toHavePathname('/pair');
+    expect(screen.queryByText('Unpair')).toBeNull();
+    expect(screen.getByText('Ada')).toBeTruthy();
   });
+
+  it('signs out even when Supabase returns an error', async () => {
+    await open('/settings', unpaired());
+    supabase.auth.signOut.mockResolvedValue({ error: { status: 403 } });
+    await press('Sign out');
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(screen).toHavePathname('/home');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+it.each([
+  ['/goals', 'Goals', "Goals aren't here yet."],
+  ['/memories', 'Memories', "Memories aren't here yet."],
+  ['/notes', 'Notes', "Notes aren't here yet."],
+])('%s shows its title and one line, and nothing made up', async (url, title, line) => {
+  await open(url, paired());
+  const shown = screen.getAllByText(/./).map((text) => text.props.children);
+  expect(shown).toEqual([title, line, 'Home', 'Goals', 'Memories', 'Notes']);
+  expect(screen.queryAllByRole('button')).toEqual([]);
+});
+
+it('moves between tabs from the bottom bar', async () => {
+  await open('/', unpaired());
+  await press('Notes');
+  expect(screen).toHavePathname('/notes');
+  expect(screen.getByRole('tab', { name: 'Notes', selected: true })).toBeTruthy();
+  await press('Home');
+  expect(screen).toHavePathname('/home');
 });
