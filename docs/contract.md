@@ -366,8 +366,9 @@ The app calls `get_my_status()`:
 - a save got no reply, so it may or may not have worked
 - the person's own picture is in the status but not on the phone. One that failed the JPEG check does not count: it is not tried again until a restart.
 - something made before signing up is still waiting to be sent after `network`
+- a reload of the goals failed
 
-Also once whenever the app returns to the foreground. One timer near the root does this, not one per screen. New moods and pictures arrive the same way. For goals the status only says that they changed: see goals.md, section 4.
+Also once whenever the app returns to the foreground, or Home or Goals gets focus. One timer near the root does this, not one per screen. New moods and pictures arrive the same way. For goals the status only says that they changed: see goals.md, section 4.
 
 Never in the background, and never while another status call is running. If a create, redeem, unpair, mood or `finish_picture` starts after a poll was sent, throw that poll's answer away. `start_picture` and the upload do not block polling. Every request, including reading the reply body, gives up after 15 seconds, or 60 for storage, downloads included. A queued action must never run for a different signed-in user than the one who started it.
 
