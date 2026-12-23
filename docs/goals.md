@@ -204,7 +204,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 | `suggest_todo(p_id uuid, p_goal_id uuid, p_words text, p_day integer)` | `gone`, `text_missing`, `text_too_long`, `too_many_suggestions`, `daily_limit` |
 | `answer_suggestion(p_id uuid, p_add boolean)` | `gone`, `too_many_todos`, `daily_limit` |
 | `start_proof(p_todo_id uuid)` | `gone`, `changed`, `daily_limit`, `storage_full` |
-| `move_todo(p_id uuid, p_action text, p_seen timestamptz, p_proof_path text)` | `gone`, `changed`, `picture_not_uploaded` |
+| `move_todo(p_id uuid, p_action text, p_seen timestamptz, p_proof_path text)` | `gone`, `changed`, `picture_not_uploaded`, `too_many_todos` (undo only) |
 
 `start_proof` returns `StartProofResult`. All others return `GoalsResult`, with the caller's full, fresh goals. No result holds a user id, a pair id or an email.
 
@@ -239,7 +239,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 | `check_off` | the other person | waiting, and `p_seen` equals `said_at` | done: `done_at` is now, `checked_by` is the caller |
 | `check_off` | owner, not shared | open | the same |
 | `not_yet` | the other person | waiting, and `p_seen` equals `said_at` | open, as `take_back` |
-| `undo` | whoever checked it off | done, still showing | what it was: `done_at` and `checked_by` null |
+| `undo` | whoever checked it off | done, still showing | what it was: `done_at` and `checked_by` null. Refused with `too_many_todos` when the goal already has 10 not done |
 
 - **Already there:** the caller gets a success if the to-do is already as asked. `check_off` only if they are the one who checked it. `did_it` with a path only if that very proof is attached.
 - **`p_seen`** is the `said_at` on the screen. Without it, someone could check off a second "I did it", with another picture, that they never saw.
