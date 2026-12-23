@@ -82,7 +82,7 @@ describe('when the first load fails', () => {
     expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(screen).toHavePathname('/sign-in');
     expect(screen.queryByRole('alert')).toBeNull();
-    await press('Back');
+    await press('Continue as guest');
     expect(screen).toHavePathname('/home');
     expect(screen.getByText('Hi there')).toBeTruthy();
   });
@@ -146,7 +146,7 @@ describe.each([
     await launch();
     if (!status) {
       expect(screen).toHavePathname('/sign-in');
-      await press('Back');
+      await press('Continue as guest');
     }
     expect(screen).toHavePathname('/home');
     expect(testRouter.canGoBack()).toBe(false);
@@ -183,6 +183,42 @@ describe('signing in as a guest', () => {
     expect(screen.queryByText('Create an account to invite someone.')).toBeNull();
     await signIn();
     expect(screen).toHavePathname('/home');
+  });
+
+  it('has nothing behind the first Sign in, until they go on as a guest', async () => {
+    const exit = jest.spyOn(BackHandler, 'exitApp').mockImplementation(() => {});
+    const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+    const add = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, listener) => {
+      listeners.push(listener);
+      const remove = () => void listeners.splice(listeners.indexOf(listener), 1);
+      return { remove } as ReturnType<typeof BackHandler.addEventListener>;
+    });
+    // The newest listener that takes it wins, as on Android.
+    const pressAndroidBack = async () => {
+      await act(async () => void [...listeners].reverse().some((listener) => listener({} as never)));
+      await settle();
+    };
+    await launch();
+    expect(screen.queryByLabelText('Back')).toBeNull();
+    await pressAndroidBack();
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(screen).toHavePathname('/sign-in');
+
+    // Making an account can still be backed out of, to Sign in.
+    await press('Create an account');
+    await press('Back');
+    expect(screen).toHavePathname('/sign-in');
+    expect(screen.queryByLabelText('Back')).toBeNull();
+
+    await press('Continue as guest');
+    expect(screen).toHavePathname('/home');
+    await press('Sign in');
+    expect(screen.queryByText('Continue as guest')).toBeNull();
+    await press('Back');
+    expect(screen).toHavePathname('/home');
+    expect(exit).toHaveBeenCalledTimes(1);
+    exit.mockRestore();
+    add.mockRestore();
   });
 
   it('forgets Invite when they go back and just sign in', async () => {
@@ -245,7 +281,7 @@ describe('signing in as a guest', () => {
     await testRouter.push('/settings');
     await press('Sign out');
     expect(screen).toHavePathname('/sign-in');
-    await press('Back');
+    await press('Continue as guest');
     await press('Invite');
     await signIn(fakeSession('user-b'));
     expect(screen).toHavePathname('/pair');
@@ -279,7 +315,7 @@ it('moves through every state without a tap', async () => {
   await act(async () => emitAuth('SIGNED_OUT', null));
   await settle();
   expect(screen).toHavePathname('/sign-in');
-  await press('Back');
+  await press('Continue as guest');
   expect(screen.getByText('Hi there')).toBeTruthy();
 });
 
@@ -335,7 +371,7 @@ it('signs out and says why when the server no longer knows the user', async () =
   expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
   expect(screen).toHavePathname('/sign-in');
   expect(screen.getByText(ERROR_MESSAGES.not_signed_in)).toBeTruthy();
-  await press('Back');
+  await press('Continue as guest');
   expect(screen).toHavePathname('/home');
 });
 

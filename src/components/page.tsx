@@ -53,10 +53,16 @@ export function PageTitle({
   );
 }
 
-type FormPageProps = { title: string; children: ReactNode; fallback?: Href };
+type FormPageProps = {
+  title: string;
+  children: ReactNode;
+  fallback?: Href;
+  /** For the first page of all. */
+  hasBack?: boolean;
+};
 
-/** A screen on the page colour, under a wavy header with a way back. Fits above the keyboard. */
-export function FormPage({ title, children, fallback }: FormPageProps) {
+/** A screen on the page colour, under a wavy header, usually with a way back. Fits above the keyboard. */
+export function FormPage({ title, children, fallback, hasBack = true }: FormPageProps) {
   const insets = useSafeAreaInsets();
   const { at } = useBoard();
   const goBack = useGoBack(fallback);
@@ -78,7 +84,7 @@ export function FormPage({ title, children, fallback }: FormPageProps) {
               styles.header,
               { paddingTop: insets.top + at(20), paddingLeft: insets.left + at(18), gap: at(14) },
             ]}>
-            <RoundButton icon="back" label="Back" onPress={goBack} />
+            {hasBack ? <RoundButton icon="back" label="Back" onPress={goBack} /> : null}
             <View style={[styles.fill, { marginTop: -at(5) }]}>
               <PageTitle title={title} />
             </View>

@@ -7,11 +7,12 @@ import { useFonts } from 'expo-font';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
 import { colors } from '@/components/theme';
 import { AppText, Button, ErrorText, FullScreen } from '@/components/ui';
 import { isConfigured } from '@/lib/supabase';
+import { useBackToLeave } from '@/state/back-to-leave';
 import { PairingStatusProvider, StatusPolling, usePairingStatus } from '@/state/pairing-status';
 import { ReduceMotionProvider } from '@/state/reduce-motion';
 import { SessionProvider, useSession } from '@/state/session';
@@ -64,7 +65,7 @@ function HideSplash() {
 
 /** `isLate` once the splash screen has been up for as long as it may. */
 function Navigation({ isLate }: { isLate: boolean }) {
-  const { session, goal, retry: retrySession } = useSession();
+  const { session, goal, isVisiting, retry: retrySession } = useSession();
   const { status, loadError, retry: retryStatus } = usePairingStatus();
   const { ready, isWaiting } = useSharing();
   usePairedAnnouncement();
@@ -125,7 +126,11 @@ function Navigation({ isLate }: { isLate: boolean }) {
           <Stack.Screen name="mood" options={{ title: 'How are you?' }} />
           <Stack.Screen name="new-picture" options={{ title: 'New picture' }} />
           <Stack.Protected guard={!status} redirectTo={afterSignIn}>
-            <Stack.Screen name="sign-in" options={{ title: 'Sign in', animation: hasOpened ? 'default' : 'none' }} />
+            <Stack.Screen name="sign-in" options={{
+                title: 'Sign in',
+                animation: hasOpened ? 'default' : 'none',
+                gestureEnabled: isVisiting,
+              }} />
             <Stack.Screen name="sign-up" options={{ title: 'Create an account' }} />
             <Stack.Screen name="check-email" options={{ title: 'Check your email' }} />
           </Stack.Protected>
@@ -162,18 +167,6 @@ function useVisit(userId: string | null): number {
   const visit = current.userId === null ? current.visit : current.visit + 1;
   setCurrent({ userId, visit });
   return visit;
-}
-
-/** While the screens are covered, Android's Back would move them unseen. It closes the app instead. */
-function useBackToLeave(isCovered: boolean) {
-  useEffect(() => {
-    if (!isCovered) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      BackHandler.exitApp();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [isCovered]);
 }
 
 /**

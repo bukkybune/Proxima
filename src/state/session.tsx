@@ -41,6 +41,9 @@ type SessionValue = {
   /** What they tapped before they had an account. After signing in they go there, or else Home. */
   goal: Goal | null;
   setGoal: (goal: Goal | null) => void;
+  /** They chose to go on without an account. Until then, Sign in has nothing behind it. */
+  isVisiting: boolean;
+  visit: () => void;
   retry: () => Promise<void>;
   signOut: (reason?: ErrorCode) => Promise<void>;
 };
@@ -75,6 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ phase: 'loading' });
   const [notice, setNotice] = useState<ErrorCode | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
+  const [isVisiting, setIsVisiting] = useState(false);
 
   const read = useCallback(async () => {
     const saved = await readSavedSession();
@@ -90,7 +94,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       // INITIAL_SESSION is null both when signed out and when offline, so `read` handles startup.
       if (event === 'INITIAL_SESSION') return;
-      if (!next) setGoal(null);
+      if (!next) {
+        setGoal(null);
+        setIsVisiting(false);
+      }
       setSession((current) => fromSession(next, current));
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sets state only after an await
@@ -122,6 +129,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (reason?: ErrorCode) => {
       setNotice(reason ?? null);
       setGoal(null);
+      setIsVisiting(false);
       const isGone = await supabase.auth.signOut({ scope: 'local' }).then(
         ({ error }) => !error,
         () => false
@@ -140,10 +148,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const clearNotice = useCallback(() => setNotice(null), []);
+  const visit = useCallback(() => setIsVisiting(true), []);
 
   const value = useMemo(
-    () => ({ session, notice, clearNotice, goal, setGoal, retry, signOut }),
-    [session, notice, clearNotice, goal, retry, signOut]
+    () => ({ session, notice, clearNotice, goal, setGoal, isVisiting, visit, retry, signOut }),
+    [session, notice, clearNotice, goal, isVisiting, visit, retry, signOut]
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;
