@@ -9,7 +9,7 @@ import {
   type GuestMood,
   type GuestPicture,
 } from '@/lib/guest-storage';
-import { deleteFile, type PictureBytes } from '@/lib/pictures';
+import { deleteFile, type PictureBytes } from '@/lib/temporary-files';
 
 type GuestSnapshot = { ready: boolean; entry: GuestEntry };
 
@@ -39,17 +39,30 @@ export class GuestStore {
   };
 
   setMood(mood: GuestMood): Promise<void> {
-    return this.change({ mood });
+    return this.replace({ mood });
   }
 
   async setPicture(bytes: PictureBytes, caption: string | null): Promise<void> {
     const file = await saveGuestFile(bytes);
     const takenAt = new Date().toISOString();
-    await this.change({ picture: { file, caption, takenAt, uploadedPath: null } });
+    await this.replace({ picture: { file, caption, takenAt, uploadedPath: null } });
+  }
+
+  /**
+   * A sign-up waits for this email to be confirmed. A newer one takes over, except of what is
+   * hidden, which is someone else's.
+   */
+  async setEmail(email: string): Promise<void> {
+    const { mood, picture, hidden } = this.entry;
+    if ((mood || picture) && !hidden) await this.change({ email });
+  }
+
+  async hide(): Promise<void> {
+    if (!this.entry.hidden) await this.change({ hidden: true });
   }
 
   setOwner(owner: string): Promise<void> {
-    return this.change({ owner });
+    return this.change({ owner, hidden: false });
   }
 
   has(item: GuestMood | GuestPicture): boolean {
@@ -69,6 +82,11 @@ export class GuestStore {
 
   async clear(): Promise<void> {
     if (this.entry !== EMPTY_ENTRY) await this.change(EMPTY_ENTRY);
+  }
+
+  /** What a guest makes takes the place of everything hidden, and is not tied to that email. */
+  private replace(part: Partial<GuestEntry>): Promise<void> {
+    return this.change(this.entry.hidden ? { ...EMPTY_ENTRY, ...part } : part);
   }
 
   private change(part: Partial<GuestEntry>): Promise<void> {

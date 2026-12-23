@@ -6,7 +6,7 @@ import type { PairingStatus } from '@/types/pairing';
 
 /** Stands in for `@/lib/supabase`: jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase')) */
 
-type FakeSession = { access_token: string; user: { id: string } };
+type FakeSession = { access_token: string; user: { id: string; email?: string } };
 type AuthListener = (event: string, session: FakeSession | null) => void;
 export type RpcReply = { data: unknown; error: unknown; status: number };
 
@@ -44,8 +44,12 @@ export function setConfigured(value: boolean) {
 // A getter, so a test can change it after the layout has imported it.
 Object.defineProperty(exports, 'isConfigured', { enumerable: true, get: () => configured });
 
-export function fakeSession(userId = 'user-a', token = `token-${userId}`): FakeSession {
-  return { access_token: token, user: { id: userId } };
+export function fakeSession(
+  userId = 'user-a',
+  token = `token-${userId}`,
+  email = `${userId}@example.com`
+): FakeSession {
+  return { access_token: token, user: { id: userId, email } };
 }
 
 export function emitAuth(event: string, session: FakeSession | null) {

@@ -5,12 +5,15 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 
 import { authErrorCode } from '@/lib/errors';
+import { forgetSession } from '@/lib/secure-session';
 import { supabase } from '@/lib/supabase';
+import { tidyEmail } from '@/lib/text';
 import type { ErrorCode } from '@/types/pairing';
 
 export type SessionState =
@@ -24,6 +27,8 @@ export type SessionState =
       accessToken: string;
       /** They signed up or in just now, instead of opening the app with a saved session. */
       wasGuest: boolean;
+      /** Tidied for comparing. */
+      email: string | null;
     };
 
 type SessionValue = {
@@ -48,7 +53,8 @@ function fromSession(session: Session | null, current?: SessionState): SessionSt
   const wasGuest =
     current?.phase === 'signedOut' ||
     (current?.phase === 'signedIn' && current.userId === userId && current.wasGuest);
-  return { phase: 'signedIn', userId, accessToken: session.access_token, wasGuest };
+  const email = session.user.email ? tidyEmail(session.user.email) : null;
+  return { phase: 'signedIn', userId, accessToken: session.access_token, wasGuest, email };
 }
 
 async function readSavedSession(): Promise<SessionState> {
@@ -81,7 +87,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       // INITIAL_SESSION is null both when signed out and when offline, so `read` handles startup.
-      if (event !== 'INITIAL_SESSION') setSession((current) => fromSession(next, current));
+      if (event === 'INITIAL_SESSION') return;
+      if (!next) setWantsCode(false);
+      setSession((current) => fromSession(next, current));
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sets state only after an await
     void read();
@@ -103,18 +111,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [read]);
 
   const accessToken = session.phase === 'signedIn' ? session.accessToken : null;
+  const latestToken = useRef(accessToken);
+  useEffect(() => {
+    latestToken.current = accessToken;
+  }, [accessToken]);
 
   const signOut = useCallback(
     async (reason?: ErrorCode) => {
       setNotice(reason ?? null);
       setWantsCode(false);
-      try {
-        await supabase.auth.signOut({ scope: 'local' });
-      } catch {
-        // Nothing to do: the session is dropped below either way.
-      }
+      const isGone = await supabase.auth.signOut({ scope: 'local' }).then(
+        ({ error }) => !error,
+        () => false
+      );
+      // Someone may already have signed in again while that was finishing.
+      const isStillTheirs = latestToken.current === null || latestToken.current === accessToken;
+      // This person must not be signed in again at the next launch.
+      if (!isGone && isStillTheirs) await forgetSession().catch(() => {});
       setSession((current) => {
-        // Someone may already have signed in again while the request was finishing.
         const signedInAgain =
           current.phase === 'signedIn' && current.accessToken !== accessToken;
         return signedInAgain ? current : { phase: 'signedOut' };

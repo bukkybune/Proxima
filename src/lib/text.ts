@@ -14,6 +14,11 @@ export function isBlank(text: string): boolean {
   return !text.replace(INVISIBLE, '');
 }
 
+/** The way emails are compared, whatever the keyboard did to them. */
+export function tidyEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 /** Characters as Postgres counts them, so an emoji is one. */
 export function lengthOf(text: string): number {
   return [...text].length;

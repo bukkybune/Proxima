@@ -6,7 +6,7 @@ const NAME = 'sb-example-auth-token';
 const SESSION = JSON.stringify({ access_token: 'secret-token', user: { name: 'Bùkky 🔥' } });
 
 /** A newly opened app: what was in memory is gone. */
-function open() {
+function load() {
   let loaded!: typeof import('@/lib/secure-session');
   jest.isolateModules(() => {
     jest.doMock('@react-native-async-storage/async-storage', () => AsyncStorage);
@@ -14,8 +14,10 @@ function open() {
     jest.doMock('expo-crypto', () => Crypto);
     loaded = jest.requireActual('@/lib/secure-session');
   });
-  return loaded.secureSession;
+  return loaded;
 }
+
+const open = () => load().secureSession;
 
 const saved = () => AsyncStorage.getItem(NAME);
 
@@ -105,4 +107,35 @@ it('removes', async () => {
   await session.setItem(NAME, SESSION);
   await session.removeItem(NAME);
   expect(await session.getItem(NAME)).toBeNull();
+});
+
+describe('when SecureStore always fails', () => {
+  const fail = () => {
+    jest.mocked(SecureStore.getItemAsync).mockRejectedValue(new Error('keystore'));
+  };
+  const get = jest.mocked(SecureStore.getItemAsync).getMockImplementation()!;
+  afterEach(() => {
+    jest.mocked(SecureStore.getItemAsync).mockImplementation(get);
+  });
+
+  it('keeps a new session until the app closes, and writes nothing readable', async () => {
+    fail();
+    const session = open();
+    await session.setItem(NAME, SESSION);
+    expect(await session.getItem(NAME)).toBe(SESSION);
+    expect(await saved()).toBeNull();
+    expect(await open().getItem(NAME)).toBeNull();
+    await session.removeItem(NAME);
+    expect(await session.getItem(NAME)).toBeNull();
+  });
+
+  it('can still forget the session, and starts again with a new key', async () => {
+    await open().setItem(NAME, SESSION);
+    await AsyncStorage.setItem('proxima.guest.v1', 'stays');
+    fail();
+    const { forgetSession } = load();
+    await forgetSession();
+    expect(await AsyncStorage.getAllKeys()).toEqual(['proxima.guest.v1']);
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('proxima.session-key');
+  });
 });

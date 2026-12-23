@@ -10,16 +10,10 @@ jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
 const PICKED = 'file:///mock/cache/picked.jpg';
 const SCAN = [0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0xff, 0x00, 0x33, 0xff, 0xd9];
+const SIZE = [0xff, 0xc0, 0x00, 0x0b, 0x08, 0x03, 0x2a, 0x04, 0x38, 0x01, 0x01, 0x11, 0x00];
 const JFIF = [0xff, 0xe0, 0x00, 0x04, 0x01, 0x02];
 
 const cacheFiles = () => Paths.cache.list().map((item) => item.name);
-
-function pickedAs(width: number, height: number) {
-  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
-    canceled: false,
-    assets: [{ uri: PICKED, width, height }],
-  });
-}
 
 /** Makes the manipulator report these sizes, one per drawing, and save files this large. */
 function draw(drawn: [width: number, height: number][], fileSizes: number[]) {
@@ -59,14 +53,14 @@ const realManipulate = jest.mocked(ImageManipulator.manipulate).getMockImplement
 
 beforeEach(() => {
   resetFakes({ session: fakeSession() });
-  jest.mocked(ImageManipulator.manipulate).mockImplementation(realManipulate);
+  jest.mocked(ImageManipulator.manipulate).mockClear().mockImplementation(realManipulate);
   new File(PICKED).create();
 });
 
 it('removes the location, leaves the picture alone, and leaves no files behind', async () => {
   const result = await pickPicture('library');
   expect(result).toMatchObject({ ok: true });
-  expect([...(result.ok && result.data ? result.data : [])]).toEqual([0xff, 0xd8, ...JFIF, ...SCAN]);
+  expect([...(result.ok && result.data ? result.data : [])]).toEqual([0xff, 0xd8, ...JFIF, ...SIZE, ...SCAN]);
   expect(cacheFiles()).toEqual([]);
   expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith({
     mediaTypes: ['images'],
@@ -75,33 +69,31 @@ it('removes the location, leaves the picture alone, and leaves no files behind',
   });
 });
 
-it.each([
-  [4000, 3000, [{ width: 1080 }]],
-  [3000, 4000, [{ height: 1080 }]],
-  [1080, 700, []],
-  [200, 100, []],
-])('shrinks %d by %d, and never enlarges', async (width, height, expected) => {
+it('is read once, and never larger than it will be sent', async () => {
   const { resizes, compressions } = draw([[1080, 810]], [100]);
-  pickedAs(width, height);
   await pickPicture('library');
-  expect(resizes).toEqual(expected);
+  const bounds = { maxWidth: 1080, maxHeight: 1080 };
+  expect(jest.mocked(ImageManipulator.manipulate).mock.calls).toEqual([[PICKED, bounds]]);
+  expect(resizes).toEqual([]);
   expect(compressions).toEqual([0.7]);
 });
 
-it('shrinks again when the phone gave the size before turning the picture', async () => {
-  const { resizes } = draw([[1080, 1440], [810, 1080]], [100]);
-  pickedAs(4000, 3000);
-  await pickPicture('library');
-  expect(resizes).toEqual([{ width: 1080 }, { height: 1080 }]);
-});
-
-it('tries smaller until it fits', async () => {
-  const { resizes, compressions } = draw([[720, 540]], [MAX_PICTURE_BYTES + 1, MAX_PICTURE_BYTES + 1, 100]);
-  expect(await pickPicture('library')).toMatchObject({ ok: true });
-  expect(resizes).toEqual([{ width: 1080 }, { width: 1080 }, { width: 720 }]);
-  expect(compressions).toEqual([0.7, 0.5, 0.5]);
-  expect(cacheFiles()).toEqual([]);
-});
+it.each([
+  [[1080, 810], { width: 720 }],
+  [[810, 1080], { height: 720 }],
+] as [[number, number], object][])(
+  'tries smaller until it fits, without reading the photo again: %j',
+  async (size, expected) => {
+    const tooBig = MAX_PICTURE_BYTES + 1;
+    const { resizes, compressions } = draw([size, [720, 540]], [tooBig, tooBig, 100]);
+    expect(await pickPicture('library')).toMatchObject({ ok: true });
+    expect(resizes).toEqual([expected]);
+    expect(compressions).toEqual([0.7, 0.5, 0.5]);
+    const read = jest.mocked(ImageManipulator.manipulate).mock.calls.map(([source]) => source);
+    expect(read.filter((source) => source === PICKED)).toHaveLength(1);
+    expect(cacheFiles()).toEqual([]);
+  }
+);
 
 it('gives up on one that never fits', async () => {
   draw([[720, 540]], [MAX_PICTURE_BYTES + 1]);
