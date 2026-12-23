@@ -25,11 +25,13 @@ type HeartProps = {
   isDashed?: boolean;
   /** A few words inside an empty heart. */
   text?: string;
+  /** Next to a name: a thicker frame and no pen line. */
+  isSmall?: boolean;
   children?: ReactNode;
 };
 
 /** Only the drawing. What a screen reader says belongs to whatever holds it. */
-export function Heart({ width, uri, isDashed = false, text, children }: HeartProps) {
+export function Heart({ width, uri, isDashed = false, isSmall = false, text, children }: HeartProps) {
   const clip = useSvgId();
   const scale = width / WIDTH;
   // The line does not get thicker with the heart, as on the boards.
@@ -60,15 +62,17 @@ export function Heart({ width, uri, isDashed = false, text, children }: HeartPro
                 <Path d={SHAPE} />
               </ClipPath>
             </Defs>
-            <Path d={SHAPE} fill={colors.white} stroke={colors.white} strokeWidth={8} strokeLinejoin="round" />
-            <Path
-              d={PEN_LINE}
-              fill="none"
-              stroke={colors.pink}
-              strokeWidth={penWidth / scale}
-              strokeLinecap="round"
-              transform="translate(1 1)"
-            />
+            <Path d={SHAPE} fill={colors.white} stroke={colors.white} strokeWidth={isSmall ? 20 : 8} strokeLinejoin="round" />
+            {isSmall ? null : (
+              <Path
+                d={PEN_LINE}
+                fill="none"
+                stroke={colors.pink}
+                strokeWidth={penWidth / scale}
+                strokeLinecap="round"
+                transform="translate(1 1)"
+              />
+            )}
             <Path d={SHAPE} fill={colors.pink} />
             {uri ? (
               <Image

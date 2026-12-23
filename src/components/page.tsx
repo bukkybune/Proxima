@@ -77,7 +77,7 @@ export function FormPage({ title, children, fallback, hasBack = true }: FormPage
           <HeaderScene
             height={SHORT_HEADER}
             top={insets.top}
-            isCrowded={title.length > ROOM_FOR_DOODLES}
+            doodles={title.length > ROOM_FOR_DOODLES ? 'none' : 'aside'}
           />
           <View
             style={[
