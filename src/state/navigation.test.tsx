@@ -76,6 +76,9 @@ describe('when the first load fails', () => {
     await open();
     await press('Sign out');
     expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(screen).toHavePathname('/sign-in');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await press('Back');
     expect(screen).toHavePathname('/home');
     expect(screen.getByText('Hi there')).toBeTruthy();
   });
@@ -208,7 +211,8 @@ describe('signing in as a guest', () => {
     await signIn();
     await testRouter.push('/settings');
     await press('Sign out');
-    expect(screen).toHavePathname('/home');
+    expect(screen).toHavePathname('/sign-in');
+    await press('Back');
     await press('Invite');
     await signIn(fakeSession('user-b'));
     expect(screen).toHavePathname('/pair');
@@ -241,8 +245,23 @@ it('moves through every state without a tap', async () => {
   await testRouter.push('/settings');
   await act(async () => emitAuth('SIGNED_OUT', null));
   await settle();
-  expect(screen).toHavePathname('/home');
+  expect(screen).toHavePathname('/sign-in');
+  await press('Back');
   expect(screen.getByText('Hi there')).toBeTruthy();
+});
+
+it('offers a guest a way to sign in on Home, and nobody else', async () => {
+  resetFakes();
+  await open();
+  expect(screen).toHavePathname('/home');
+  await press('Sign in');
+  expect(screen).toHavePathname('/sign-in');
+  supabase.rpc.mockResolvedValue(ok(paired()));
+  await act(async () => emitAuth('SIGNED_IN', fakeSession()));
+  await settle();
+  expect(screen).toHavePathname('/home');
+  expect(screen.queryByLabelText('Sign in')).toBeNull();
+  expect(screen.getByLabelText('Settings')).toBeTruthy();
 });
 
 it('keeps the last status when a later refresh fails', async () => {

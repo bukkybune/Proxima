@@ -258,7 +258,7 @@ The first thirteen come from the database. The app produces the rest:
 What the app does beyond showing the message:
 
 - `already_paired` or `not_paired`: refresh the status, which puts the user in the right state. This also covers a request that worked but whose reply was lost.
-- `not_signed_in` from a function: sign out on this device, go to `/sign-in` and show the message there.
+- `not_signed_in` from a function: sign out on this device, go to `/sign-in` and show the message there. A sign-out someone chose goes to `/sign-in` too, without a message.
 - `network` after a create, redeem, unpair, mood or finished picture: refresh the status, because the request may have worked.
 
 ## 7. App
@@ -306,7 +306,7 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 
 | Route | Contents |
 | --- | --- |
-| `/home` | See moods-and-pictures.md. Hearts open `/picture/me` and `/picture/them`; an own heart with no picture opens `/new-picture` instead. A person's own name, words and mood badge open `/mood`. "Invite" goes to `/pair`, or `/sign-up` for a guest. The gear ("Settings") goes to `/settings`. |
+| `/home` | See moods-and-pictures.md. Hearts open `/picture/me` and `/picture/them`; an own heart with no picture opens `/new-picture` instead. A person's own name, words and mood badge open `/mood`. "Invite" goes to `/pair`, or `/sign-up` for a guest. A guest has "Sign in" where the gear is. The gear ("Settings") goes to `/settings`. |
 | `/goals`, `/memories`, `/notes` | The page header and one line. |
 | `/mood` | "How are you?". "Any emoji", the six quick ones, "A few words", "Save", then back. |
 | `/picture/me` | Own picture, caption, "You, {time ago}", button "New picture". |
@@ -329,7 +329,7 @@ Time ago: "just now" under a minute or in the future, "{n} min ago", "{n} hr ago
 - **Confirmation off:** `signUp` returns a session, and the user goes on as in the table above.
 - **Confirmation on:** there is no session. Go to `/check-email`. The link opens in a browser and confirms the account; the user returns and signs in. There is no deep link back in this slice. "Send it again" calls `resend({ type: 'signup', email })`.
 - With confirmation on, signing up with an email that already has an account looks like a success. Supabase does this so nobody can test who has an account. Do not work around it.
-- **Sign out:** `signOut({ scope: 'local' })`, so it works offline and leaves other devices signed in. It **always ends the session on this phone**. If it returns an error or throws, also when secure storage throws, remove the saved session from AsyncStorage directly, drop it from memory and show the guest Home. The person must not be signed in again at the next launch.
+- **Sign out:** `signOut({ scope: 'local' })`, so it works offline and leaves other devices signed in. It **always ends the session on this phone**. If it returns an error or throws, also when secure storage throws, remove the saved session from AsyncStorage directly, drop it from memory. Every open screen closes down to Home, with `/sign-in` on top. The person must not be signed in again at the next launch.
 
 Supabase settings: for private testing, turn off "Confirm email". Before anyone else uses the app, turn it on with your own email sender, because Supabase's built-in one is only for testing. Also set the Site URL to a real page, since that is where the link lands.
 

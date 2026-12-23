@@ -69,7 +69,7 @@ type ButtonProps = {
   onPress: () => void;
   disabled?: boolean;
   /** `main` once per screen at most. `small` and `white` sit next to or on top of something. */
-  kind?: 'main' | 'soft' | 'small' | 'white' | 'link';
+  kind?: 'main' | 'soft' | 'small' | 'white' | 'glass' | 'link';
   style?: StyleProp<ViewStyle>;
 };
 
@@ -87,7 +87,7 @@ export function Button({ title, onPress, disabled = false, kind = 'soft', style 
       <AppText
         style={[
           styles.buttonText,
-          (kind === 'main' || kind === 'small') && styles.onInk,
+          (kind === 'main' || kind === 'small' || kind === 'glass') && styles.onInk,
           kind === 'main' && styles.mainText,
           isLink && styles.linkText,
         ]}>
@@ -195,6 +195,7 @@ const styles = StyleSheet.create({
   soft: { backgroundColor: colors.pink },
   small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },
   white: { minHeight: 46, backgroundColor: colors.white, ...corners(14, 11, 15, 12) },
+  glass: { minHeight: 46, backgroundColor: colors.glass, ...corners(14, 11, 15, 12) },
   link: { minHeight: MIN_TAP },
   buttonText: { fontFamily: fonts.semiBold, textAlign: 'center' },
   mainText: { fontSize: 17 },
