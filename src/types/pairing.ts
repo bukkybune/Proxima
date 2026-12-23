@@ -1,4 +1,5 @@
 // Shared contract types. Owned by the architect: see docs/contract.md before changing anything here.
+import type { GoalErrorCode } from './goals';
 import type { Mood, Picture, SharingErrorCode } from './sharing';
 
 /** Codes from the four pairing functions. `not_signed_in` can come from any function. */
@@ -13,7 +14,7 @@ export type PairingErrorCode =
   | 'too_many_attempts';
 
 /** Every code a database function can return in `error`. */
-export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode;
+export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode | GoalErrorCode;
 
 /** Codes the app produces itself, from Supabase Auth errors, form checks or a failed request. */
 export type AppErrorCode =
@@ -49,9 +50,11 @@ export type PairingStatus = {
   } | null;
   /** The caller's own live code: 8 characters, no dash. null when there is none or it expired. */
   invite: { code: string; expires_at: string } | null;
+  /** Changes whenever get_goals would answer differently. */
+  goals_version: string;
 };
 
-/** What every function returns except start_picture, which returns StartPictureResult. */
+/** What the pairing, mood and picture functions return, except start_picture. */
 export type PairingResult =
   | { ok: true; data: PairingStatus }
   | { ok: false; error: DatabaseErrorCode };
@@ -70,6 +73,13 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   daily_limit: "That's a lot for one day. Try again later.",
   storage_full: "You've used all your space for pictures.",
   picture_not_uploaded: "The picture didn't send. Try again.",
+  gone: "That isn't here any more.",
+  changed: 'That just changed. Take another look.',
+  text_missing: 'Write a few words first.',
+  text_too_long: 'Use up to 60 characters.',
+  too_many_goals: 'You can have 5 goals at a time.',
+  too_many_todos: 'A goal can have 10 to-dos at a time.',
+  too_many_suggestions: 'Wait for an answer to your other ideas first.',
   invalid_credentials: 'Wrong email or password.',
   email_not_confirmed: 'Confirm your email first. Open the link we sent you, then sign in.',
   email_taken: 'That email already has an account. Sign in instead.',
