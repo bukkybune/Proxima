@@ -278,11 +278,13 @@ Nobody is ever stopped at a sign-in or pairing screen. Everyone lives on Home.
 | State | When | Routes allowed | Lands on |
 | --- | --- | --- | --- |
 | Not configured | `isConfigured` is false | none | setup message |
-| Loading | fonts or saved session not read yet, or signed in with no status yet | none | splash, then "Loading" |
+| Loading | fonts or saved session not read yet, or signed in with no status yet | none | the splash screen; "Loading" only after it is gone |
 | Load failed | the saved session could not be renewed, or the first status call failed | none | message, Try again, Sign out |
 | Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email` | `/home` |
 | Solo | session, `pair` is null | everyone's, `/settings`, `/pair`, `/enter-code` | `/home` |
 | Paired | session, `pair` is set | everyone's, `/settings`, `/picture/them` | `/home` |
+
+**The splash screen** stays up at launch until fonts are ready and the first answer is in: no session, the first status, or a failure. It never stays longer than 5 seconds. "Loading" is for a wait past that, and for signing in later.
 
 **Everyone's:** the tabs `/home`, `/goals`, `/memories` and `/notes`, plus `/picture/me`, `/mood` and `/new-picture`. The tabs are a route group with a custom bottom bar; the other routes sit on top of them and have no bar.
 
@@ -292,7 +294,7 @@ Keep the `Stack.Protected` guards and the unguarded `index.tsx`. A route that st
 | --- | --- |
 | Guest signs up or in, and turns out solo | `/pair`, or `/enter-code` if they tapped "I have a code". Back from either is `/home`. |
 | Guest signs up or in, and turns out paired | `/home` |
-| Signed out by the server | `/sign-in` with the message. Back is `/home`. |
+| Signed out by the server | First close every open screen, down to `/home`. Then open `/sign-in` with the message. Back is `/home`, and nothing of the last person is behind it. |
 
 "I have a code" is remembered in memory only, so after a restart the person lands on `/home`. Opening the app with a saved session always lands on `/home`, never on `/pair`.
 
@@ -311,10 +313,10 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 | `/picture/them` | Their picture, mood and caption, "{partner}, {time ago}", button "Send a picture back". With no picture: "No picture yet" and "Send a picture". The buttons go to `/new-picture`. |
 | `/new-picture` | An empty dashed heart, "Take a picture" and "Choose a picture". Then the picture in the heart, "Add a few words", and "Send" when paired or "Save" when not. The first two stay, to pick again. While it goes: "Sending". When done, `/home`. If it fails, stay here with everything kept. |
 | `/settings` | "Settings". Paired: both names, "Paired since {local date}", "Unpair", "Sign out". Solo: own name, "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you. To pair again, you'll need a new code." with "Cancel" and "Unpair". |
-| `/sign-up` | "Create an account". "Your name", "Email", "Password (at least 8 characters)", "Create account", links "I already have an account" and "I have a code". Tapping the last one shows "Create your account first, then enter the code." and remembers it. |
+| `/sign-up` | "Create an account". "Your name", "Email", "Password (at least 8 characters)", "Create account", links "I already have an account" and "I have a code". Reached from Invite, it first says "Create an account to invite someone." Tapping the last one shows "Create your account first, then enter the code." and remembers it. |
 | `/sign-in` | "Sign in". Email, password, "Sign in", link "Create an account". Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
-| `/check-email` | "Check your email". "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." Also: "Already have an account? Sign in instead." |
-| `/pair` | "Invite". "Create a code and send it to one person, or enter the code they sent you." With no code: "Create a code". With one: the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Tap Invite, then \"I have a code\", and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code". Sign out is in settings now. |
+| `/check-email` | "Check your email". "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." |
+| `/pair` | "Invite". With no code: "Create a code and send it to one person, or enter the code they sent you." and "Create a code". With one: "Send this code to one person.", the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Tap Invite, then \"I have a code\", and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code". Sign out is in settings now. |
 | `/enter-code` | "Enter a code". One field, "Pair", and back. No autocorrect; capitals on. Pasting a whole invite message works: use the `XXXX-XXXX` code found in it. |
 
 The shared invite text changed, because nobody lands on sign up any more. Codes in the old wording still work.
@@ -327,7 +329,7 @@ Time ago: "just now" under a minute or in the future, "{n} min ago", "{n} hr ago
 - **Confirmation off:** `signUp` returns a session, and the user goes on as in the table above.
 - **Confirmation on:** there is no session. Go to `/check-email`. The link opens in a browser and confirms the account; the user returns and signs in. There is no deep link back in this slice. "Send it again" calls `resend({ type: 'signup', email })`.
 - With confirmation on, signing up with an email that already has an account looks like a success. Supabase does this so nobody can test who has an account. Do not work around it.
-- **Sign out:** `signOut({ scope: 'local' })`, so it works offline and leaves other devices signed in. If it returns an error, the session is already gone: ignore it.
+- **Sign out:** `signOut({ scope: 'local' })`, so it works offline and leaves other devices signed in. It **always ends the session on this phone**. If it returns an error or throws, also when secure storage throws, remove the saved session from AsyncStorage directly, drop it from memory and show the guest Home. The person must not be signed in again at the next launch.
 
 Supabase settings: for private testing, turn off "Confirm email". Before anyone else uses the app, turn it on with your own email sender, because Supabase's built-in one is only for testing. Also set the Site URL to a real page, since that is where the link lands.
 
@@ -340,11 +342,19 @@ The app calls `get_my_status()`:
 | Paired, any screen | every **15 seconds** |
 | Solo with a live code, on `/pair` or `/enter-code` | every **3 seconds** |
 | Solo with a live code, any other screen | every **15 seconds** |
-| Solo without a code, or guest | no polling |
+| Signed in, with something unresolved | every **15 seconds**, also when solo |
+| Solo with no code and nothing unresolved, or guest | no polling |
+
+**Unresolved** means one of these, and the extra polling stops as soon as none is left:
+
+- the first load failed
+- a save got no reply, so it may or may not have worked
+- the person's own picture is in the status but not on the phone. One that failed the JPEG check does not count: it is not tried again until a restart.
+- something made before signing up is still waiting to be sent after `network`
 
 Also once whenever the app returns to the foreground. One timer near the root does this, not one per screen. New moods and pictures arrive the same way.
 
-Never in the background, and never while another status call is running. If a create, redeem, unpair, mood or `finish_picture` starts after a poll was sent, throw that poll's answer away. `start_picture` and the upload do not block polling. Every request, including reading the reply body, gives up after 15 seconds, or 60 for storage. A queued action must never run for a different signed-in user than the one who started it.
+Never in the background, and never while another status call is running. If a create, redeem, unpair, mood or `finish_picture` starts after a poll was sent, throw that poll's answer away. `start_picture` and the upload do not block polling. Every request, including reading the reply body, gives up after 15 seconds, or 60 for storage, downloads included. A queued action must never run for a different signed-in user than the one who started it.
 
 Why not realtime: the wait is short, polling recovers by itself after a dropped connection, it needs no readable tables, and it can be tested without a live Supabase. A mood that arrives within 15 seconds is soon enough while the app is open. Look at realtime again with notifications.
 

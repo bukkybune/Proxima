@@ -241,15 +241,15 @@ Then remove them in the dashboard's Storage page, never with SQL.
 ## 4. Picture pipeline (app)
 
 1. **Pick.** `launchCameraAsync` after `requestCameraPermissionsAsync`; refused gives `camera_not_allowed`. `launchImageLibraryAsync` needs no permission. Both with `mediaTypes: ['images']`, `quality: 1`, `exif: false`, no editing. Cancelled: nothing happens.
-2. **Shrink.** `expo-image-manipulator`: longest side at most 1080 (never enlarge), JPEG at 0.7. Over 1,048,576 bytes: again at 1080 and 0.5, then 720 and 0.5. Any failure here: `picture_unreadable`.
+2. **Shrink.** `ImageManipulator.manipulate(uri, { maxWidth: 1080, maxHeight: 1080 })`, so a large photo is made smaller while it is read and never sits in memory whole. Longest side at most 1080 (never enlarge), JPEG at 0.7. Over 1,048,576 bytes: again at 1080 and 0.5, then 720 and 0.5. Any failure here: `picture_unreadable`.
 3. **Strip.** Read the bytes and drop every APP1 and APP3 to APP15 segment and every comment, which covers EXIF, location and XMP. Keep APP0 and APP2 (the color profile). The manipulator turns the picture upright and drops the location already; this step proves it and is tested. Bytes that are not a JPEG: `picture_unreadable`.
 4. **Upload.** `start_picture`, then `supabase.storage.from('pictures').upload(path, bytes, { contentType: 'image/jpeg', upsert: true, cacheControl: '0' })`. Pass the `Uint8Array`: `Blob` and `FormData` do not work in React Native. `/storage/v1/` requests get 60 seconds, not 15.
 5. **Finish.** `finish_picture(path, caption)`. Only this step shows the picture to anyone. If the person left the screen before it, do not call it.
-6. **Tidy.** Delete the picker's and the manipulator's temporary files, whatever happened. The picker's copy still has the location in it.
+6. **Tidy.** Delete the picker's and the manipulator's temporary files, whatever happened. The picker's copy still has the location in it. Also clear any left over at launch and on sign-out, in case the app was closed halfway. Leave the guest's own picture alone.
 
 A failed upload maps to `network` if it never got through, otherwise `unexpected`.
 
-**Showing.** For each `path` in the status not yet on the phone: `createSignedUrl(path, 60)`, then `File.downloadFileAsync` to a temporary name in `Paths.cache`, check it, then move it to `pictures/{user id}/{path}`. A path never changes content, so a file is downloaded once. If any step fails, show the heart without a picture and try again at the next status. After **every** status, delete each file there that the status does not name. On sign-out, delete the folder. After sending, put the uploaded bytes there under the new path, so it need not be downloaded.
+**Showing.** For each `path` in the status not yet on the phone: `createSignedUrl(path, 60)`, then `File.downloadFileAsync`, given up after 60 seconds, to a temporary name in `Paths.cache`, check it, then move it to `pictures/{user id}/{path}`. A path never changes content, so a file is downloaded once. If any step fails, show the heart without a picture and try again at the next status. The person's own missing picture keeps polling going: see contract.md. After **every** status, delete each file there that the status does not name. On sign-out, delete the folder. After sending, put the uploaded bytes there under the new path, so it need not be downloaded.
 
 **Check before saving or drawing.** The bucket believes whatever type the sender claims, so a changed app could send anything. Read the downloaded bytes, at most 1,048,576 of them. They must start as a JPEG, and the size in the JPEG's own frame header must be 1 to 1080 on both sides. Read that header in JavaScript; do not decode the picture to find out. Anything else: delete the file, show the heart without a picture, and do not download that path again until the app restarts.
 
@@ -260,28 +260,33 @@ Files are drawn from `file://` in `react-native-svg`: `<Image preserveAspectRati
 A guest's things live only on the phone: one AsyncStorage entry, `proxima.guest.v1`, and one JPEG in `Paths.document/guest/`. Pictures go through steps 1 to 3 first.
 
 ```ts
-{ owner: string | null,
+{ owner: string | null,   // the account these are moving into, once decided
+  email: string | null,   // the sign-up waiting for confirmation that these belong to
   mood: { clientId: string; emoji: string; words: string | null; setAt: string } | null,
   picture: { file: string; caption: string | null; takenAt: string; uploadedPath: string | null } | null }
 ```
 
-`file` is only a file name: iPhones move the app's folder when it updates. An entry that cannot be read counts as empty.
+`file` is only a file name: iPhones move the app's folder when it updates. An entry that cannot be read counts as empty, and one without `email` has null there.
+
+**Signing up with email confirmation on** saves the sign-up email with these things, trimmed and in lower case. From then on they can only move into the account with that email. A newer sign-up replaces the email. With confirmation off there is a session at once, so no email is saved.
 
 When someone is signed in and the first status has arrived:
 
 1. Nothing saved: done.
-2. `owner` is null: if `me.has_history`, **the account wins**: delete everything saved, both mood and picture. Otherwise save `owner` as this user id, before sending anything.
-3. `owner` is someone else: delete everything saved.
-4. `owner` is this person: send the mood with its `clientId`, then clear it.
-5. Then the picture. If `uploadedPath` is set, call `finish_picture` first. Otherwise, or after `picture_not_uploaded`: start, upload, save `uploadedPath`, finish. Then clear it and delete the file.
+2. `owner` is null and `email` is set, but it is not this account's email, compared trimmed and in lower case: stop. **Do not move, show or delete them.** They stay hidden on the phone.
+3. `owner` is null otherwise: if `me.has_history`, **the account wins**: delete everything saved, both mood and picture. Otherwise save `owner` as this user id, before sending anything.
+4. `owner` is someone else: delete everything saved.
+5. `owner` is this person: send the mood with its `clientId`, then clear it.
+6. Then the picture. If `uploadedPath` is set, call `finish_picture` first. Otherwise, or after `picture_not_uploaded`: start, upload, save `uploadedPath`, finish. Then clear it and delete the file.
 
 So the question "does the account already have something" is asked once, and an interrupted move continues where it stopped, even after the app is closed.
 
 - **Until something is sent**, the person's own heart shows it from the phone, with no message.
-- **`network`:** try again every 30 seconds while the app is open, and on return to the foreground. **Any other failure:** try again at the next launch. **`emoji_invalid`, `words_too_long`, or a missing file:** drop that item.
+- **`network`:** try again every 15 seconds while the app is open, and on return to the foreground. **Any other failure:** try again at the next launch. **`emoji_invalid`, `words_too_long`, or a missing file:** drop that item.
 - **Choosing something new** drops the unsent item of the same kind first, so an old one never lands on top. Check that the item is still the same just before `finish_picture`.
-- **Email confirmation on:** there is no session yet, so everything waits, unowned, until the person signs in.
-- **Any sign-out**, chosen or not, deletes everything saved here. The guest Home after it is empty.
+- **Any sign-out**, chosen or not, deletes things whose `owner` is set. Things waiting for another email stay, hidden.
+- **After a sign-out**, the guest Home does not show things tied to an email, so it looks empty. Until then, the person who just signed up goes on seeing their own things.
+- **Something newly set as a guest** replaces everything that is hidden, both mood and picture, and starts with no email.
 
 ## 6. Moods (app)
 
@@ -308,7 +313,9 @@ The approved boards are `/home/claude/design/*.dc.html`: coordinates, colors, SV
 
 `MemoriesFun` also uses `#F6CFDA` and `#FBE3EA` for its page. No other colors. One look in light and dark mode: `app.json` now says `light`.
 
-**Fonts** are in the app: `PatrickHand_400Regular` for titles and personal words, `Figtree_400Regular`, `500Medium`, `600SemiBold` and `700Bold` for the rest. Import each weight from its own path (`@expo-google-fonts/figtree/600SemiBold`), or every weight is bundled. Choose the weight by family name, never `fontWeight`. Keep the splash screen until fonts are ready; if they fail to load, carry on without them.
+**Fonts** are in the app: `PatrickHand_400Regular` for titles and personal words, `Figtree_400Regular`, `500Medium`, `600SemiBold` and `700Bold` for the rest. Import each weight from its own path (`@expo-google-fonts/figtree/600SemiBold`), or every weight is bundled. Choose the weight by family name, never `fontWeight`. If they fail to load, carry on without them. How long the splash screen stays is in contract.md, section 7.
+
+**App icon and splash:** the uneven heart in pink with its loose pen outline, on onion, and nothing else. On Android the drawing stays inside the 66dp safe circle. Expo Go shows its own icon, so these only appear in a built app.
 
 **Fitting real phones.** Boards are 390 wide. Scale the drawn part by `width / 390` and move it down by the top inset. If a screen is too short, it scrolls behind a fixed bottom bar. Nothing you can tap is under 44 by 44. Text placed by coordinates uses `maxFontSizeMultiplier` 1.3; all other text grows freely. Long names shrink, then end in "…".
 
@@ -388,7 +395,10 @@ Must cover:
 Must cover:
 - each row of the navigation table, that no code is asked for first, and that back from `/pair` is Home
 - section 5: a new account, an account that wins, a failure at each step then a restart, a lost reply, a new choice in the middle, another person signing in, sign-out
-- the pipeline: resizing choices, too large, EXIF gone from the uploaded bytes with the picture data unchanged, not a JPEG, camera refused, cancelled, leaving before finish, temporary files deleted
+- the sign-up email: the right account, a different account (nothing moved, shown or deleted, then the right one signs in), a newer sign-up, a restart, the guest Home after a sign-out, and something new replacing hidden things
+- sign-out with secure storage throwing: a guest at once, and still a guest after a restart
+- the splash: gone at the first status, at a failure, and after 5 seconds; retries every 15 seconds while solo that stop once resolved
+- the pipeline: resizing choices, too large, EXIF gone from the uploaded bytes with the picture data unchanged, not a JPEG, camera refused, cancelled, leaving before finish, temporary files deleted, also at launch and on sign-out
 - a download that is not a JPEG, is over 1080 on either side, or has a broken header is never saved or drawn
 - text made only of private-use characters or U+1D159 counts as empty
 - the files on the phone: one download per path, deleted after an unpair and a sign-out
