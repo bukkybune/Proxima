@@ -213,7 +213,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 1. Lock the caller's profile `for no key update`. No row: `not_signed_in`.
 2. Lock the goal, to-do or suggestion, then read its state **after** the wait, in a new statement. Always in the order profile, goal, to-do.
 3. **`gone`** means missing, someone else's, finished, or not shown to the caller. All look the same, so nobody can test ids.
-4. **A retry of something that worked** returns the goals and changes nothing. `p_id` is made on the phone. An existing row with that id that belongs to the caller is a success; one that belongs to anyone else is `gone`, also when it appears at the same moment.
+4. **A retry of something that worked** returns the goals and changes nothing. `p_id` is made on the phone; a null one gets a random id. An existing row with that id that belongs to the caller is a success; one that belongs to anyone else is `gone`, also when it appears at the same moment. A to-do and a suggestion never share an id, except a suggestion and the to-do it became: any other clash is `gone`.
 5. Words go through `private.clean_text`, with the 4,000 byte check first. Empty: `text_missing`. Over 60 characters: `text_too_long`. A day outside 1 to 7 is saved as null.
 
 ### Goals
@@ -221,7 +221,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 - **`add_goal`:** shared only if `p_paired_at` equals the current pair's `created_at`. The app sends `pair.paired_at` exactly as it got it, or null. If it does not match, the goal is private, so nothing can reach a person the owner did not know about.
 - **`change_goal` `show`:** `p_paired_at` must match the current pair, or `changed`. Already shown: success. Otherwise, in one go: detach proofs of its to-dos that are not done; set the new `pair_id` and `said_at = null` on to-dos with `from_pair_id` null that are not done, or that have no `pair_id` and were checked by the owner; then set the goal's `pair_id`.
 - **`finish`:** sets `finished_at`. Its open to-dos and suggestions stop showing. Done ones still count this week. All of it is kept for Memories. Finishing twice is a success.
-- **`remove`:** deletes the goal, its to-dos and its suggestions. Already missing: success.
+- **`remove`:** deletes the goal, its to-dos and its suggestions. Already missing: success. A finished goal: `gone`, because it is kept for Memories.
 
 ### To-dos
 
@@ -241,7 +241,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 | `not_yet` | the other person | waiting, and `p_seen` equals `said_at` | open, as `take_back` |
 | `undo` | whoever checked it off | done, still showing | what it was: `done_at` and `checked_by` null. Refused with `too_many_todos` when the goal already has 10 not done |
 
-- **Already there:** the caller gets a success if the to-do is already as asked. `check_off` only if they are the one who checked it. `did_it` with a path only if that very proof is attached.
+- **Already there:** the caller gets a success if the to-do is already as asked. `check_off` only if they are the one who checked it. `did_it` only with the very proof that is attached, or with none if none is. Without a proof, or with a different one, while one is attached: `changed`.
 - **`p_seen`** is the `said_at` on the screen. Without it, someone could check off a second "I did it", with another picture, that they never saw.
 - **Proof:** the path must be the caller's in `proof_uploads`, for the current pair, with a file in the bucket. Otherwise `picture_not_uploaded`. A null path means no proof. `size_bytes` as in `finish_picture`.
 - A detached proof keeps its row with `todo_id` null. Only its owner can read it, and it still counts towards their space.
@@ -250,8 +250,8 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 
 ### Suggestions
 
-- **`suggest_todo`:** on the other person's shown, active goal. Lock that goal `for key share`, so that removing it at the same moment gives `gone` and not a raised error. Do the same in `add_todo`. First delete the caller's suggestions from other pairs, and those answered over 24 hours ago.
-- **`answer_suggestion`:** own active goal and the current pair only. Yes adds a to-do **with the suggestion's id**, `pair_id` and `from_pair_id` set to the pair. Both answers set `answered_at`. The other person is not told about a No.
+- **`suggest_todo`:** on the other person's shown, active goal. Lock that goal `for key share`, so that removing it at the same moment gives `gone` and not a raised error. Do the same in `add_todo`. First delete the caller's suggestions from other pairs, and those answered over 24 hours ago. The same id again, while unanswered, updates the words and day; with the same words and day that is simply a retry.
+- **`answer_suggestion`:** own active goal and the current pair only. Yes adds a to-do **with the suggestion's id**, `pair_id` and `from_pair_id` set to the pair. Both answers set `answered_at`. Only the same answer again is a retry; the other one is `gone`. The other person is not told about a No.
 
 ### Limits
 
@@ -261,7 +261,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 | To-dos not done | 10 a goal | `too_many_todos` |
 | New goals | 20 in 24 hours | `daily_limit` |
 | New to-dos | 50 in 24 hours, a person | `daily_limit` |
-| Suggestions waiting | 3 from one person | `too_many_suggestions` |
+| Suggestions waiting, not counting those on finished goals | 3 from one person | `too_many_suggestions` |
 | Suggestions made | 10 in 24 hours | `daily_limit` |
 | Pictures and proofs together, with forgotten files | 30 in 24 hours | `daily_limit` |
 | Their size together | 250 MB a person | `storage_full` |
@@ -270,10 +270,10 @@ Adding a suggestion counts as a new to-do for its owner.
 
 ## 4. App: data
 
-- **Polling does not change.** The status now has `goals_version`. When it differs from the `version` in hand, call `get_goals()`, once at a time. So a poll stays small, and the up to 20 KB of goals are sent only after a change. Also load them after the first status.
+- **Polling does not change.** The status now has `goals_version`. When it differs from the `version` in hand, call `get_goals()`, once at a time. So a poll stays small, and the goals are sent only after a change. They are usually up to about 20 KB. In an extreme week, with the most to-dos done every day, a side can reach about 140 KB, which is accepted. Also load them after the first status, and refresh the status whenever Goals or Home gets focus.
 - Every goal function answers with fresh goals. Use them at once.
 - Goals have their own queue, one change at a time, apart from moods and pairing. If a change starts after a `get_goals` was sent, throw that answer away. Clear everything when the signed-in user changes, and drop `theirs` as soon as a status says the pair ended.
-- **`gone` and `changed`:** show the message and load the goals. **`network`:** the same as for a mood, so it counts as unresolved and polls every 15 seconds, also when solo.
+- **`gone` and `changed`:** show the message and load the goals. **`network`:** the same as for a mood, so it counts as unresolved and polls every 15 seconds, also when solo. **A reload of the goals that failed** is unresolved too, until one works.
 - Make the id when the screen opens, not at each tap, so trying again after a lost reply cannot add it twice.
 - If the first load of goals fails, Goals shows the message and "Try again". Home leaves its two goal rows out.
 - **Proof pictures** use the same pipeline as section 4 of moods-and-pictures.md: pick, shrink, strip, then `start_proof`, upload, `move_todo`. They take turns with other uploads. After a lost reply, call `move_todo` again with the same path; only after `picture_not_uploaded` start over. Leaving the screen before the last step stops it.
@@ -286,7 +286,7 @@ The boards are `/home/claude/design/GoalsFun.dc.html` (own side), `GoalsPlus.dc.
 ### `/goals`
 
 - **Paired:** the "You" and "{partner}" buttons with their small heart pictures, as drawn. **Solo:** without them, and the header is that much shorter.
-- **The goal's title** has a small pen-drawn arrow after it and opens `/goal-list`. That is the only addition to the board. Beside it: "3 of 5 this week". The first goal shows until another is chosen; the choice is kept for each side while the app is open.
+- **The goal's title** has a small pen-drawn arrow after it and opens `/goal-list`. That is the only addition to the board. Beside it: "3 of 5 this week". The first goal shows until another is chosen; the choice is kept for each side while the app is open. When the pair changes, both the side and the chosen goal start over. A new goal opens right away after saving.
 - **Plus**, on the own side only: "Add a to-do", to `/edit-todo`. With no goal yet it is "Add a goal", to `/edit-goal`.
 - **The trail:** hearts take turns at x 42 and 82, 65 apart, more if a row grows. From one heart to the next the dashed line is `C x0∓18 y0+34, x1±18 y1-34, x1 y1`, bending outwards, as on the board. Filled with a tick: done. Dashed: waiting. Outline: open. The flag ends it.
 - With reduce motion off, the dashed line drifts and a heart that becomes done pops. Nothing else is new.
@@ -298,23 +298,23 @@ The boards are `/home/claude/design/GoalsFun.dc.html` (own side), `GoalsPlus.dc.
 | Own, waiting | "waiting for {partner}" | none, as drawn |
 | Theirs, open | "by Friday", or nothing | none |
 | Theirs, waiting | "{partner} says it's done" | "Check off". With a proof, the taped picture below, as drawn |
-| Done | "{partner} checked it", "you checked it", or "checked off" | "Undo", only right after the person's own tap and until they leave the page |
+| Done | "{partner} checked it", "you checked it", or "checked off". Also "only you see this" if the goal is shown but this to-do is not | "Undo", only right after the person's own tap and until they leave the page |
 
 Tapping a row opens `/edit-todo` for an own open one, otherwise `/todo`, except someone else's open one, which does nothing.
 
-**Beside the flag,** with n still to go. Own: "Add a small to-do for this week" with none, "{n} to go and the week is yours", "The week is yours" at 0. Theirs: "{partner} is getting started" with none done, "{partner} is on the way" under half, "{partner} is halfway there" at half, "{partner} is almost there" over half, "{partner} did it all" at the end. With no to-dos on their side: "Nothing here this week".
+**Beside the flag,** with n still to go. Own: "Add a small to-do for this week" with none, which is a button to `/edit-todo`, "{n} to go and the week is yours", "The week is yours" at 0. Theirs: "{partner} is getting started" with none done and none waiting, "{partner} is on the way" under half, also with none done but something waiting, "{partner} is halfway there" at half, "{partner} is almost there" over half, "{partner} did it all" at the end. With no to-dos on their side: "Nothing here this week".
 
 **The pink card** at the bottom, one at a time, first that fits:
 
 | Side | When | Text | Buttons |
 | --- | --- | --- | --- |
-| Own | a suggestion waits on any own goal, oldest first | "{partner} suggested", with "for {goal}" if another goal is showing / the words | "Add", "No" |
+| Own | a suggestion waits on any own goal, oldest first | "{partner} suggested", with "for {goal}" if another goal is showing / the words, and "by Friday" if it has a day | "Add", "No" |
 | Own | this goal is not shown while paired | "Only you see this goal" / "Show it to {partner}?" | "Show" |
 | Theirs | always | "Got an idea for {partner}?" / "Suggest a to-do" | "Suggest", to `/edit-todo` |
 
 "Show" first asks "Show {goal} to {partner}? They'll see its to-dos too, and you can't hide it again." with "Cancel" and "Show".
 
-**Empty.** Own: "What do you want to get done?" and "Add a goal". Theirs: "No goals from {partner} yet.", with no card. **Guest:** the header, "Sign in to set your goals.", "Sign in" and the link "Create an account". After signing in they land on `/home`, as from Home.
+**Empty** pages show a dashed heart, the dashed line and the flag above the text. Own: "What do you want to get done?" and "Add a goal". Theirs: "No goals from {partner} yet.", with no card. **Guest:** the header, "Sign in to set your goals.", "Sign in" and the link "Create an account". After signing in they land on `/home`, as from Home.
 
 ### The other screens
 
@@ -325,11 +325,12 @@ All in the plain form look (`FormPage`), on top of the tabs. Allowed for solo an
 | `/goal-list?of=me` or `them` | "Your goals" or "{partner}'s goals". Each goal with its count; a tap shows it on Goals. Own ones also have "Edit", and "only you see this" while paired and not shown. At the end "New goal". |
 | `/edit-goal`, or `?id=` | "New goal" or "Edit goal". "What do you want to get done?", "Save". For a new one while paired: "{partner} will see this goal." For an existing one: "Mark as finished" and "Remove". |
 | `/edit-todo?goal=`, or `?id=` | "New to-do", "Edit to-do", or "Suggest a to-do" on their goal. "One small thing", seven day buttons under "By a day, if you like" where a second tap clears it, then "Save" or "Suggest". For an existing one: "Remove". |
-| `/did-it?id=` | "I did it". The words, "Add a picture if you like", "Take a picture", "Choose a picture", the picked one taped as on the board, "Remove the picture", and the main button "I did it". While it goes: "Sending". |
-| `/todo?id=` | The words, and the proof large and whole, taped. Theirs, waiting: "{partner} says it's done", "Check off", "Not yet". Own, waiting: "waiting for {partner}", "Take back". Own, done: "Remove". |
+| `/did-it?id=` | "I did it". The words, "Add a picture if you like", "Take a picture", "Choose a picture", the picked one taped as on the board, "Remove the picture", and the main button "Tell {partner}". While it goes: "Sending". |
+| `/todo?id=` | The words, and the proof large and whole, taped. Theirs, waiting: "{partner} says it's done", "Check off", "Not yet". Own, waiting: "waiting for {partner}", "It's not done yet". Own, done: "Remove". |
 
-- "Mark as finished" asks "Finish {goal}? It leaves this page, and what's done is kept." with "Cancel" and "Finish". "Remove" asks "Remove {goal or to-do}? This can't be undone." with "Cancel" and "Remove".
-- After saving, answering or removing, go back. After a suggestion, say and announce "Suggested." on Goals.
+- "Mark as finished" asks "Finish {goal}? It leaves Goals. What you did still counts this week." with "Cancel" and "Finish". Then Goals opens, and shows and announces "You finished {goal}!". "Remove" asks "Remove {goal or to-do}? This can't be undone." with "Cancel" and "Remove".
+- New forms put the cursor in the first field.
+- After saving, answering or removing, go back, **but only if that form is still the open screen**. An answer that arrives after the person left must not close something else. After a suggestion, say and announce "Suggested." on Goals.
 - If what a screen is about disappears while it is open, go back to Goals and show the `gone` message.
 - "Not yet" says nothing more to either person. The to-do is simply open again.
 
@@ -338,7 +339,7 @@ All in the plain form look (`FormPage`), on top of the tabs. Allowed for solo an
 Signed in, the light panel holds two rows, as `HomePlus`:
 
 1. If something of theirs waits, the one that has waited longest: its words, "{partner} says it's done", "Check off". The words open `/todo`. After the tap it stays, struck through, with "You checked it off" and "Undo", until the person leaves Home. If nothing waits: the "How are you?" row, as now. The mood is always one tap away on the person's own name.
-2. "This week's goals" and "You 3 of 5, {partner} 2 of 4", to `/goals`. Solo: "3 of 5". A side with no to-dos is left out; with neither, "Add a goal".
+2. "This week's goals" and "You 3 of 5, {partner} 2 of 4", to `/goals`. Solo: "3 of 5". A side with no to-dos is left out; with neither, "Add a to-do" if they have a goal, otherwise "Add a goal".
 
 A guest keeps the one row of today.
 
@@ -358,7 +359,7 @@ A guest keeps the one row of today.
 
 On a real Postgres, by hand: `take_back` against `check_off`, `suggest_todo` against removing the goal, `change_goal` `show` against `unpair`, and the same `p_id` sent twice at once. No deadlock and no raised error.
 
-**App.** Must cover: goals loaded only when the version changes; late answers dropped; a new user and an unpair clearing them; each row of the tables above; Undo gone after leaving; a lost reply on adding and on a proof; the two confirmations; proof files kept, checked and deleted; guest, solo and paired; reduce motion. One integration test against the real migration: a solo goal, pairing, nothing seen, Show, a suggestion added, "I did it" with a proof, check off, then unpair and nothing seen.
+**App.** Must cover: goals loaded only when the version changes; late answers dropped; a new user and an unpair clearing them; each row of the tables above; Undo gone after leaving; a late answer that closes nothing; the side and goal starting over with a new pair; a lost reply on adding and on a proof; the two confirmations; proof files kept, checked and deleted; guest, solo and paired; reduce motion. One integration test against the real migration: a solo goal, pairing, nothing seen, Show, a suggestion added, "I did it" with a proof, check off, then unpair and nothing seen.
 
 ## 7. Order of work
 
