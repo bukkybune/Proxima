@@ -1,9 +1,13 @@
-# Contract: sign up and pairing
+# Contract
 
-Source of truth for the first slice. The backend and mobile builders work from this file and `src/types/pairing.ts`. If something here is wrong or missing, raise it with the architect instead of working around it.
+Source of truth. The backend and mobile builders work from this file, [moods-and-pictures.md](moods-and-pictures.md) and `src/types/`. If something is wrong or missing, raise it with the architect instead of working around it.
 
-**In this slice:** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
-**Not in this slice:** password reset, changing a name, deleting an account, cancelling a code without replacing it, push notifications, any styling.
+- **This file:** accounts, pairing, errors, navigation, screens, polling, file ownership.
+- **[moods-and-pictures.md](moods-and-pictures.md):** the look, moods, pictures, storage, using the app before signing up, the encrypted session, and the tests for all of it.
+
+**Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
+**Now (slice 2):** the approved look, Home before signing up, moods, pictures, the bottom bar, settings, the encrypted session.
+**Not yet:** password reset, changing a name, deleting an account, cancelling a code without replacing it, push notifications, and everything listed as left out in moods-and-pictures.md.
 
 ## 1. Who owns which files
 
@@ -11,32 +15,35 @@ Source of truth for the first slice. The backend and mobile builders work from t
 | --- | --- |
 | Backend | everything under `supabase/` |
 | Mobile | everything under `src/`, except `src/types/` |
-| Architect | everything else: `src/types/`, `docs/`, `CLAUDE.md`, `README.md`, `package.json`, `package-lock.json`, `app.json`, `assets/`, `.env.example`, `.gitignore`, and the TypeScript, ESLint and Jest configs |
+| Architect | everything else: `src/types/`, `jest/`, `docs/`, `CLAUDE.md`, `README.md`, `package.json`, `package-lock.json`, `app.json`, `assets/`, `.env.example`, `.gitignore`, and the TypeScript, ESLint and Jest configs |
 
 All packages both sides need are installed. Ask before adding one.
 
 ```
 supabase/
-  migrations/20261222000000_pairing.sql   the whole slice: tables, triggers, functions, grants
-  tests/auth-stub.sql                     stand-in for Supabase roles and the auth schema
-  tests/db.ts                             test helper: new PGlite, load stub then migrations, act as a user
+  migrations/20261222000000_pairing.sql              slice 1. Already run: never edit it
+  migrations/20261223000000_moods_and_pictures.sql   slice 2
+  tests/auth-stub.sql, tests/storage-stub.sql        stand-ins for Supabase
+  tests/db.ts                                        test helper: openDb, runAs, and one call per function
   tests/*.test.ts
 src/
-  types/pairing.ts                        shared types and all error messages (architect)
-  lib/supabase.ts                         the client
-  lib/pairing.ts                          one wrapper per database function
-  lib/errors.ts                           maps Auth and request errors to ErrorCode
-  lib/invite-code.ts                      formats and cleans codes
-  state/session.tsx                       SessionProvider, useSession
-  state/pairing-status.tsx                PairingStatusProvider, usePairingStatus
-  app/                                    routes only, see section 7
+  types/pairing.ts        status, results and all error messages (architect)
+  types/sharing.ts        moods, pictures and limits (architect)
+  types/emoji.ts          the emoji rule and the six quick moods (architect)
+  lib/supabase.ts         the client
+  lib/secure-session.ts   encrypted storage for the session
+  lib/pairing.ts          one wrapper per database function
+  lib/errors.ts           maps Auth, storage and request errors to ErrorCode
+  state/                  session, status, guest things, reduce motion
+  components/             the look
+  app/                    routes only, see section 7
 ```
 
-`src/app/_layout.tsx` and `src/app/index.tsx` are placeholders for mobile to replace.
+The builders never edit the same file. The app's integration tests read `supabase/tests/db.ts` but do not change it. Mobile may add files in `src/` as needed.
 
 ## 2. Data model
 
-The migration starts with exactly this:
+This is slice 1. The tables for moods and pictures are in moods-and-pictures.md. The first migration starts with exactly this:
 
 ```sql
 create schema private;
@@ -108,7 +115,7 @@ Both are `plpgsql`, `security definer`, `set search_path = ''`.
 
 ## 3. Who can read and write
 
-RLS is on for every table, with **no policies**, and all grants to `anon` and `authenticated` are revoked. The app reads and writes only through the four functions in section 4. Do not use `force row level security`: the functions run as the table owner.
+RLS is on for every table, with **no policies**, and all grants to `anon` and `authenticated` are revoked. The app reads and writes only through the functions in section 4 and in moods-and-pictures.md, plus the files storage policies allow. Do not use `force row level security`: the functions run as the table owner.
 
 | Table | App can read directly | App can write directly | What a function reveals |
 | --- | --- | --- | --- |
@@ -122,7 +129,7 @@ No function returns an email or a user id. Emails exist only in `auth.users`.
 
 ## 4. Functions
 
-All four are in `public`, `security definer`, `set search_path = ''`, and identify the caller only with `auth.uid()`. Execute is revoked from `public`, `anon` and `authenticated`, then granted to `authenticated`. Execute on everything in `private` is revoked from all three.
+The four pairing functions are in `public`, `security definer`, `set search_path = ''`, and identify the caller only with `auth.uid()`. Execute is revoked from `public`, `anon` and `authenticated`, then granted to `authenticated`. Execute on everything in `private` is revoked from all three.
 
 | Function | Volatility | Possible errors |
 | --- | --- | --- |
@@ -131,7 +138,7 @@ All four are in `public`, `security definer`, `set search_path = ''`, and identi
 | `redeem_invite(p_code text)` | volatile | `not_signed_in`, `already_paired`, `invalid_code_format`, `code_not_found`, `code_expired`, `own_code`, `too_many_attempts` |
 | `unpair()` | volatile | `not_signed_in`, `not_paired` |
 
-Each returns `jsonb` in one shape, `PairingResult`. On success `data` is the caller's full, fresh status:
+Each returns `jsonb` in one shape, `PairingResult`. On success `data` is the caller's full, fresh status. Slice 2 adds `mood` and `picture` to both people and `has_history` to `me`: see moods-and-pictures.md. The rest is:
 
 ```json
 { "ok": true,
@@ -210,6 +217,11 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `code_expired` | That code has expired. Ask for a new one. |
 | `own_code` | That's your own code. Enter the one the other person sent you. |
 | `too_many_attempts` | Too many wrong codes. Wait 15 minutes and try again. |
+| `emoji_invalid` | Pick one emoji. |
+| `words_too_long` | Use up to 40 characters. |
+| `daily_limit` | That's a lot for one day. Try again later. |
+| `storage_full` | You've used all your space for pictures. |
+| `picture_not_uploaded` | The picture didn't send. Try again. |
 | `invalid_credentials` | Wrong email or password. |
 | `email_not_confirmed` | Confirm your email first. Open the link we sent you, then sign in. |
 | `email_taken` | That email already has an account. Sign in instead. |
@@ -218,10 +230,12 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `weak_password` | Choose a stronger password with at least 8 characters. |
 | `name_invalid` | Enter a name up to 40 characters long. |
 | `rate_limited` | Too many tries. Wait a few minutes and try again. |
+| `camera_not_allowed` | Proxima can't use the camera. Turn it on in your phone's settings. |
+| `picture_unreadable` | That picture can't be opened. Choose a different one. |
 | `network` | Can't connect. Check your internet and try again. |
 | `unexpected` | Something went wrong. Please try again. |
 
-The first eight come from the database. The app produces the rest:
+The first thirteen come from the database. The app produces the rest:
 
 | Source | Becomes |
 | --- | --- |
@@ -233,56 +247,84 @@ The first eight come from the database. The app produces the rest:
 | Auth `weak_password`; or a sign-up password under 8 characters | `weak_password` |
 | Name with no visible character, or over 40 characters after trimming | `name_invalid` |
 | Auth `over_request_rate_limit`, `over_email_send_rate_limit` | `rate_limited` |
+| Camera permission refused | `camera_not_allowed` |
+| A picture that cannot be read or shrunk | `picture_unreadable` |
+| Picture upload: never got through | `network` |
+| Picture upload: refused because the token expired | refresh the session and retry once |
 | Auth or function call with status 0 (request never got through) | `network` |
 | Function call with HTTP status 401 | refresh the session and retry once. Still 401: `not_signed_in`. The refresh itself could not get through: `network` |
 | Anything else, including a function result in an unknown shape | `unexpected` |
 
 What the app does beyond showing the message:
 
-- `already_paired` or `not_paired`: refresh the status, which moves the user to the right screen. This also covers a request that worked but whose reply was lost.
-- `not_signed_in` from a function: sign out on this device, and show the message on `/sign-in`.
-- `network` after a create, redeem or unpair: refresh the status, because the request may have worked.
+- `already_paired` or `not_paired`: refresh the status, which puts the user in the right state. This also covers a request that worked but whose reply was lost.
+- `not_signed_in` from a function: sign out on this device, go to `/sign-in` and show the message there.
+- `network` after a create, redeem, unpair, mood or finished picture: refresh the status, because the request may have worked.
 
 ## 7. App
 
 ### Client (`src/lib/supabase.ts`)
 
-`createClient` with AsyncStorage, `persistSession: true`, `autoRefreshToken: true`, `detectSessionInUrl: false`. Call `startAutoRefresh` when the app is in the foreground and `stopAutoRefresh` when it is not. Also export `isConfigured`: false if either `EXPO_PUBLIC_` value is missing. In that case give `createClient` dummy values so it does not throw, and have the root layout show only "Add your Supabase details to .env, then restart."
+`createClient` with the storage in `src/lib/secure-session.ts`, `persistSession: true`, `autoRefreshToken: true`, `detectSessionInUrl: false`. Call `startAutoRefresh` when the app is in the foreground and `stopAutoRefresh` when it is not. Also export `isConfigured`: false if either `EXPO_PUBLIC_` value is missing. In that case give `createClient` dummy values so it does not throw, and have the root layout show only "Add your Supabase details to .env, then restart."
 
 ### Wrappers (`src/lib/pairing.ts`)
 
-`getMyStatus()`, `createInvite()`, `redeemInvite(code: string)`, `unpair()`. Each calls `supabase.rpc(...)` and returns `Promise<{ ok: true; data: PairingStatus } | { ok: false; error: ErrorCode }>`. They never throw. `redeemInvite` sends `{ p_code: code }`.
+`getMyStatus()`, `createInvite()`, `redeemInvite(code: string)`, `unpair()`, `setMood(clientId, emoji, words)`, `startPicture()`, `finishPicture(path, caption)`. Each calls `supabase.rpc(...)` and returns `Promise<{ ok: true; data: PairingStatus } | { ok: false; error: ErrorCode }>`, or `{ path }` as `data` for `startPicture`. A status without the slice 2 fields is `unexpected`. They never throw. `redeemInvite` sends `{ p_code: code }`.
 
 ### Navigation states
+
+Nobody is ever stopped at a sign-in or pairing screen. Everyone lives on Home.
 
 | State | When | Routes allowed | Lands on |
 | --- | --- | --- | --- |
 | Not configured | `isConfigured` is false | none | setup message |
-| Loading | saved session not read yet, or signed in with no status yet | none | "Loading" |
-| Load failed | signed in, first status call failed | none | message, Try again, Sign out |
-| Signed out | no session | `/sign-in`, `/sign-up`, `/check-email` | `/sign-in` |
-| Unpaired | session, `pair` is null | `/pair`, `/enter-code` | `/pair` |
-| Paired | session, `pair` is set | `/home` | `/home` |
+| Loading | fonts or saved session not read yet, or signed in with no status yet | none | splash, then "Loading" |
+| Load failed | the saved session could not be renewed, or the first status call failed | none | message, Try again, Sign out |
+| Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email` | `/home` |
+| Solo | session, `pair` is null | everyone's, `/settings`, `/pair`, `/enter-code` | `/home` |
+| Paired | session, `pair` is set | everyone's, `/settings`, `/picture/them` | `/home` |
 
-The root layout draws the first three itself. For the rest it uses a `Stack` with `Stack.Protected` guards, plus an unguarded `index.tsx` that redirects to the "Lands on" route. When the state changes, the user moves without tapping anything. After the first load, a failed refresh keeps the last status on screen. Clear the status whenever the signed-in user changes.
+**Everyone's:** the tabs `/home`, `/goals`, `/memories` and `/notes`, plus `/picture/me`, `/mood` and `/new-picture`. The tabs are a route group with a custom bottom bar; the other routes sit on top of them and have no bar.
+
+Keep the `Stack.Protected` guards and the unguarded `index.tsx`. A route that stops being allowed goes to `/home`, with these exceptions:
+
+| Change | Goes to |
+| --- | --- |
+| Guest signs up or in, and turns out solo | `/pair`, or `/enter-code` if they tapped "I have a code". Back from either is `/home`. |
+| Guest signs up or in, and turns out paired | `/home` |
+| Signed out by the server | `/sign-in` with the message. Back is `/home`. |
+
+"I have a code" is remembered in memory only, so after a restart the person lands on `/home`. Opening the app with a saved session always lands on `/home`, never on `/pair`.
+
+After the first load, a failed refresh keeps the last status on screen. Clear the status whenever the signed-in user changes. When someone becomes paired, announce "You're paired with {partner}."
 
 ### Screens
 
-Plain React Native components. Disable a button while its request runs. Show errors as text on the screen. Labels in quotes are exact.
+The look is in moods-and-pictures.md, section 7. Disable a button while its request runs. Show errors as text on the screen. Labels in quotes are exact.
 
 | Route | Contents |
 | --- | --- |
-| `/sign-in` | Email, password, "Sign in", link "Create an account". Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
-| `/sign-up` | "Your name", email, "Password (at least 8 characters)", "Create account", link "I already have an account". |
-| `/check-email` | "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." Also: "Already have an account? Sign in instead." |
-| `/pair` | "Hi {me}". "Create a code and send it to one person, or enter the code they sent you." With no code: "Create a code". With one: the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Sign up, tap \"I have a code\" and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code" and "Sign out". |
-| `/enter-code` | One field, "Pair", and back. No autocorrect; capitals on. Pasting a whole invite message works: use the `XXXX-XXXX` code found in it. |
-| `/home` | "You're paired with {partner}.", announced on arrival, "Paired since {local date}", "Unpair", "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you. To pair again, you'll need a new code." with "Cancel" and "Unpair". |
+| `/home` | See moods-and-pictures.md. Hearts open `/picture/me` and `/picture/them`; an own heart with no picture opens `/new-picture` instead. A person's own name, words and mood badge open `/mood`. "Invite" goes to `/pair`, or `/sign-up` for a guest. The gear ("Settings") goes to `/settings`. |
+| `/goals`, `/memories`, `/notes` | The page header and one line. |
+| `/mood` | "How are you?". "Emoji", the six quick ones, "A few words", "Save", then back. |
+| `/picture/me` | Own picture, caption, "You, {time ago}", button "New picture". |
+| `/picture/them` | Their picture, mood and caption, "{partner}, {time ago}", button "Send a picture back". With no picture: "No picture yet" and "Send a picture". The buttons go to `/new-picture`. |
+| `/new-picture` | An empty dashed heart, "Take a picture" and "Choose a picture". Then the picture in the heart, "Add a few words", and "Send" when paired or "Save" when not. The first two stay, to pick again. While it goes: "Sending". When done, `/home`. If it fails, stay here with everything kept. |
+| `/settings` | "Settings". Paired: both names, "Paired since {local date}", "Unpair", "Sign out". Solo: own name, "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you. To pair again, you'll need a new code." with "Cancel" and "Unpair". |
+| `/sign-up` | "Create an account". "Your name", "Email", "Password (at least 8 characters)", "Create account", links "I already have an account" and "I have a code". Tapping the last one shows "Create your account first, then enter the code." and remembers it. |
+| `/sign-in` | "Sign in". Email, password, "Sign in", link "Create an account". Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
+| `/check-email` | "Check your email". "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." Also: "Already have an account? Sign in instead." |
+| `/pair` | "Invite". "Create a code and send it to one person, or enter the code they sent you." With no code: "Create a code". With one: the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Tap Invite, then \"I have a code\", and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code". Sign out is in settings now. |
+| `/enter-code` | "Enter a code". One field, "Pair", and back. No autocorrect; capitals on. Pasting a whole invite message works: use the `XXXX-XXXX` code found in it. |
+
+The shared invite text changed, because nobody lands on sign up any more. Codes in the old wording still work.
+
+Time ago: "just now" under a minute or in the future, "{n} min ago", "{n} hr ago" under a day, then the local date. A screen reader hears a heart as "Your picture" or "{partner}'s picture", with the mood and words after it.
 
 ### Auth and email confirmation
 
 - **Sign up:** trim the name and email, then `signUp({ email, password, options: { data: { display_name } } })`.
-- **Confirmation off:** `signUp` returns a session, and the user goes straight to `/pair`.
+- **Confirmation off:** `signUp` returns a session, and the user goes on as in the table above.
 - **Confirmation on:** there is no session. Go to `/check-email`. The link opens in a browser and confirms the account; the user returns and signs in. There is no deep link back in this slice. "Send it again" calls `resend({ type: 'signup', email })`.
 - With confirmation on, signing up with an email that already has an account looks like a success. Supabase does this so nobody can test who has an account. Do not work around it.
 - **Sign out:** `signOut({ scope: 'local' })`, so it works offline and leaves other devices signed in. If it returns an error, the session is already gone: ignore it.
@@ -293,17 +335,24 @@ Supabase settings: for private testing, turn off "Confirm email". Before anyone 
 
 The app calls `get_my_status()`:
 
-- every **3 seconds** on `/pair` and `/enter-code` while the user has a live code
-- every **15 seconds** on `/home`, to notice an unpair
-- once whenever the app returns to the foreground
+| State | How often |
+| --- | --- |
+| Paired, any screen | every **15 seconds** |
+| Solo with a live code, on `/pair` or `/enter-code` | every **3 seconds** |
+| Solo with a live code, any other screen | every **15 seconds** |
+| Solo without a code, or guest | no polling |
 
-Never in the background, and never while another status call is running. If a create, redeem or unpair starts after a poll was sent, throw that poll's answer away. Every request, including reading the reply body, gives up after 15 seconds. A queued action must never run for a different signed-in user than the one who started it.
+Also once whenever the app returns to the foreground. One timer near the root does this, not one per screen. New moods and pictures arrive the same way.
 
-Why not realtime: the wait is short, polling recovers by itself after a dropped connection, it needs no readable tables, and it can be tested without a live Supabase. Look at realtime again when moods arrive.
+Never in the background, and never while another status call is running. If a create, redeem, unpair, mood or `finish_picture` starts after a poll was sent, throw that poll's answer away. `start_picture` and the upload do not block polling. Every request, including reading the reply body, gives up after 15 seconds, or 60 for storage. A queued action must never run for a different signed-in user than the one who started it.
 
-An unpair takes effect on the server at once. The partner's open screen catches up within 15 seconds.
+Why not realtime: the wait is short, polling recovers by itself after a dropped connection, it needs no readable tables, and it can be tested without a live Supabase. A mood that arrives within 15 seconds is soon enough while the app is open. Look at realtime again with notifications.
+
+An unpair takes effect on the server at once. The other person's open screen catches up within 15 seconds.
 
 ## 8. Tests
+
+These are for accounts and pairing. The rest are in moods-and-pictures.md, section 9.
 
 `npm test` runs both projects, with no Docker, network or Supabase. Test code is TypeScript and must pass typecheck and lint.
 
@@ -328,15 +377,16 @@ Must cover:
 
 PGlite has one connection, so it cannot run two redeems at the same moment. Check that by hand against a real Postgres (`/usr/lib/postgresql/*/bin` in the build environment, run as the `postgres` user) and report the result. Two people on one code: exactly one succeeds. Two people on each other's codes: both end up in one pair, with no deadlock.
 
-**App** (`src/**/*.test.ts(x)`, `jest-expo`, never inside `src/app`). Mock `@/lib/supabase`. Must cover each row of the navigation table, each error mapping, sign up with and without a session, polling start and stop, a stale poll being ignored, and code formatting. Import `renderRouter` from `expo-router/testing-library`; `render` and `renderRouter` are async.
+**App** (`src/**/*.test.ts(x)`, `jest-expo`, never inside `src/app`). Mock `@/lib/supabase`, which `src/test/fake-supabase.ts` stands in for. Must cover each row of the navigation table, each error mapping, sign up with and without a session, polling start and stop, a stale poll being ignored, and code formatting. Import `renderRouter` from `expo-router/testing-library`; `render` and `renderRouter` are async.
 
 ## 9. Room for later slices
 
 Nothing here is built yet. It only explains why the data has this shape.
 
-- Anything shared (moods, pictures, goals, to-dos, nudges, notes, quotes, distance) gets a `pair_id` and the id of the person it belongs to.
+- Anything shared (goals, to-dos, nudges, notes, quotes, distance) gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
 - New tables, views and functions start closed: the first migration revokes default privileges. Views use `security_invoker`.
-- Its RLS policy calls a `private` security-definer function that checks `pair_members` for the caller and that `pair_id` (the app has no grant on `pair_members`, so a plain policy would fail), so access ends the moment a pair does and pairs never see each other's data.
+- The app reaches shared data through functions that check `pair_members`, so access ends the moment a pair does.
+- Memories: every mood and picture is kept with its `pair_id`. The storage policy shows the other person only the current picture, so Memories will need a wider one, limited to the current pair.
 - Personal settings such as quiet hours hang off `profiles`.
-- Before pictures: decide who owns shared items when someone leaves or deletes their account, clean up stored files, use private storage buckets, and move the saved session to encrypted storage.
+- Before deleting accounts from the app: also remove that person's stored files, which the database cannot do by itself.
 - Old `pairs` rows stay so later slices can decide what happens to shared memories after an unpair.
