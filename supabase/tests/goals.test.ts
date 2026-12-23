@@ -858,7 +858,7 @@ describe('who sees what', () => {
   it.each(['someone new', 'the same person', 'someone new after the old account is deleted'])(
     'with %s nothing old is seen before Show, and only what was not theirs after',
     async (who) => {
-      const { goal, open, waiting, done, taken, proofs } = await together();
+      const { goal, open, waiting, done, idea, taken, proofs } = await together();
       if (who.endsWith('deleted')) await db.query('delete from auth.users where id = $1', [tolu]);
       else await unpair(db, ada);
       const next = who === 'the same person' ? tolu : zoe;
@@ -875,10 +875,34 @@ describe('who sees what', () => {
       const { mine } = await goals(ada);
       const flags = Object.fromEntries(mine.goals[0]!.todos.map(({ id, shared }) => [id, shared]));
       expect(flags).toEqual({ [open]: true, [waiting]: true, [done]: false, [taken]: false });
+      // The owner does not get the old idea back either.
+      expect(mine.goals[0]!.suggestions).toEqual([]);
+      expect(await answerSuggestion(db, ada, idea, true)).toEqual(failure('gone'));
       expect((await moveTodo(db, ada, taken, 'check_off')).ok).toBe(true);
       await expectHidden(next, ['TAKEN']);
+      // A to-do that had a proof starts without it.
+      await didIt(ada, waiting);
+      expect(findTodo(await goals(next), waiting)).toMatchObject({ state: 'waiting', proof: null });
+      goalsOf(await moveTodo(db, ada, waiting, 'take_back'));
+      const proof = await uploadProof(ada, waiting);
+      await didIt(ada, waiting, proof);
+      expect(await files(next)).toEqual([proof]);
     },
   );
+
+  // The functions never leave rows like these. Reading must be safe even if one did.
+  it.each([
+    ['a to-do shown on a goal that is not', 'update public.goals set pair_id = null'],
+    ['a to-do not shown on a goal that is', 'update public.todos set pair_id = null'],
+    ['an open to-do with a proof', 'update public.todos set said_at = null, done_at = null'],
+    ['a proof from another pair', 'update public.proofs set pair_id = gen_random_uuid()'],
+  ])('%s never gives the other person the proof', async (_, change) => {
+    const { proofs } = await together();
+    expect(await files(tolu)).toEqual([...proofs].sort());
+    await db.exec(change);
+    expect(await files(tolu)).toEqual([]);
+    if (change.includes('pair_id = null')) await expectHidden(tolu, ['OPEN', 'WAIT', 'DONE', ...proofs]);
+  });
 
   it('something checked off alone with an old proof never carries it to the next person', async () => {
     const { goal, waiting, proofs } = await together();
