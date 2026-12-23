@@ -262,6 +262,7 @@ A guest's things live only on the phone: one AsyncStorage entry, `proxima.guest.
 ```ts
 { owner: string | null,   // the account these are moving into, once decided
   email: string | null,   // the sign-up waiting for confirmation that these belong to
+  hidden: boolean,         // waiting for that email and not shown, kept across restarts
   mood: { clientId: string; emoji: string; words: string | null; setAt: string } | null,
   picture: { file: string; caption: string | null; takenAt: string; uploadedPath: string | null } | null }
 ```
