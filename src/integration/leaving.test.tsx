@@ -106,7 +106,7 @@ it('signs out for good when SecureStore fails', async () => {
   await openApp();
   expect(screen.getByText(ERROR_MESSAGES.unexpected)).toBeTruthy();
   await press('Sign out');
-  await press('Back');
+  await press('Continue as guest');
   expect(screen.getByText('Hi there')).toBeTruthy();
   expect(await AsyncStorage.getItem(SESSION)).toBeNull();
   read.mockRestore();
@@ -169,7 +169,7 @@ it('keeps what waits for a confirmed email from whoever signs in first', async (
   expect(screen.getByText('Add a picture')).toBeTruthy();
   await press('Settings');
   await press('Sign out');
-  await press('Back');
+  await press('Continue as guest');
   expect(screen.getByText('Add a picture')).toBeTruthy();
 
   await press('Sign in');

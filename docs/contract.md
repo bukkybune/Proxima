@@ -273,7 +273,7 @@ What the app does beyond showing the message:
 
 ### Navigation states
 
-A guest starts on Sign in, with Home one Back away. Nobody is stopped at a pairing screen: signed in, everyone lives on Home. Bukky decided this on December 23, 2026.
+A guest starts on Sign in, with no way back from it: Android's Back closes the app. "Continue as guest" goes to Home. Nobody is stopped at a pairing screen: signed in, everyone lives on Home. Bukky decided this on December 23, 2026.
 
 | State | When | Routes allowed | Lands on |
 | --- | --- | --- | --- |
@@ -294,7 +294,7 @@ Keep the `Stack.Protected` guards and the unguarded `index.tsx`. A route that st
 | --- | --- |
 | Guest signs up or in, and turns out solo | `/home`. Only after tapping Invite: `/pair`. Only after "I have a code": `/enter-code`. Back from either is `/home`. |
 | Guest signs up or in, and turns out paired | `/home` |
-| Signed out by the server | First close every open screen, down to `/home`. Then open `/sign-in` with the message. Back is `/home`, and nothing of the last person is behind it. |
+| Signed out by the server | First close every open screen, down to `/home`. Then open `/sign-in` with the message. Nothing of the last person is behind it. |
 
 What they tapped is remembered in memory only, and tapping "Sign in" on Home forgets it. Opening the app with a saved session always lands on `/home`, never on `/pair`.
 
@@ -314,7 +314,7 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 | `/new-picture` | An empty dashed heart, "Take a picture" and "Choose a picture". Then the picture in the heart, "Add a few words", and "Send" when paired or "Save" when not. The first two stay, to pick again. While it goes: "Sending". When done, `/home`. If it fails, stay here with everything kept. |
 | `/settings` | "Settings". Paired: both names, "Paired since {local date}", "Unpair", "Sign out". Solo: own name, "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you. To pair again, you'll need a new code." with "Cancel" and "Unpair". |
 | `/sign-up` | "Create an account". "Your name", "Email", "Password (at least 8 characters)", "Create account", links "I already have an account" and "I have a code". Reached from Invite, it first says "Create an account to invite someone." Tapping the last one shows "Create your account first, then enter the code." and remembers it. |
-| `/sign-in` | "Sign in". Email, password, "Sign in", link "Create an account". Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
+| `/sign-in` | "Sign in". Email, password, "Sign in", link "Create an account". When the app starts or after a sign-out it has no back button, and a link "Continue as guest" to `/home`. Opened from Home, it has a back button and not that link. Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
 | `/check-email` | "Check your email". "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." |
 | `/pair` | "Invite". With no code: "Create a code and send it to one person, or enter the code they sent you." and "Create a code". With one: "Send this code to one person.", the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Create an account, tap Invite, then \"I have a code\", and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code". Sign out is in settings now. |
 | `/enter-code` | "Enter a code". One field, "Pair", and back. No autocorrect; capitals on. Pasting a whole invite message works: use the `XXXX-XXXX` code found in it. |

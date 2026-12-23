@@ -628,7 +628,7 @@ describe('what a guest made', () => {
     await settle();
     expect(await savedEntry()).toBeNull();
     expect(guestFiles()).toEqual([]);
-    await press('Back');
+    await press('Continue as guest');
     expect(screen.getByText('Add a picture')).toBeTruthy();
   });
 
@@ -687,7 +687,7 @@ describe('what a guest made', () => {
       expect(guestFiles()).toHaveLength(1);
 
       await signOut();
-      await press('Back');
+      await press('Continue as guest');
       expect(isEmptyHome()).toBe(true);
       expect(screen.queryByLabelText('You, On it')).toBeNull();
       await reopen();
@@ -721,7 +721,7 @@ describe('what a guest made', () => {
       await signUp();
       await signInWith('bisi@example.com', 'user-b');
       await signOut();
-      await press('Back');
+      await press('Continue as guest');
       await press('Sleepy');
       expect(await savedEntry()).toMatchObject({
         email: null,

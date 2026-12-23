@@ -1,10 +1,11 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
-import { FormPage } from '@/components/page';
+import { FormPage, useGoBack } from '@/components/page';
 import { Button, ErrorText, Field, type FieldRef } from '@/components/ui';
 import { ResendEmail } from '@/components/resend-email';
 import { signIn } from '@/lib/auth';
+import { useBackToLeave } from '@/state/back-to-leave';
 import { useSession } from '@/state/session';
 import { useAction } from '@/state/use-action';
 
@@ -16,7 +17,10 @@ export default function SignIn() {
 
 function SignInForm({ initialEmail }: { initialEmail: string }) {
   const router = useRouter();
-  const { notice, clearNotice } = useSession();
+  const { notice, clearNotice, isVisiting, visit } = useSession();
+  const goHome = useGoBack();
+  // Sign up opens on top of this one, and its Back leads here.
+  useBackToLeave(useIsFocused() && !isVisiting);
   const { busy, error, run } = useAction();
   const [email, setEmail] = useState(initialEmail);
   const [triedEmail, setTriedEmail] = useState('');
@@ -30,7 +34,7 @@ function SignInForm({ initialEmail }: { initialEmail: string }) {
   }
 
   return (
-    <FormPage title="Sign in">
+    <FormPage title="Sign in" hasBack={isVisiting}>
       <Field
         label="Email"
         value={email}
@@ -68,6 +72,17 @@ function SignInForm({ initialEmail }: { initialEmail: string }) {
           router.navigate('/sign-up');
         }}
       />
+      {isVisiting ? null : (
+        <Button
+          kind="link"
+          title="Continue as guest"
+          onPress={() => {
+            clearNotice();
+            visit();
+            goHome();
+          }}
+        />
+      )}
     </FormPage>
   );
 }

@@ -25,7 +25,7 @@ export async function type(label: string, value: string) {
 
 /** The app opens on Sign in for a guest. Most tests start behind it, on Home. */
 export async function skipSignIn(initialUrl: string) {
-  if (initialUrl === '/' && screen.queryByLabelText('Password')) await press('Back');
+  if (initialUrl === '/' && screen.queryByLabelText('Continue as guest')) await press('Continue as guest');
 }
 
 /** Presses a button that asks first, then the button that confirms. Returns what was asked. */
