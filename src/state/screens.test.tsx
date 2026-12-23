@@ -308,7 +308,6 @@ describe('/settings', () => {
 });
 
 it.each([
-  ['/goals', 'Goals', "Goals aren't here yet."],
   ['/memories', 'Memories', "Memories aren't here yet."],
   ['/notes', 'Notes', "Notes aren't here yet."],
 ])('%s shows its title and one line, and nothing made up', async (url, title, line) => {
