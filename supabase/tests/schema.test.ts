@@ -24,6 +24,7 @@ import {
 
 const ROLES: Role[] = ['anon', 'authenticated'];
 const TABLES = [
+  'forgotten_uploads',
   'invite_codes',
   'moods',
   'pair_members',
@@ -76,6 +77,8 @@ describe('names at sign up', () => {
     ['hidden characters between spaces', { display_name: 'Ada \u200b \u3164 Obi \u200b' }, 'Ada Obi'],
     ['a joined emoji', { display_name: 'Ada 👩\u200d❤\ufe0f\u200d👩' }, 'Ada 👩\u200d❤\ufe0f\u200d👩'],
     ['a flag made of tags', { display_name: '🏴\u{e0067}\u{e0062}\u{e007f}' }, '🏴\u{e0067}\u{e0062}\u{e007f}'],
+    ['private-use characters only', { display_name: '\ue000\u{f0000}\u{1d159}' }, 'Friend'],
+    ['a very long name', { display_name: `Ada ${'x'.repeat(100_000)}` }, `Ada ${'x'.repeat(36)}`],
     ['a Persian joiner', { display_name: 'علی\u200cرضا' }, 'علی\u200cرضا'],
     ['a Hindi joiner', { display_name: 'क्\u200dष' }, 'क्\u200dष'],
     ['accents and emoji', { display_name: 'Bùkọ́lá 🌻' }, 'Bùkọ́lá 🌻'],
