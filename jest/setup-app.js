@@ -1,0 +1,103 @@
+/* global jest, Buffer */
+// Stand-ins for the native parts of the app's packages. Every app test gets these.
+
+// The real module throws without its native half. expo-router/testing-library does the same, but
+// only for tests that import it.
+jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
+jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+
+jest.mock('expo-secure-store', () => {
+  const items = new Map();
+  return {
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
+    getItemAsync: jest.fn(async (key) => items.get(key) ?? null),
+    setItemAsync: jest.fn(async (key, value) => void items.set(key, value)),
+    deleteItemAsync: jest.fn(async (key) => void items.delete(key)),
+  };
+});
+
+// Real AES-GCM, so a test can tell encrypted from plain, and a wrong key really fails.
+jest.mock('expo-crypto', () => {
+  const crypto = require('node:crypto');
+  const IV = 12;
+  const TAG = 16;
+  const toBuffer = (input) =>
+    typeof input === 'string' ? Buffer.from(input, 'base64') : Buffer.from(input);
+  const out = (buffer, encoding) =>
+    encoding === 'base64' ? buffer.toString('base64') : new Uint8Array(buffer);
+
+  class AESEncryptionKey {
+    constructor(raw) {
+      this.raw = raw;
+      this.size = raw.length * 8;
+    }
+    static generate = async (size = 256) => new AESEncryptionKey(crypto.randomBytes(size / 8));
+    static import = async (input, encoding) =>
+      new AESEncryptionKey(encoding ? Buffer.from(input, encoding) : Buffer.from(input));
+    bytes = async () => new Uint8Array(this.raw);
+    encoded = async (encoding) => this.raw.toString(encoding);
+  }
+  class AESSealedData {
+    constructor(all) {
+      this.all = all;
+    }
+    static fromCombined = (combined) => new AESSealedData(toBuffer(combined));
+    combined = async (encoding) => out(this.all, encoding);
+  }
+  return {
+    randomUUID: jest.fn(() => crypto.randomUUID()),
+    AESEncryptionKey,
+    AESSealedData,
+    aesEncryptAsync: jest.fn(async (plain, key) => {
+      const iv = crypto.randomBytes(IV);
+      const cipher = crypto.createCipheriv(`aes-${key.size}-gcm`, key.raw, iv);
+      const body = Buffer.concat([cipher.update(toBuffer(plain)), cipher.final()]);
+      return new AESSealedData(Buffer.concat([iv, body, cipher.getAuthTag()]));
+    }),
+    aesDecryptAsync: jest.fn(async ({ all }, key, options) => {
+      const open = crypto.createDecipheriv(`aes-${key.size}-gcm`, key.raw, all.subarray(0, IV));
+      open.setAuthTag(all.subarray(all.length - TAG));
+      const body = open.update(all.subarray(IV, all.length - TAG));
+      return out(Buffer.concat([body, open.final()]), options?.output);
+    }),
+  };
+});
+
+jest.mock('expo-image-picker', () => {
+  const picked = {
+    canceled: false,
+    assets: [{ uri: 'file:///mock/cache/picked.jpg', width: 4000, height: 3000 }],
+  };
+  return {
+    launchCameraAsync: jest.fn(async () => picked),
+    launchImageLibraryAsync: jest.fn(async () => picked),
+    requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
+  };
+});
+
+// Saves a tiny JPEG that still carries EXIF, so a test can prove the app removes it.
+jest.mock('expo-image-manipulator', () => {
+  const EXIF = [0xff, 0xe1, 0x00, 0x0b, ...Buffer.from('Exif\0\0GPS')];
+  const JFIF = [0xff, 0xe0, 0x00, 0x04, 0x01, 0x02];
+  const SCAN = [0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0xff, 0x00, 0x33, 0xff, 0xd9];
+  let saved = 0;
+  const saveAsync = jest.fn(async () => {
+    const { File, Paths } = require('expo-file-system');
+    const file = new File(Paths.cache, `manipulated-${(saved += 1)}.jpg`);
+    file.create({ overwrite: true });
+    file.write(new Uint8Array([0xff, 0xd8, ...JFIF, ...EXIF, ...SCAN]));
+    return { uri: file.uri, width: 1080, height: 810 };
+  });
+  const manipulate = jest.fn(() => {
+    const context = {
+      resize: jest.fn(() => context),
+      renderAsync: jest.fn(async () => ({ width: 1080, height: 810, saveAsync })),
+    };
+    return context;
+  });
+  return { ImageManipulator: { manipulate }, SaveFormat: { JPEG: 'jpeg' } };
+});

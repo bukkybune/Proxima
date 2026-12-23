@@ -3,6 +3,8 @@ module.exports = {
     {
       displayName: 'app',
       preset: 'jest-expo',
+      setupFiles: ['<rootDir>/jest/setup-app.js'],
+      resolver: '<rootDir>/jest/resolver.js',
       testMatch: ['<rootDir>/src/**/*.test.{ts,tsx}'],
       moduleNameMapper: { '^@/(.*)$': '<rootDir>/src/$1' },
     },
