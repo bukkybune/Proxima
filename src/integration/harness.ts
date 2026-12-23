@@ -1,8 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
+import { File } from 'expo-file-system';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { AppState, type AppStateStatus } from 'react-native';
 
+import { jpeg } from '@/test/fake-supabase';
 import type { PairingResult } from '@/types/pairing';
+import type { StartPictureResult } from '@/types/sharing';
 
 import { TestServer } from './server';
 
@@ -57,6 +60,14 @@ export async function startServer() {
     return { remove } as ReturnType<typeof AppState.addEventListener>;
   });
   globalThis.fetch = server.fetch as typeof fetch;
+  jest.spyOn(File, 'downloadFileAsync').mockImplementation(async (url, to) => {
+    const response = await server.fetch(url);
+    if (!response.ok) throw new Error('Refused');
+    const file = to as File;
+    file.create();
+    file.writeSync(new Uint8Array(await response.arrayBuffer()));
+    return file;
+  });
   await server.start();
 }
 
@@ -77,11 +88,15 @@ export function otherPhone() {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: server.fetch as typeof fetch },
   });
-  const call = async (name: string, args?: Record<string, string>) => {
+  const call = async <Result = PairingResult,>(
+    name: string,
+    args?: Record<string, string | null>
+  ): Promise<Result> => {
     const { data, error } = await client.rpc(name, args);
     if (error) throw new Error(error.message);
-    return data as PairingResult;
+    return data as Result;
   };
+  const pictures = client.storage.from('pictures');
   return {
     signUp: async (display_name: string, email: string) => {
       const options = { data: { display_name } };
@@ -92,18 +107,40 @@ export function otherPhone() {
     createInvite: () => call('create_invite'),
     redeemInvite: (code: string) => call('redeem_invite', { p_code: code }),
     unpair: () => call('unpair'),
+    setMood: (p_emoji: string, p_words: string | null) =>
+      call('set_mood', { p_client_id: null, p_emoji, p_words }),
+    sendPicture: async (p_caption: string | null) => {
+      const started = await call<StartPictureResult>('start_picture');
+      if (!started.ok) throw new Error(started.error);
+      const { path } = started.data;
+      const options = { contentType: 'image/jpeg', upsert: true };
+      const { error } = await pictures.upload(path, jpeg(), options);
+      if (error) throw error;
+      return call('finish_picture', { p_path: path, p_caption });
+    },
+    /** The picture's bytes, or null if this person may not see it. */
+    see: async (path: string) => {
+      const { data } = await pictures.createSignedUrl(path, 60);
+      if (!data) return null;
+      const response = await server.fetch(data.signedUrl);
+      return new Uint8Array(await response.arrayBuffer());
+    },
   };
 }
 
+/** From Home, as a guest. */
 export async function signUpOnScreen(name: string, email: string) {
-  await press('Create an account');
+  await press('Invite');
   await type('Your name', name);
   await type('Email', email);
   await type('Password (at least 8 characters)', 'password1');
   await press('Create account');
 }
 
+/** From Home, as a guest. */
 export async function signInOnScreen(email: string) {
+  await press('Invite');
+  await press('I already have an account');
   await type('Email', email);
   await type('Password', 'password1');
   await press('Sign in');

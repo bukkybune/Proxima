@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { PGlite } from '@electric-sql/pglite';
 
-import { openDb, runAs } from '../../supabase/tests/db';
+import { openDb, runAs, runAsStorage } from '../../supabase/tests/db';
 
 type User = { id: string; email: string; password: string };
 type Token = { userId: string; expiresAt: number };
@@ -13,7 +13,8 @@ const TOKEN_SECONDS = 3600;
 
 /**
  * Stands in for a Supabase project at the HTTP level, so the app runs the real supabase-js.
- * Function calls run in the real migration. Auth is a small imitation of Supabase Auth.
+ * Function calls run in the real migration. Auth and Storage are small imitations, and every file
+ * goes through the real policies.
  */
 export class TestServer {
   db!: PGlite;
@@ -28,6 +29,8 @@ export class TestServer {
   private users: User[] = [];
   private access = new Map<string, Token>();
   private refresh = new Map<string, string>();
+  private files = new Map<string, Uint8Array>();
+  private signed = new Map<string, { name: string; expiresAt: number }>();
 
   async start() {
     // jest-expo defines `window`, which makes PGlite think it is in a browser.
@@ -51,7 +54,11 @@ export class TestServer {
 
   /** The reply as the server would send it, even while `online` is false or `intercept` is set. */
   async answer(path: string, init: RequestInit): Promise<Response> {
+    if (path.startsWith('/storage/v1/object/pictures/')) return this.upload(path.slice(28), init);
     const body = init.body ? JSON.parse(String(init.body)) : {};
+    if (path.startsWith('/storage/v1/object/sign/pictures/')) {
+      return init.method === 'POST' ? this.sign(path.slice(33), body, init) : this.download(path);
+    }
     if (path.startsWith('/auth/v1/signup')) return this.signUp(body);
     if (path.startsWith('/auth/v1/token?grant_type=password')) return this.signIn(body);
     if (path.startsWith('/auth/v1/token?grant_type=refresh_token')) {
@@ -109,28 +116,72 @@ export class TestServer {
     };
   }
 
+  private tokenOf(init: RequestInit): Token | undefined {
+    const bearer = new Headers(init.headers).get('Authorization')?.replace('Bearer ', '') ?? '';
+    return this.access.get(bearer);
+  }
+
+  /** PGlite has one connection, so two callers would overwrite each other's role. */
+  private query<Row>(token: Token | undefined, sql: string, args: unknown[], operation?: string) {
+    const role = token ? 'authenticated' : 'anon';
+    const userId = token?.userId ?? null;
+    const call = this.queue.then(() =>
+      operation
+        ? runAsStorage<Row>(this.db, role, userId, operation, sql, args)
+        : runAs<Row>(this.db, role, userId, sql, args)
+    );
+    this.queue = call.catch(() => {});
+    return call;
+  }
+
+  private async upload(name: string, init: RequestInit) {
+    const bytes = init.body as Uint8Array;
+    const headers = new Headers(init.headers);
+    const metadata = { size: bytes.length, mimetype: headers.get('content-type') };
+    try {
+      await this.query(
+        this.tokenOf(init),
+        `insert into storage.objects (bucket_id, name, metadata)
+          values ('pictures', $1, $2::text::jsonb)
+          on conflict (bucket_id, name) do update set metadata = excluded.metadata`,
+        [name, JSON.stringify(metadata)],
+        'storage.object.upload'
+      );
+    } catch (error) {
+      return json(400, { statusCode: '403', message: (error as Error).message });
+    }
+    this.files.set(name, new Uint8Array(bytes));
+    return json(200, { Key: `pictures/${name}`, Id: randomUUID() });
+  }
+
+  private async sign(name: string, { expiresIn }: { expiresIn: number }, init: RequestInit) {
+    const rows = await this.query(
+      this.tokenOf(init),
+      "select name from storage.objects where bucket_id = 'pictures' and name = $1",
+      [name]
+    );
+    if (rows.length === 0) return json(400, { statusCode: '404', message: 'Object not found' });
+    const address = `/object/sign/pictures/${name}?token=${randomUUID()}`;
+    this.signed.set(address, { name, expiresAt: this.now() + expiresIn * 1000 });
+    return json(200, { signedURL: address });
+  }
+
+  private download(path: string) {
+    const signed = this.signed.get(path.replace('/storage/v1', ''));
+    if (!signed || signed.expiresAt <= this.now()) return json(400, { message: 'expired' });
+    return new Response(new Uint8Array(this.files.get(signed.name)!));
+  }
+
   /** Finds the function by its exact argument names, as PostgREST does. */
   private async rpc(name: string, args: Record<string, unknown>, init: RequestInit) {
-    const bearer = new Headers(init.headers).get('Authorization')?.replace('Bearer ', '') ?? '';
-    const token = this.access.get(bearer);
+    const token = this.tokenOf(init);
     if (token && token.expiresAt * 1000 <= this.now()) {
       return json(401, { code: 'PGRST303', message: 'JWT expired' });
     }
     const names = Object.keys(args);
     const sql = `select public.${name}(${names.map((arg, i) => `${arg} => $${i + 1}`).join(', ')}) as result`;
     try {
-      // PGlite has one connection, so two callers would overwrite each other's role.
-      const call = this.queue.then(() =>
-        runAs<{ result: unknown }>(
-          this.db,
-          token ? 'authenticated' : 'anon',
-          token?.userId ?? null,
-          sql,
-          Object.values(args)
-        )
-      );
-      this.queue = call.catch(() => {});
-      const rows = await call;
+      const rows = await this.query<{ result: unknown }>(token, sql, Object.values(args));
       return json(200, rows[0]!.result);
     } catch (error) {
       const { code, message } = error as { code: string; message: string };

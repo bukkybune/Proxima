@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, cleanup, screen, testRouter } from 'expo-router/testing-library';
+import { cleanup, screen } from 'expo-router/testing-library';
 
+import { secureSession } from '@/lib/secure-session';
 import { ERROR_MESSAGES } from '@/types/pairing';
 
 import {
@@ -67,9 +68,12 @@ it('never runs a queued redeem as the next person who signs in', async () => {
   await press('I have a code');
   await type('Code', invited.data.invite!.code);
   await press('Pair');
-  await act(async () => testRouter.back());
+  await press('Back');
+  await press('Back');
+  await press('Settings');
   await press('Sign out');
   await signInOnScreen('bisi2@example.com');
+  await press('Back');
   expect(screen.getByText('Hi Bisi')).toBeTruthy();
   release();
   await settle();
@@ -103,7 +107,8 @@ it('comes back by itself after opening offline with an expired session', async (
   await signUpOnScreen('Ada', 'ada4@example.com');
   await cleanup();
   await appClient().auth.stopAutoRefresh();
-  const saved = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY))!);
+  // Saved here the way the app used to, which it still reads.
+  const saved = JSON.parse((await secureSession.getItem(STORAGE_KEY))!);
   saved.expires_at = Math.floor(Date.now() / 1000) - 60;
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
 
@@ -113,5 +118,5 @@ it('comes back by itself after opening offline with an expired session', async (
   expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
   server.online = true;
   await advance(66_000);
-  expect(screen).toHavePathname('/pair');
+  expect(screen).toHavePathname('/home');
 }, LONG);
