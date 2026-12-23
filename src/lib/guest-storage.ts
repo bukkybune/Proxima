@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { deleteFile, type PictureBytes } from '@/lib/pictures';
+import { deleteFile, writeWhole, type PictureBytes } from '@/lib/temporary-files';
 
 // What someone made before they had an account. It never leaves the phone from here.
 
@@ -17,11 +17,21 @@ export type GuestPicture = {
 export type GuestEntry = {
   /** The account this is moving into, once that is decided. */
   owner: string | null;
+  /** The sign-up waiting for confirmation that these belong to. No other account may have them. */
+  email: string | null;
+  /** After a sign-out, the next person on this phone does not see what waits for an email. */
+  hidden: boolean;
   mood: GuestMood | null;
   picture: GuestPicture | null;
 };
 
-export const EMPTY_ENTRY: GuestEntry = { owner: null, mood: null, picture: null };
+export const EMPTY_ENTRY: GuestEntry = {
+  owner: null,
+  email: null,
+  hidden: false,
+  mood: null,
+  picture: null,
+};
 
 const ENTRY_KEY = 'proxima.guest.v1';
 
@@ -33,7 +43,7 @@ export async function readEntry(): Promise<GuestEntry> {
   const entry = await AsyncStorage.getItem(ENTRY_KEY)
     .then((saved) => parse(JSON.parse(saved ?? 'null')))
     .catch(() => EMPTY_ENTRY);
-  const missing = entry.picture && !fileOf(entry.picture.file).exists;
+  const missing = entry.picture && !(fileOf(entry.picture.file).size > 0);
   return missing ? { ...entry, picture: null } : entry;
 }
 
@@ -43,11 +53,9 @@ export async function writeEntry(entry: GuestEntry): Promise<void> {
 }
 
 export async function saveGuestFile(bytes: PictureBytes): Promise<string> {
-  folder().create({ intermediates: true, idempotent: true });
-  const file = fileOf(`${randomUUID()}.jpg`);
-  file.create();
-  await file.write(bytes);
-  return file.name;
+  const name = `${randomUUID()}.jpg`;
+  await writeWhole(folder(), name, bytes);
+  return name;
 }
 
 export const guestFileUri = (name: string): string => fileOf(name).uri;
@@ -78,9 +86,12 @@ const isTextOrNull = (value: unknown): value is string | null => value === null 
 
 function parse(value: unknown): GuestEntry {
   if (!isObject(value)) return EMPTY_ENTRY;
-  const { owner, mood, picture } = value;
+  // Entries from before an update may not have the last two.
+  const { owner, mood, picture, email = null, hidden = false } = value;
   const ok =
     isTextOrNull(owner) &&
+    isTextOrNull(email) &&
+    typeof hidden === 'boolean' &&
     (mood === null ||
       (isObject(mood) &&
         [mood.clientId, mood.emoji, mood.setAt].every(isText) &&
@@ -89,5 +100,5 @@ function parse(value: unknown): GuestEntry {
       (isObject(picture) &&
         [picture.file, picture.takenAt].every(isText) &&
         [picture.caption, picture.uploadedPath].every(isTextOrNull)));
-  return ok ? (value as GuestEntry) : EMPTY_ENTRY;
+  return ok ? ({ owner, email, hidden, mood, picture } as GuestEntry) : EMPTY_ENTRY;
 }

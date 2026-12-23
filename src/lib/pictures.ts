@@ -10,13 +10,11 @@ import {
 import { isExpiredToken, uploadErrorCode } from '@/lib/errors';
 import { readJpegSize, stripJpeg } from '@/lib/jpeg';
 import { supabase } from '@/lib/supabase';
+import { deleteFile, type PictureBytes } from '@/lib/temporary-files';
 import type { ErrorCode } from '@/types/pairing';
 import { MAX_PICTURE_BYTES, PICTURES_BUCKET } from '@/types/sharing';
 
 export type PictureSource = 'camera' | 'library';
-export type PictureBytes = Uint8Array<ArrayBuffer>;
-
-type Picked = { uri: string; width: number; height: number };
 
 /** `data` is null when the person changed their mind. */
 export type PickResult = { ok: true; data: PictureBytes | null } | { ok: false; error: ErrorCode };
@@ -43,17 +41,21 @@ export async function pickPicture(source: PictureSource): Promise<PickResult> {
     const launch = source === 'camera' ? launchCameraAsync : launchImageLibraryAsync;
     const { canceled, assets } = await launch(PICKER_OPTIONS);
     if (canceled) return { ok: true, data: null };
-    const bytes = await prepare(assets[0]);
+    const bytes = await prepare(assets[0].uri);
     return bytes ? { ok: true, data: bytes } : { ok: false, error: 'picture_unreadable' };
   } catch {
     return { ok: false, error: 'unexpected' };
   }
 }
 
-async function prepare(picked: Picked): Promise<PictureBytes | null> {
+async function prepare(uri: string): Promise<PictureBytes | null> {
+  let image: ImageRef | null = null;
   try {
+    // Made smaller while it is read, so a large photo is never in memory whole, and read only once.
+    const bounds = { maxWidth: MAX_PICTURE_SIDE, maxHeight: MAX_PICTURE_SIDE };
+    image = await ImageManipulator.manipulate(uri, bounds).renderAsync();
     for (const { longest, compress } of SIZES) {
-      const bytes = stripJpeg(await shrink(picked, longest, compress));
+      const bytes = stripJpeg(await saveAs(image, longest, compress));
       if (!bytes) return null;
       if (bytes.length <= MAX_PICTURE_BYTES) return bytes;
     }
@@ -61,16 +63,23 @@ async function prepare(picked: Picked): Promise<PictureBytes | null> {
   } catch {
     return null;
   } finally {
+    // JavaScript does not know how much memory a picture holds, so it would wait too long.
+    image?.release?.();
     // The picker's copy still has the location in it.
-    deleteFile(picked.uri);
+    deleteFile(uri);
   }
 }
 
-async function shrink(picked: Picked, longest: number, compress: number): Promise<Uint8Array> {
-  let image = await resize(picked.uri, picked, longest);
-  // Some phones report the size of a turned picture before turning it.
-  if (Math.max(image.width, image.height) > longest) image = await resize(image, image, longest);
-  const saved = await image.saveAsync({ compress, format: SaveFormat.JPEG });
+async function saveAs(image: ImageRef, longest: number, compress: number): Promise<Uint8Array> {
+  const { width, height } = image;
+  const isSmallEnough = Math.max(width, height) <= longest;
+  const smaller = isSmallEnough
+    ? image
+    : await ImageManipulator.manipulate(image)
+        .resize(width >= height ? { width: longest } : { height: longest })
+        .renderAsync();
+  const saved = await smaller.saveAsync({ compress, format: SaveFormat.JPEG });
+  if (smaller !== image) smaller.release?.();
   try {
     return await new File(saved.uri).bytes();
   } finally {
@@ -82,26 +91,6 @@ async function shrink(picked: Picked, longest: number, compress: number): Promis
 export function isSafePicture(bytes: Uint8Array): boolean {
   const size = readJpegSize(bytes);
   return size !== null && Math.max(size.width, size.height) <= MAX_PICTURE_SIDE;
-}
-
-function resize(
-  source: string | ImageRef,
-  { width, height }: { width: number; height: number },
-  longest: number
-): Promise<ImageRef> {
-  const context = ImageManipulator.manipulate(source);
-  if (Math.max(width, height) > longest) {
-    context.resize(width >= height ? { width: longest } : { height: longest });
-  }
-  return context.renderAsync();
-}
-
-export function deleteFile(uri: string) {
-  try {
-    new File(uri).delete();
-  } catch {
-    // Already gone.
-  }
 }
 
 /** Sends the file only. Nobody can see it until `finishPicture`. */

@@ -7,9 +7,17 @@ import * as SecureStore from 'expo-secure-store';
 const KEY_NAME = 'proxima.session-key';
 const PREFIX = 'v1.';
 const KEY_BITS = 256;
+/** Supabase's names for a project's session and what belongs to it. */
+const SESSION_NAME = /^sb-.+-auth-token/;
 
 let savedKey: Promise<AESEncryptionKey | null> | null = null;
 let newKey: Promise<AESEncryptionKey> | null = null;
+
+/**
+ * Sessions that could not be saved because SecureStore failed. The person can go on until the app
+ * closes, and nothing readable is written to the phone.
+ */
+const unsaved = new Map<string, string>();
 
 async function readKey(): Promise<AESEncryptionKey | null> {
   const saved = await SecureStore.getItemAsync(KEY_NAME);
@@ -63,7 +71,7 @@ async function open(value: string): Promise<string | null> {
   }
 }
 
-async function save(name: string, value: string): Promise<void> {
+async function saveEncrypted(name: string, value: string): Promise<void> {
   const key = await getOrMakeKey();
   const sealed = await aesEncryptAsync(new TextEncoder().encode(value), key);
   await AsyncStorage.setItem(name, PREFIX + (await sealed.combined('base64')));
@@ -72,17 +80,41 @@ async function save(name: string, value: string): Promise<void> {
 /** The `storage` option of the Supabase client. */
 export const secureSession = {
   async getItem(name: string): Promise<string | null> {
+    const kept = unsaved.get(name);
+    if (kept !== undefined) return kept;
     const value = await AsyncStorage.getItem(name);
     if (value === null) return null;
     // Saved before this file existed. Nobody should be signed out by the update.
     if (value.startsWith('{')) {
-      await save(name, value).catch(() => {});
+      await saveEncrypted(name, value).catch(() => {});
       return value;
     }
     const opened = await open(value);
     if (opened === null) await AsyncStorage.removeItem(name);
     return opened;
   },
-  setItem: save,
-  removeItem: (name: string): Promise<void> => AsyncStorage.removeItem(name),
+  async setItem(name: string, value: string): Promise<void> {
+    try {
+      await saveEncrypted(name, value);
+      unsaved.delete(name);
+    } catch {
+      unsaved.set(name, value);
+    }
+  },
+  async removeItem(name: string): Promise<void> {
+    unsaved.delete(name);
+    await AsyncStorage.removeItem(name);
+  },
 };
+
+/**
+ * Signs this phone out without opening the session, for when SecureStore will not give the key. The
+ * key goes too: if it is broken, the next sign-in makes a new one.
+ */
+export async function forgetSession(): Promise<void> {
+  unsaved.clear();
+  savedKey = null;
+  const names = (await AsyncStorage.getAllKeys()).filter((name) => SESSION_NAME.test(name));
+  await Promise.all(names.map((name) => AsyncStorage.removeItem(name)));
+  await SecureStore.deleteItemAsync(KEY_NAME).catch(() => {});
+}

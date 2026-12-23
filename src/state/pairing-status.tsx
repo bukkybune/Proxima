@@ -32,11 +32,18 @@ type Snapshot = {
   loadError: ErrorCode | null;
   /** Chosen on this phone and not answered by the server yet. */
   pendingMood: NewMood | null;
+  /** A change got no reply, so it may have worked, and no status has arrived since. */
+  isUncertain: boolean;
 };
 
 export type NewMood = { clientId: string; emoji: string; words: string | null };
 
-const EMPTY: Snapshot = { status: null, loadError: null, pendingMood: null };
+const EMPTY: Snapshot = {
+  status: null,
+  loadError: null,
+  pendingMood: null,
+  isUncertain: false,
+};
 
 /** After these the last status may be wrong. With `network` the change may have worked. */
 const MAY_BE_OUT_OF_DATE: ErrorCode[] = ['already_paired', 'not_paired', 'network'];
@@ -160,6 +167,9 @@ export class PairingStore {
       const result = await request();
       this.changesPending -= 1;
       if (result) this.apply(result, mood);
+      if (result && !result.ok && result.error === 'network') {
+        this.set({ ...this.snapshot, isUncertain: true });
+      }
       const error = result && !result.ok ? result.error : null;
       const outOfDate = error !== null && MAY_BE_OUT_OF_DATE.includes(error);
       if (!result?.ok && (this.loadAfterChange || outOfDate)) void this.loadFresh();
@@ -178,14 +188,24 @@ export class PairingStore {
 
   private apply(result: PairingResponse, answered?: NewMood) {
     if (!this.started) return;
-    const { status, pendingMood } = this.snapshot;
+    const { status, pendingMood, isUncertain } = this.snapshot;
     const stillPending = pendingMood === answered ? null : pendingMood;
     if (result.ok) {
-      this.set({ status: result.data, loadError: null, pendingMood: stillPending });
+      this.set({
+        status: result.data,
+        loadError: null,
+        pendingMood: stillPending,
+        isUncertain: false,
+      });
     } else if (result.error === 'not_signed_in') {
       this.onSessionEnded();
     } else {
-      this.set({ status, loadError: status ? null : result.error, pendingMood: stillPending });
+      this.set({
+        status,
+        loadError: status ? null : result.error,
+        pendingMood: stillPending,
+        isUncertain,
+      });
     }
   }
 
@@ -262,15 +282,21 @@ const FAST_POLL_MS = 3_000;
 /** Where someone waits for the other person to enter their code. */
 const WAITING_ROUTES = ['/pair', '/enter-code'];
 
+type StatusPollingProps = {
+  /** Something else is waiting for an answer: see `isWaiting` in SharingProvider. */
+  isWaiting: boolean;
+};
+
 /** The app's only timer for the status. Rendered once, near the root. */
-export function StatusPolling() {
-  const { status, store } = usePairingStatus();
+export function StatusPolling({ isWaiting }: StatusPollingProps) {
+  const { status, loadError, isUncertain, store } = usePairingStatus();
   const pathname = usePathname();
   const foreground = useForeground();
 
-  const isWaiting = Boolean(status?.invite) && WAITING_ROUTES.includes(pathname);
-  const isNeeded = foreground && Boolean(status?.pair || status?.invite);
-  const intervalMs = isWaiting ? FAST_POLL_MS : SLOW_POLL_MS;
+  const isOnWaitingRoute = Boolean(status?.invite) && WAITING_ROUTES.includes(pathname);
+  const isUnresolved = loadError !== null || isUncertain || isWaiting;
+  const isNeeded = foreground && (Boolean(status?.pair || status?.invite) || isUnresolved);
+  const intervalMs = isOnWaitingRoute ? FAST_POLL_MS : SLOW_POLL_MS;
 
   useEffect(() => {
     if (!isNeeded) return;

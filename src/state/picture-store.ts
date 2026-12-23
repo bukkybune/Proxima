@@ -7,7 +7,7 @@ import {
   keepOnlyPicturesOf,
   savePicture,
 } from '@/lib/picture-files';
-import type { PictureBytes } from '@/lib/pictures';
+import type { PictureBytes } from '@/lib/temporary-files';
 
 /** Null is a file that was refused, which counts as no picture. A missing one is on its way. */
 type Uris = Record<string, string | null>;
@@ -46,7 +46,9 @@ export class PictureStore {
   sync(paths: string[]) {
     const { userId } = this;
     if (!userId) return;
-    this.wanted = paths.filter(isPicturePath);
+    this.wanted = paths;
+    // A name this app would never make is refused like a file it would never send.
+    for (const path of paths) if (!isPicturePath(path)) this.refused.add(path);
     keepOnlyPictures(userId, this.wanted);
     this.show(userId);
     for (const path of this.wanted) {

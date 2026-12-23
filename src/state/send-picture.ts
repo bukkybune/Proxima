@@ -1,4 +1,5 @@
-import { uploadPicture, type PictureBytes } from '@/lib/pictures';
+import { uploadPicture } from '@/lib/pictures';
+import type { PictureBytes } from '@/lib/temporary-files';
 import type { PairingStore } from '@/state/pairing-status';
 import type { PictureStore } from '@/state/picture-store';
 import type { ErrorCode } from '@/types/pairing';

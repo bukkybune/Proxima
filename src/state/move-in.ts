@@ -19,12 +19,17 @@ export async function moveIn(
   guest: GuestStore,
   store: PairingStore,
   pictures: PictureStore,
-  userId: string
+  { userId, email: accountEmail }: { userId: string; email: string | null }
 ): Promise<MoveResult> {
   const { status } = store.getSnapshot();
-  const { owner, mood, picture: foundPicture } = guest.entry;
+  const { owner, email, mood, picture: foundPicture } = guest.entry;
   if (!status || (!mood && !foundPicture)) return 'finished';
 
+  if (owner === null && email !== null && email !== accountEmail) {
+    // They wait on the phone for the person who signed up with that email.
+    await guest.hide();
+    return 'finished';
+  }
   if (owner === null) {
     // Asked only once: after this, anything the account has may have come from here.
     if (status.me.has_history) {
