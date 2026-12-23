@@ -1,12 +1,14 @@
 # Contract: look, moods and pictures
 
-Second slice. It builds on [contract.md](contract.md), which still covers accounts, pairing, errors, navigation, screens and polling. Types: `src/types/sharing.ts` and `src/types/emoji.ts`. If something here is wrong or missing, raise it with the architect.
+Second slice, live. **Its migration has been run: never edit it.** [goals.md](goals.md) says what slice 3 replaces: `status_of`, `can_read_picture`, `can_write_picture` and the limits in `start_picture`.
+
+It builds on [contract.md](contract.md), which still covers accounts, pairing, errors, navigation, screens and polling. Types: `src/types/sharing.ts` and `src/types/emoji.ts`. If something here is wrong or missing, raise it with the architect.
 
 **Not in this slice, with nothing fake in its place:** distance, goals, to-dos, nudges, countdowns, the "both up" sign, widget, notifications, a list of memories, deleting a mood or picture, changing a name.
 
 ## 1. Data model
 
-One new migration, `supabase/migrations/20261223000000_moods_and_pictures.sql`. Never edit the first one: it has been run. The new file must work when pasted whole into the Supabase SQL Editor, so no `begin`/`commit`, no `psql` commands and no extensions.
+One migration, `supabase/migrations/20261223000000_moods_and_pictures.sql`, written to work when pasted whole into the Supabase SQL Editor, so no `begin`/`commit`, no `psql` commands and no extensions.
 
 ```sql
 create table public.moods (
@@ -347,7 +349,7 @@ With reduce motion on, all of it is still, and the badge just changes. Read the 
 
 ### Everything else
 
-- **Goals, Memories, Notes:** the approved background, title and underline, then one line: "Goals aren't here yet.", "Memories aren't here yet.", "Notes aren't here yet." No plus button, tabs or cards.
+- **Memories, Notes:** the approved background, title and underline, then one line: "Memories aren't here yet.", "Notes aren't here yet." No plus button, tabs or cards.
 - **Picture:** as `PictureFun`, without the nudges.
 - **Screens with no board** (sign up, sign in, check email, invite, enter code, mood, settings): the `GoalsFun` header with a back button and the title, on the page color. Main button as "Send a picture back", second button as the pink ones, links underlined. Fields: white, 1.5 wide onion border, label above.
 

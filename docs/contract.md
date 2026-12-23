@@ -1,12 +1,14 @@
 # Contract
 
-Source of truth. The backend and mobile builders work from this file, [moods-and-pictures.md](moods-and-pictures.md) and `src/types/`. If something is wrong or missing, raise it with the architect instead of working around it.
+Source of truth. The backend and mobile builders work from this file, [moods-and-pictures.md](moods-and-pictures.md), [goals.md](goals.md) and `src/types/`. If something is wrong or missing, raise it with the architect instead of working around it.
 
 - **This file:** accounts, pairing, errors, navigation, screens, polling, file ownership.
 - **[moods-and-pictures.md](moods-and-pictures.md):** the look, moods, pictures, storage, using the app before signing up, the encrypted session, and the tests for all of it.
+- **[goals.md](goals.md):** goals, weekly to-dos, suggestions and proof pictures.
 
 **Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
-**Now (slice 2):** the approved look, Home before signing up, moods, pictures, the bottom bar, settings, the encrypted session.
+**Built (slice 2, live):** the approved look, using the app as a guest, moods, pictures, the bottom bar, settings, the encrypted session.
+**Now (slice 3):** goals and weekly to-dos.
 **Not yet:** password reset, changing a name, deleting an account, cancelling a code without replacing it, push notifications, and everything listed as left out in moods-and-pictures.md.
 
 ## 1. Who owns which files
@@ -22,13 +24,15 @@ All packages both sides need are installed. Ask before adding one.
 ```
 supabase/
   migrations/20261222000000_pairing.sql              slice 1. Already run: never edit it
-  migrations/20261223000000_moods_and_pictures.sql   slice 2
+  migrations/20261223000000_moods_and_pictures.sql   slice 2. Already run: never edit it
+  migrations/20261224000000_goals.sql                slice 3
   tests/auth-stub.sql, tests/storage-stub.sql        stand-ins for Supabase
   tests/db.ts                                        test helper: openDb, runAs, and one call per function
   tests/*.test.ts
 src/
   types/pairing.ts        status, results and all error messages (architect)
   types/sharing.ts        moods, pictures and limits (architect)
+  types/goals.ts          goals, to-dos and suggestions (architect)
   types/emoji.ts          the emoji rule and the six quick moods (architect)
   lib/supabase.ts         the client
   lib/secure-session.ts   encrypted storage for the session
@@ -222,6 +226,13 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `daily_limit` | That's a lot for one day. Try again later. |
 | `storage_full` | You've used all your space for pictures. |
 | `picture_not_uploaded` | The picture didn't send. Try again. |
+| `gone` | That isn't here any more. |
+| `changed` | That just changed. Take another look. |
+| `text_missing` | Write a few words first. |
+| `text_too_long` | Use up to 60 characters. |
+| `too_many_goals` | You can have 5 goals at a time. |
+| `too_many_todos` | A goal can have 10 to-dos at a time. |
+| `too_many_suggestions` | Wait for an answer to your other ideas first. |
 | `invalid_credentials` | Wrong email or password. |
 | `email_not_confirmed` | Confirm your email first. Open the link we sent you, then sign in. |
 | `email_taken` | That email already has an account. Sign in instead. |
@@ -235,7 +246,7 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `network` | Can't connect. Check your internet and try again. |
 | `unexpected` | Something went wrong. Please try again. |
 
-The first thirteen come from the database. The app produces the rest:
+The first twenty come from the database. The app produces the rest:
 
 | Source | Becomes |
 | --- | --- |
@@ -259,7 +270,8 @@ What the app does beyond showing the message:
 
 - `already_paired` or `not_paired`: refresh the status, which puts the user in the right state. This also covers a request that worked but whose reply was lost.
 - `not_signed_in` from a function: sign out on this device, go to `/sign-in` and show the message there. A sign-out someone chose goes to `/sign-in` too, without a message.
-- `network` after a create, redeem, unpair, mood or finished picture: refresh the status, because the request may have worked.
+- `gone` or `changed`: load the goals again.
+- `network` after a create, redeem, unpair, mood, finished picture or goal change: refresh the status, because the request may have worked.
 
 ## 7. App
 
@@ -281,12 +293,14 @@ A guest starts on Sign in, with no way back from it: Android's Back closes the a
 | Loading | fonts or saved session not read yet, or signed in with no status yet | none | the splash screen; "Loading" only after it is gone |
 | Load failed | the saved session could not be renewed, or the first status call failed | none | message, Try again, Sign out |
 | Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email` | `/sign-in`, on top of `/home` |
-| Solo | session, `pair` is null | everyone's, `/settings`, `/pair`, `/enter-code` | `/home` |
-| Paired | session, `pair` is set | everyone's, `/settings`, `/picture/them` | `/home` |
+| Solo | session, `pair` is null | everyone's, `/settings`, the goal screens, `/pair`, `/enter-code` | `/home` |
+| Paired | session, `pair` is set | everyone's, `/settings`, the goal screens, `/picture/them` | `/home` |
 
 **The splash screen** stays up at launch until fonts are ready and the first answer is in: no session (and Sign in is showing), the first status, or a failure. It never stays longer than 5 seconds. "Loading" is for a wait past that, and for signing in later.
 
 **Everyone's:** the tabs `/home`, `/goals`, `/memories` and `/notes`, plus `/picture/me`, `/mood` and `/new-picture`. The tabs are a route group with a custom bottom bar; the other routes sit on top of them and have no bar.
+
+**The goal screens:** `/goal-list`, `/edit-goal`, `/edit-todo`, `/did-it` and `/todo`. See goals.md.
 
 Keep the `Stack.Protected` guards and the unguarded `index.tsx`. A route that stops being allowed goes to `/home`, with these exceptions:
 
@@ -306,8 +320,9 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 
 | Route | Contents |
 | --- | --- |
-| `/home` | See moods-and-pictures.md. Hearts open `/picture/me` and `/picture/them`; an own heart with no picture opens `/new-picture` instead. A person's own name, words and mood badge open `/mood`. "Invite" goes to `/pair`, or `/sign-up` for a guest. A guest has "Sign in" where the gear is. The gear ("Settings") goes to `/settings`. |
-| `/goals`, `/memories`, `/notes` | The page header and one line. |
+| `/home` | See moods-and-pictures.md, and goals.md for the light panel. Hearts open `/picture/me` and `/picture/them`; an own heart with no picture opens `/new-picture` instead. A person's own name, words and mood badge open `/mood`. "Invite" goes to `/pair`, or `/sign-up` for a guest. A guest has "Sign in" where the gear is. The gear ("Settings") goes to `/settings`. |
+| `/goals` and the goal screens | See goals.md, section 5. |
+| `/memories`, `/notes` | The page header and one line. |
 | `/mood` | "How are you?". "Any emoji", the six quick ones, "A few words", "Save", then back. |
 | `/picture/me` | Own picture, caption, "You, {time ago}", button "New picture". |
 | `/picture/them` | Their picture, mood and caption, "{partner}, {time ago}", button "Send a picture back". With no picture: "No picture yet" and "Send a picture". The buttons go to `/new-picture`. |
@@ -352,7 +367,7 @@ The app calls `get_my_status()`:
 - the person's own picture is in the status but not on the phone. One that failed the JPEG check does not count: it is not tried again until a restart.
 - something made before signing up is still waiting to be sent after `network`
 
-Also once whenever the app returns to the foreground. One timer near the root does this, not one per screen. New moods and pictures arrive the same way.
+Also once whenever the app returns to the foreground. One timer near the root does this, not one per screen. New moods and pictures arrive the same way. For goals the status only says that they changed: see goals.md, section 4.
 
 Never in the background, and never while another status call is running. If a create, redeem, unpair, mood or `finish_picture` starts after a poll was sent, throw that poll's answer away. `start_picture` and the upload do not block polling. Every request, including reading the reply body, gives up after 15 seconds, or 60 for storage, downloads included. A queued action must never run for a different signed-in user than the one who started it.
 
@@ -393,10 +408,10 @@ PGlite has one connection, so it cannot run two redeems at the same moment. Chec
 
 Nothing here is built yet. It only explains why the data has this shape.
 
-- Anything shared (goals, to-dos, nudges, notes, quotes, distance) gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
+- Anything shared (nudges, notes, quotes, distance) gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
 - New tables, views and functions start closed: the first migration revokes default privileges. Views use `security_invoker`.
 - The app reaches shared data through functions that check `pair_members`, so access ends the moment a pair does.
-- Memories: every mood and picture is kept with its `pair_id`. The storage policy shows the other person only the current picture, so Memories will need a wider one, limited to the current pair.
+- Memories: every mood and picture is kept with its `pair_id`. The storage policy shows the other person only the current picture, so Memories will need a wider one, limited to the current pair. Finished goals are kept with their dates, done to-dos and proofs.
 - Personal settings such as quiet hours hang off `profiles`.
 - Before deleting accounts from the app: also remove that person's stored files, which the database cannot do by itself. A link signed while they were paired keeps working until the file is gone, even after the account is.
 - Old `pairs` rows stay so later slices can decide what happens to shared memories after an unpair.
