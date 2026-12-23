@@ -308,7 +308,7 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 | --- | --- |
 | `/home` | See moods-and-pictures.md. Hearts open `/picture/me` and `/picture/them`; an own heart with no picture opens `/new-picture` instead. A person's own name, words and mood badge open `/mood`. "Invite" goes to `/pair`, or `/sign-up` for a guest. The gear ("Settings") goes to `/settings`. |
 | `/goals`, `/memories`, `/notes` | The page header and one line. |
-| `/mood` | "How are you?". "Emoji", the six quick ones, "A few words", "Save", then back. |
+| `/mood` | "How are you?". "Any emoji", the six quick ones, "A few words", "Save", then back. |
 | `/picture/me` | Own picture, caption, "You, {time ago}", button "New picture". |
 | `/picture/them` | Their picture, mood and caption, "{partner}, {time ago}", button "Send a picture back". With no picture: "No picture yet" and "Send a picture". The buttons go to `/new-picture`. |
 | `/new-picture` | An empty dashed heart, "Take a picture" and "Choose a picture". Then the picture in the heart, "Add a few words", and "Send" when paired or "Save" when not. The first two stay, to pick again. While it goes: "Sending". When done, `/home`. If it fails, stay here with everything kept. |
