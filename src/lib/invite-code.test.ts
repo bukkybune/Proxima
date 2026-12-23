@@ -30,7 +30,7 @@ it.each([
   [-1, 'less than an hour'],
 ])('says how long the code works with %p ms left', (msLeft, expected) => {
   expect(inviteMessage('K7M42RXH', msLeft)).toBe(
-    'Pair with me on Proxima, an app for two people to stay close. Tap Invite, then ' +
-      `"I have a code", and enter K7M4-2RXH. It stops working in ${expected}.`
+    'Pair with me on Proxima, an app for two people to stay close. Create an account, ' +
+      `tap Invite, then "I have a code", and enter K7M4-2RXH. It stops working in ${expected}.`
   );
 });

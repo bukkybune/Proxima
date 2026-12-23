@@ -43,7 +43,7 @@ export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { at } = useBoard();
-  const { session } = useSession();
+  const { session, setGoal } = useSession();
   const { status } = usePairingStatus();
   const { me, them, setMood } = useSharing();
   const isStill = useIsStill();
@@ -117,7 +117,10 @@ export default function Home() {
             <Button
               kind="glass"
               title="Sign in"
-              onPress={() => router.navigate('/sign-in')}
+              onPress={() => {
+                setGoal(null);
+                router.navigate('/sign-in');
+              }}
               style={{ position: 'absolute', right: at(18), top: top + at(20) }}
             />
           ) : (
@@ -186,9 +189,10 @@ export default function Home() {
               <Button
                 kind="white"
                 title="Invite"
-                onPress={() => router.navigate(
-                    isGuest ? { pathname: '/sign-up', params: { from: 'invite' } } : '/pair'
-                  )}
+                onPress={() => {
+                  if (isGuest) setGoal('pair');
+                  router.navigate(isGuest ? '/sign-up' : '/pair');
+                }}
                 style={styles.inviteButton}
               />
             </View>

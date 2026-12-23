@@ -23,6 +23,11 @@ export async function type(label: string, value: string) {
   await fireEvent.changeText(screen.getByLabelText(label), value);
 }
 
+/** The app opens on Sign in for a guest. Most tests start behind it, on Home. */
+export async function skipSignIn(initialUrl: string) {
+  if (initialUrl === '/' && screen.queryByLabelText('Password')) await press('Back');
+}
+
 /** Presses a button that asks first, then the button that confirms. Returns what was asked. */
 export async function pressAndConfirm(name: string) {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});

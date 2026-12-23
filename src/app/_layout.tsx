@@ -64,7 +64,7 @@ function HideSplash() {
 
 /** `isLate` once the splash screen has been up for as long as it may. */
 function Navigation({ isLate }: { isLate: boolean }) {
-  const { session, wantsCode, retry: retrySession } = useSession();
+  const { session, goal, retry: retrySession } = useSession();
   const { status, loadError, retry: retryStatus } = usePairingStatus();
   const { ready, isWaiting } = useSharing();
   usePairedAnnouncement();
@@ -87,11 +87,16 @@ function Navigation({ isLate }: { isLate: boolean }) {
   const isArriving = signedIn && session.wasGuest;
   const isCovered = cover !== null;
   useBackToLeave(isCovered);
+  // At launch, Home is not shown on the way to Sign in.
+  const pathname = usePathname();
+  const isOnTheWay = session.phase === 'signedOut' && ['/', '/home'].includes(pathname);
+  const [hasOpened, setHasOpened] = useState(false);
+  if (!hasOpened && !isLoading && !isOnTheWay) setHasOpened(true);
   // One timer, and one place that knows when the first answer is in.
   const always = (
     <>
       <StatusPolling isWaiting={isWaiting} />
-      {isLoading && !isLate ? null : <HideSplash />}
+      {hasOpened || isLate ? <HideSplash /> : null}
     </>
   );
   if (isCovered && !isArriving) {
@@ -105,9 +110,8 @@ function Navigation({ isLate }: { isLate: boolean }) {
 
   const isPaired = Boolean(status?.pair);
   const isSolo = status?.pair === null;
-  // Someone who just made an account most likely did it to pair.
-  const pairing = wantsCode ? 'enter-code' : 'pair';
-  const afterSignIn = isSolo && isArriving ? pairing : '(tabs)';
+  // Pairing opens only for someone who asked for it.
+  const afterSignIn = isSolo && isArriving && goal ? goal : '(tabs)';
 
   return (
     <View style={styles.fill}>
@@ -121,7 +125,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
           <Stack.Screen name="mood" options={{ title: 'How are you?' }} />
           <Stack.Screen name="new-picture" options={{ title: 'New picture' }} />
           <Stack.Protected guard={!status} redirectTo={afterSignIn}>
-            <Stack.Screen name="sign-in" options={{ title: 'Sign in' }} />
+            <Stack.Screen name="sign-in" options={{ title: 'Sign in', animation: hasOpened ? 'default' : 'none' }} />
             <Stack.Screen name="sign-up" options={{ title: 'Create an account' }} />
             <Stack.Screen name="check-email" options={{ title: 'Check your email' }} />
           </Stack.Protected>
@@ -138,7 +142,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
         </Stack>
       </View>
       {always}
-      <GoHomeAfter visit={visit} />
+      <OpenSignIn visit={visit} />
       {isCovered ? (
         <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
           {cover}
@@ -173,23 +177,26 @@ function useBackToLeave(isCovered: boolean) {
 }
 
 /**
- * Closes every open screen, down to Home, when someone leaves, and opens Sign in on top of it. If the
- * server signed them out, that screen says why.
+ * Opens Sign in on top of Home, when the app starts without a session and when someone leaves. Their
+ * open screens are closed first. If the server signed them out, Sign in says why.
  */
-function GoHomeAfter({ visit }: { visit: number }) {
+function OpenSignIn({ visit }: { visit: number }) {
   const router = useRouter();
   const pathname = usePathname();
   const { session } = useSession();
   const isSignedOut = session.phase === 'signedOut';
   // At launch, "/" is still on its way to Home.
   const isSettled = pathname !== '/';
-  const lastVisit = useRef(0);
+  const lastVisit = useRef(-1);
   useEffect(() => {
     if (!isSignedOut || !isSettled || lastVisit.current === visit) return;
+    const isLaunch = lastVisit.current === -1 && visit === 0;
     lastVisit.current = visit;
+    // A link straight to some other screen.
+    if (isLaunch && pathname !== '/home') return;
     router.dismissTo('/home');
     router.navigate('/sign-in');
-  }, [isSettled, isSignedOut, router, visit]);
+  }, [isSettled, isSignedOut, pathname, router, visit]);
   return null;
 }
 

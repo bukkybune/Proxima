@@ -79,6 +79,8 @@ export function appClient() {
 export async function openApp(initialUrl = '/') {
   const app = await renderRouter('./src/app', { initialUrl });
   await settle();
+  // A guest starts on Sign in. Most tests start behind it, on Home.
+  if (initialUrl === '/' && screen.queryByLabelText('Password')) await press('Back');
   return app;
 }
 

@@ -14,7 +14,7 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { advance, press, pressAndConfirm, settle, type } from '@/test/helpers';
+import { advance, press, pressAndConfirm, settle, skipSignIn, type } from '@/test/helpers';
 import { ERROR_MESSAGES, type PairingStatus } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -26,6 +26,7 @@ async function open(url: string, status?: PairingStatus) {
   if (status) supabase.rpc.mockResolvedValue(ok(status));
   await renderRouter('./src/app', { initialUrl: url });
   await settle();
+  await skipSignIn(url);
 }
 
 describe('/sign-in', () => {
@@ -38,7 +39,7 @@ describe('/sign-in', () => {
       email: EMAIL,
       password: ' secret 1 ',
     });
-    expect(screen).toHavePathname('/pair');
+    expect(screen).toHavePathname('/home');
   });
 
   it('shows the error and turns the button back on', async () => {
@@ -84,7 +85,7 @@ describe('/sign-up', () => {
     await press('Create account');
   }
 
-  it('goes straight to /pair when sign up returns a session', async () => {
+  it('goes straight to /home when sign up returns a session', async () => {
     await open('/sign-up');
     supabase.auth.signUp.mockImplementation(async () => {
       emitAuth('SIGNED_IN', fakeSession());
@@ -96,7 +97,7 @@ describe('/sign-up', () => {
       password: 'password',
       options: { data: { display_name: 'Ada' } },
     });
-    expect(screen).toHavePathname('/pair');
+    expect(screen).toHavePathname('/home');
   });
 
   it('goes to /check-email without a session, then back to sign in with the email', async () => {
@@ -177,7 +178,7 @@ describe('/pair', () => {
     expect(screen.getByText(/^Works until .*2026/)).toBeTruthy();
     await press('Share');
     expect(share).toHaveBeenCalledWith({
-      message: expect.stringMatching(/^Pair with me on Proxima, .* Tap Invite, .* enter K7M4-2RXH\. It stops/),
+      message: expect.stringMatching(/^Pair with me on Proxima, .* tap Invite, .* enter K7M4-2RXH\. It stops/),
     });
   });
 

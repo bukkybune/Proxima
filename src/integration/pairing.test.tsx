@@ -86,9 +86,7 @@ it('pairs, unpairs and pairs again, from both sides, against the real database',
   await press('Sign out');
   expect(screen).toHavePathname('/sign-in');
   await signInOnScreen('tolu@example.com');
-  expect(screen).toHavePathname('/pair');
-  expect(screen.getByText('Create a code')).toBeTruthy();
-  await press('Back');
+  expect(screen).toHavePathname('/home');
   expect(screen.getByText('Hi Tolu')).toBeTruthy();
   await press('Settings');
   await press('Sign out');

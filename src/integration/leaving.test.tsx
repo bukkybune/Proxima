@@ -74,7 +74,6 @@ it("never sends one person's unsent picture as the next person", async () => {
   await type('Email', 'bisi1@example.com');
   await type('Password', 'password1');
   await press('Sign in');
-  await press('Back');
   expect(screen).toHavePathname('/home');
   expect(screen.getByText('Hi Bisi')).toBeTruthy();
   expect(await rowsOf('bisi1@example.com')).toEqual({ moods: 0, pictures: 0 });
@@ -107,6 +106,7 @@ it('signs out for good when SecureStore fails', async () => {
   await openApp();
   expect(screen.getByText(ERROR_MESSAGES.unexpected)).toBeTruthy();
   await press('Sign out');
+  await press('Back');
   expect(screen.getByText('Hi there')).toBeTruthy();
   expect(await AsyncStorage.getItem(SESSION)).toBeNull();
   read.mockRestore();

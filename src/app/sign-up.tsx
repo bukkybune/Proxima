@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -12,9 +12,9 @@ import { useAction } from '@/state/use-action';
 
 export default function SignUp() {
   const router = useRouter();
-  const { from } = useLocalSearchParams<{ from?: string }>();
   const { waitForEmail } = useSharing();
-  const { wantsCode, rememberCode } = useSession();
+  const { goal, setGoal } = useSession();
+  const wantsCode = goal === 'enter-code';
   const { busy, error, run } = useAction();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -37,7 +37,7 @@ export default function SignUp() {
 
   return (
     <FormPage title="Create an account">
-      {from === 'invite' && !wantsCode ? (
+      {goal === 'pair' ? (
         <AppText style={styles.reason}>Create an account to invite someone.</AppText>
       ) : null}
       <Announcement
@@ -89,7 +89,7 @@ export default function SignUp() {
         title="I already have an account"
         onPress={() => router.dismissTo('/sign-in')}
       />
-      <Button kind="link" title="I have a code" onPress={rememberCode} />
+      <Button kind="link" title="I have a code" onPress={() => setGoal('enter-code')} />
     </FormPage>
   );
 }

@@ -273,18 +273,18 @@ What the app does beyond showing the message:
 
 ### Navigation states
 
-Nobody is ever stopped at a sign-in or pairing screen. Everyone lives on Home.
+A guest starts on Sign in, with Home one Back away. Nobody is stopped at a pairing screen: signed in, everyone lives on Home. Bukky decided this on December 23, 2026.
 
 | State | When | Routes allowed | Lands on |
 | --- | --- | --- | --- |
 | Not configured | `isConfigured` is false | none | setup message |
 | Loading | fonts or saved session not read yet, or signed in with no status yet | none | the splash screen; "Loading" only after it is gone |
 | Load failed | the saved session could not be renewed, or the first status call failed | none | message, Try again, Sign out |
-| Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email` | `/home` |
+| Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email` | `/sign-in`, on top of `/home` |
 | Solo | session, `pair` is null | everyone's, `/settings`, `/pair`, `/enter-code` | `/home` |
 | Paired | session, `pair` is set | everyone's, `/settings`, `/picture/them` | `/home` |
 
-**The splash screen** stays up at launch until fonts are ready and the first answer is in: no session, the first status, or a failure. It never stays longer than 5 seconds. "Loading" is for a wait past that, and for signing in later.
+**The splash screen** stays up at launch until fonts are ready and the first answer is in: no session (and Sign in is showing), the first status, or a failure. It never stays longer than 5 seconds. "Loading" is for a wait past that, and for signing in later.
 
 **Everyone's:** the tabs `/home`, `/goals`, `/memories` and `/notes`, plus `/picture/me`, `/mood` and `/new-picture`. The tabs are a route group with a custom bottom bar; the other routes sit on top of them and have no bar.
 
@@ -292,11 +292,11 @@ Keep the `Stack.Protected` guards and the unguarded `index.tsx`. A route that st
 
 | Change | Goes to |
 | --- | --- |
-| Guest signs up or in, and turns out solo | `/pair`, or `/enter-code` if they tapped "I have a code". Back from either is `/home`. |
+| Guest signs up or in, and turns out solo | `/home`. Only after tapping Invite: `/pair`. Only after "I have a code": `/enter-code`. Back from either is `/home`. |
 | Guest signs up or in, and turns out paired | `/home` |
 | Signed out by the server | First close every open screen, down to `/home`. Then open `/sign-in` with the message. Back is `/home`, and nothing of the last person is behind it. |
 
-"I have a code" is remembered in memory only, so after a restart the person lands on `/home`. Opening the app with a saved session always lands on `/home`, never on `/pair`.
+What they tapped is remembered in memory only, and tapping "Sign in" on Home forgets it. Opening the app with a saved session always lands on `/home`, never on `/pair`.
 
 After the first load, a failed refresh keeps the last status on screen. Clear the status whenever the signed-in user changes. When someone becomes paired, announce "You're paired with {partner}."
 
@@ -316,10 +316,10 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 | `/sign-up` | "Create an account". "Your name", "Email", "Password (at least 8 characters)", "Create account", links "I already have an account" and "I have a code". Reached from Invite, it first says "Create an account to invite someone." Tapping the last one shows "Create your account first, then enter the code." and remembers it. |
 | `/sign-in` | "Sign in". Email, password, "Sign in", link "Create an account". Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
 | `/check-email` | "Check your email". "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." |
-| `/pair` | "Invite". With no code: "Create a code and send it to one person, or enter the code they sent you." and "Create a code". With one: "Send this code to one person.", the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Tap Invite, then \"I have a code\", and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code". Sign out is in settings now. |
+| `/pair` | "Invite". With no code: "Create a code and send it to one person, or enter the code they sent you." and "Create a code". With one: "Send this code to one person.", the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Create an account, tap Invite, then \"I have a code\", and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code". Sign out is in settings now. |
 | `/enter-code` | "Enter a code". One field, "Pair", and back. No autocorrect; capitals on. Pasting a whole invite message works: use the `XXXX-XXXX` code found in it. |
 
-The shared invite text changed, because nobody lands on sign up any more. Codes in the old wording still work.
+The shared invite text works from the first screen. Codes in the old wording still work.
 
 Time ago: "just now" under a minute or in the future, "{n} min ago", "{n} hr ago" under a day, then the local date. A screen reader hears a heart as "Your picture" or "{partner}'s picture", with the mood and words after it.
 
