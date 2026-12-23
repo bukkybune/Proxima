@@ -1,17 +1,17 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useRouter } from 'expo-router';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HomeScene, PanelEdge, TitleHeart } from '@/components/drawing';
 import { Heart, heartHeight } from '@/components/heart';
+import { HomeGoals, PanelRow } from '@/components/home-goals';
 import { MoodBadge, QuickMoods, sayMood, sayPicture } from '@/components/mood';
 import { Beat, FlowingPath, FlyingEmoji } from '@/components/motion';
 import {
   BOARD_WIDTH,
   FIXED_TEXT,
-  GAP,
   HAND_LINE,
   MIN_TAP,
   colors,
@@ -19,13 +19,13 @@ import {
   useBoard,
   useTextSize,
 } from '@/components/theme';
-import { AppText, Button, ErrorText, RoundButton, StatusBarOn, usePressStyle } from '@/components/ui';
+import { Button, ErrorText, RoundButton, StatusBarOn, usePressStyle } from '@/components/ui';
 import { isSameEmoji, lengthOf } from '@/lib/text';
+import { usePassingError } from '@/state/message';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useIsStill } from '@/state/reduce-motion';
 import { useSession } from '@/state/session';
 import { useSharing, type ShownMood } from '@/state/sharing';
-import type { ErrorCode } from '@/types/pairing';
 
 /** Where the light panel starts on the board. */
 const PANEL_TOP = 602;
@@ -37,7 +37,6 @@ const NOBODY_WIDTH = 150;
 const LONG_WORDS = 24;
 /** More letters than this run into the doodles. */
 const ROOM_FOR_WORDS = 14;
-const ERROR_MS = 10_000;
 
 export default function Home() {
   const router = useRouter();
@@ -49,21 +48,13 @@ export default function Home() {
   const isStill = useIsStill();
   const textSize = useTextSize();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [error, setError] = useState<ErrorCode | null>(null);
+  const [error, setError] = usePassingError();
   const [flight, setFlight] = useState<{ emoji: string; count: number } | null>(null);
   const taps = useRef(0);
 
   const isGuest = session.phase !== 'signedIn';
   const partner = status?.pair?.partner.display_name ?? null;
   const land = useCallback(() => setFlight(null), []);
-
-  // An old problem should not still be there after a while, or after a look at another screen.
-  useEffect(() => {
-    if (!error) return;
-    const timer = setTimeout(() => setError(null), ERROR_MS);
-    return () => clearTimeout(timer);
-  }, [error]);
-  useFocusEffect(useCallback(() => () => setError(null), []));
 
   const { top } = insets;
   /** Everything drawn on the board sits below the status bar. */
@@ -238,13 +229,11 @@ export default function Home() {
 
         <PanelEdge />
         <View style={[styles.panel, { paddingHorizontal: at(20), paddingTop: at(12) }]}>
-          <View style={styles.row}>
-            <View style={styles.fill}>
-              <AppText style={styles.question}>How are you?</AppText>
-              <AppText style={styles.hint}>Any emoji and a few words</AppText>
-            </View>
-            <Button kind="small" title="Write" onPress={openMood} />
-          </View>
+          <HomeGoals onError={setError}>
+            <PanelRow title="How are you?" line="Any emoji and a few words">
+              <Button kind="small" title="Write" onPress={openMood} />
+            </PanelRow>
+          </HomeGoals>
           <ErrorText code={error} />
         </View>
       </ScrollView>
@@ -332,10 +321,7 @@ const styles = StyleSheet.create({
   invite: { alignItems: 'center', justifyContent: 'center', pointerEvents: 'box-none' },
   inviteButton: { minWidth: 92 },
   mine: { minHeight: MIN_TAP },
-  panel: { flexGrow: 1, paddingBottom: 20, gap: GAP, backgroundColor: colors.page },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  question: { fontFamily: fonts.bold, fontSize: 17 },
-  hint: { fontSize: 15, lineHeight: 20, color: colors.inkSoft },
+  panel: { flexGrow: 1, paddingBottom: 6, gap: 12, backgroundColor: colors.page },
   title: { fontFamily: fonts.hand, color: colors.white },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
   keepsSize: { flexShrink: 0 },
