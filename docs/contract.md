@@ -110,7 +110,7 @@ How the rules are enforced:
 
 Both are `plpgsql`, `security definer`, `set search_path = ''`.
 
-1. `private.handle_new_user()`, after insert on `auth.users`, for each row. Creates the profile from `raw_user_meta_data ->> 'display_name'`: collapse whitespace runs to one space, trim, cut to 40 characters, trim again. Before that, remove control, zero-width, direction-changing and filler characters (such as U+200B, U+202E, U+3164), but keep the joiners inside emoji. If nothing visible is left, use `Friend`. It must never make sign up fail.
+1. `private.handle_new_user()`, after insert on `auth.users`, for each row. Creates the profile from `raw_user_meta_data ->> 'display_name'`. Slice 2 replaces its body: take the first 4,000 characters, clean them with `private.clean_text` (see moods-and-pictures.md, section 1), cut to 40 characters and trim. If nothing visible is left, use `Friend`. It must never make sign up fail. Names saved before slice 2 keep the older, looser cleaning.
 2. `private.sync_pair_members()`, after insert or update on `public.pairs`, for each row. Deletes `pair_members` rows for `new.id`. If `new.ended_at` is null, inserts one row each for `new.user_a` and `new.user_b`.
 
 ## 3. Who can read and write
@@ -245,7 +245,7 @@ The first thirteen come from the database. The app produces the rest:
 | Auth `email_address_invalid`, `validation_failed`; or the form's email has no `@` | `email_invalid` |
 | Auth `email_address_not_authorized` | `email_not_allowed` |
 | Auth `weak_password`; or a sign-up password under 8 characters | `weak_password` |
-| Name with no visible character, or over 40 characters after trimming | `name_invalid` |
+| Name with no visible character (the list in moods-and-pictures.md, section 6), or over 40 characters after trimming | `name_invalid` |
 | Auth `over_request_rate_limit`, `over_email_send_rate_limit` | `rate_limited` |
 | Camera permission refused | `camera_not_allowed` |
 | A picture that cannot be read or shrunk | `picture_unreadable` |
@@ -388,5 +388,5 @@ Nothing here is built yet. It only explains why the data has this shape.
 - The app reaches shared data through functions that check `pair_members`, so access ends the moment a pair does.
 - Memories: every mood and picture is kept with its `pair_id`. The storage policy shows the other person only the current picture, so Memories will need a wider one, limited to the current pair.
 - Personal settings such as quiet hours hang off `profiles`.
-- Before deleting accounts from the app: also remove that person's stored files, which the database cannot do by itself.
+- Before deleting accounts from the app: also remove that person's stored files, which the database cannot do by itself. A link signed while they were paired keeps working until the file is gone, even after the account is.
 - Old `pairs` rows stay so later slices can decide what happens to shared memories after an unpair.

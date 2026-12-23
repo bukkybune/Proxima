@@ -6,11 +6,11 @@ const PICTOGRAPH =
   '\\u25AA-\\u25FE\\u2600-\\u27BF\\u2934\\u2935\\u2B05-\\u2B55\\u3030\\u303D\\u3297\\u3299' +
   '\\u{1F004}\\u{1F0CF}\\u{1F170}-\\u{1F19A}\\u{1F201}-\\u{1F3FA}\\u{1F400}-\\u{1FAFF}]';
 
-/** A picture, then maybe a colour or skin tone, then maybe the tags that make England's flag. */
+/** A picture, then maybe a colour or skin tone. Tags only follow the black flag, as in England's. */
 const PART =
+  '(?:\\u{1F3F4}[\\u{E0020}-\\u{E007E}]{1,6}\\u{E007F}|' +
   PICTOGRAPH +
-  '(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}])?' +
-  '(?:[\\u{E0020}-\\u{E007E}]{1,6}\\u{E007F})?';
+  '(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}])?)';
 
 /** A flag, a keycap, or up to four parts held together by joiners. Use it with the `u` flag. */
 export const EMOJI_SOURCE =

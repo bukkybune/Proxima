@@ -38,9 +38,18 @@ create table public.picture_uploads (
   picture_id uuid not null unique default gen_random_uuid(),
   pair_id uuid
 );
+
+-- File names given up unfinished because their pair ended. The files may still be there, so they
+-- count towards the owner's limits.
+create table public.forgotten_uploads (
+  picture_id uuid primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index forgotten_uploads_user_id_idx on public.forgotten_uploads (user_id);
 ```
 
-RLS on, no policies, all grants revoked from `public`, `anon` and `authenticated`, as for every other table.
+RLS on, no policies, all grants revoked from `public`, `anon` and `authenticated`, as for every other table. The two `seq` sequences are revoked too.
 
 **`pair_id` is the whole privacy rule.** It holds the pair the thing was made in. Null means made while solo and never shown to anyone.
 
@@ -58,7 +67,10 @@ All `set search_path = ''`, with execute revoked from `public`, `anon` and `auth
 | Function | Does |
 | --- | --- |
 | `is_emoji(p text)` | The rule in `src/types/emoji.ts`, below. Null gives false. |
-| `clean_text(p text)` | The same cleaning as names in `private.handle_new_user()`. Blank or null gives null. It does **not** cut long text. |
+| `clean_text(p text)` | The cleaning below, for words, captions and names. Blank or null gives null. It does **not** cut long text. |
+| `handle_new_user()` | Replaced with `create or replace` to use `clean_text`. See contract.md, section 2. Names already saved are not touched. |
+| `picture_id(p_name text)` | The id in a name like `{id}.jpg`, lower case only. Any other text gives null, never an error. |
+| `mood_of(p_user uuid, p_pair uuid)`, `picture_of(…)` | The newest one as JSON. With a pair given, null unless it was made in that pair. |
 | `share_current()` | The trigger above. `security definer`. |
 | `can_read_picture(p_name text)` | For the storage policy. `stable security definer`. Execute granted to `authenticated`. |
 | `can_write_picture(p_name text)` | Same. |
@@ -66,9 +78,19 @@ All `set search_path = ''`, with execute revoked from `public`, `anon` and `auth
 
 `authenticated` gets execute on the two policy functions but still no usage on schema `private`. That is enough for a policy to run them, and a direct call still fails. Tested in PGlite.
 
+### Cleaning text
+
+`clean_text`, in this order:
+
+1. Any run of spaces and line breaks becomes one space.
+2. Remove control, zero-width, direction-changing, filler and private-use characters, and U+1D159 (an invisible musical note head).
+3. Remove emoji tags, except in a black flag that is properly ended, such as England's.
+4. Keep joiners and variation selectors, which emoji, Persian and Hindi need, but only one selector and one joiner in a row, and none at the start of a word.
+5. Join up spaces again and trim.
+
 ### One emoji
 
-This regular expression accepted 2,109 of the 2,114 standard emoji and combinations tried. The five refused are bare skin-tone swatches, on purpose. Keep it in step with `src/types/emoji.ts`.
+Tag characters may only follow the black flag, U+1F3F4. Anywhere else they are invisible text riding on an emoji. Keep this in step with `src/types/emoji.ts`; both sides run `src/types/emoji-cases.ts`.
 
 ```sql
 create function private.is_emoji(p text) returns boolean
@@ -77,11 +99,11 @@ language sql immutable set search_path = '' as $$
     '^(?:[\U0001F1E6-\U0001F1FF]{2}|[0-9#*]\uFE0F?\u20E3|'
     || part.source || '(?:\u200D' || part.source || '){0,3})$'), false)
   from (select
+    '(?:\U0001F3F4[\U000E0020-\U000E007E]{1,6}\U000E007F|'
     '[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2194-\u2199\u21A9\u21AA\u231A-\u23FF\u24C2'
     '\u25AA-\u25FE\u2600-\u27BF\u2934\u2935\u2B05-\u2B55\u3030\u303D\u3297\u3299'
     '\U0001F004\U0001F0CF\U0001F170-\U0001F19A\U0001F201-\U0001F3FA\U0001F400-\U0001FAFF]'
-    '(?:\uFE0F|[\U0001F3FB-\U0001F3FF])?'
-    '(?:[\U000E0020-\U000E007E]{1,6}\U000E007F)?' as source) part;
+    '(?:\uFE0F|[\U0001F3FB-\U0001F3FF])?)' as source) part;
 $$;
 ```
 
@@ -130,7 +152,7 @@ The app from slice 1 ignores the extra fields, so **run the migration before upd
 1. Lock the caller's profile `for no key update`. No row: `not_signed_in`.
 2. A row with this caller and `p_client_id` exists: return the status. This makes a retry safe.
 3. Not `is_emoji`: `emoji_invalid`.
-4. Clean the words. More than 40 characters left: `words_too_long`.
+4. Over 4,000 bytes before cleaning, or over 40 characters after: `words_too_long`.
 5. 200 or more moods in the last 24 hours: `daily_limit`.
 6. Insert, with the caller's current `pair_id` or null. A null `p_client_id` gets a random one.
 7. Return the status.
@@ -138,18 +160,19 @@ The app from slice 1 ignores the extra fields, so **run the migration before upd
 ### `start_picture`
 
 1. Lock the profile as above. No row: `not_signed_in`.
-2. 30 or more rows in `pictures` in the last 24 hours: `daily_limit`.
-3. The caller's `size_bytes` added up, plus 1,048,576, is over 250 MB (262,144,000): `storage_full`.
-4. Upsert `picture_uploads` on `user_id`. **Keep the existing `picture_id`** if there is a row, and set `pair_id` to the current pair or null.
-5. Return the path.
+2. The caller's slot belongs to a pair that has ended: move its name to `forgotten_uploads` and empty the slot. Its file may hold a picture meant for the last person, so that name is never used again. This is kept even if the next steps refuse.
+3. Rows in `pictures` and `forgotten_uploads` from the last 24 hours, added up, are 30 or more: `daily_limit`.
+4. Over 250 MB (262,144,000) in total: `storage_full`. Add up the caller's `size_bytes`, 1,048,576 for each forgotten file, and 1,048,576 for the new one.
+5. Upsert `picture_uploads` on `user_id`. **Keep the `picture_id`** if there is still a row, and set `pair_id` to the current pair or null.
+6. Return the path.
 
-Each person has one upload slot, and an unfinished file is overwritten by the next picture. So abandoned uploads never pile up: one file of at most 1 MB per person.
+Each person has one upload slot, and the next picture normally overwrites an unfinished file. The path only changes after a finish, or when the slot's pair has ended. Files left behind that way count towards both limits, so they cannot fill the storage. So always upload to the path `start_picture` just returned.
 
 ### `finish_picture`
 
 1. Lock the profile as above. No row: `not_signed_in`.
 2. A row in `pictures` with this path and this caller: return the status. This makes a retry safe.
-3. Clean the caption. More than 40 characters left: `words_too_long`.
+3. The caption is over 4,000 bytes before cleaning, or over 40 characters after: `words_too_long`.
 4. The path is not the caller's upload slot, or `storage.objects` has no such file in bucket `pictures`: `picture_not_uploaded`. A null or odd path must end here too, not raise.
 5. Insert into `pictures`. `pair_id` is the slot's, or if that is null, the current pair's. So a picture started for one person never reaches the next one. `size_bytes` is `metadata ->> 'size'` of the stored file, or 1,048,576 if missing.
 6. Delete the slot and return the status.
@@ -164,15 +187,30 @@ Bucket `pictures`: private, `file_size_limit` 1048576, `allowed_mime_types` `{im
 create policy "Read own pictures and the one being shown" on storage.objects
   for select to authenticated
   using (bucket_id = 'pictures' and private.can_read_picture(name));
+-- Only the plain upload the app uses. Signed upload links, resumable uploads, S3, copy and move
+-- check the policies early or in other ways, so a file could change after it was finished.
 create policy "Upload the picture you started" on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'pictures' and private.can_write_picture(name));
+  with check (
+    bucket_id = 'pictures'
+    and storage.allow_only_operation('storage.object.upload')
+    and coalesce(octet_length(user_metadata::text), 0) <= 100
+    and private.can_write_picture(name));
 create policy "Replace the picture you started" on storage.objects
   for update to authenticated
-  using (bucket_id = 'pictures' and private.can_write_picture(name))
-  with check (bucket_id = 'pictures' and private.can_write_picture(name));
+  using (
+    bucket_id = 'pictures'
+    and storage.allow_only_operation('storage.object.upload')
+    and private.can_write_picture(name))
+  with check (
+    bucket_id = 'pictures'
+    and storage.allow_only_operation('storage.object.upload')
+    and coalesce(octet_length(user_metadata::text), 0) <= 100
+    and private.can_write_picture(name));
 ```
 
+- **Only the plain upload works**, which is what `upload()` sends. Signed upload links, resumable uploads, S3, copy and move are refused: they check the policies early or in other ways, so a file could change after it was finished.
+- `user_metadata` may be at most 100 bytes, or it could be used to store other things for free. The app sends none: never pass `metadata` to `upload()`.
 - `can_write_picture`: the name is the caller's slot in `picture_uploads`. Once a picture is finished, nobody can change it.
 - `can_read_picture`: the caller's own finished or started picture, or the one picture the other person is showing right now. Check the name's shape before casting to uuid, so an odd name gives false, not an error.
 - There is no delete policy. Every picture is kept.
@@ -188,9 +226,17 @@ What an unpair cuts off, and when:
 | A signed URL already made by our app | works for up to 60 seconds |
 | The copy on the other phone | deleted when that phone hears of the unpair: within 15 seconds if open, otherwise when next opened, before anything is shown |
 
-Someone who changes the app could save a picture, or sign a longer URL, while they are allowed to see it. That cannot be prevented, and it only reaches pictures they had already been shown.
+**A link can outlive all of this.** Someone who changes the app can sign a link with a much longer life while they are paired. It then goes on working after the unpair, and even after the account that sent the picture is deleted, **until the file itself is removed**. It only reaches pictures they had already been shown and could have saved, so this slice accepts it.
 
-Deleting an account in the Supabase dashboard leaves its files behind, unreadable by anyone. Remove them by hand in the Storage page for now.
+**Deleting an account** in the Supabase dashboard removes its rows, not its files. Nobody can read those files through the app, but a link signed earlier still opens them. Note the file names first, because the rows that say whose they are go too:
+
+```sql
+select id || '.jpg' as file from public.pictures where user_id = '<user id>'
+union all select picture_id || '.jpg' from public.picture_uploads where user_id = '<user id>'
+union all select picture_id || '.jpg' from public.forgotten_uploads where user_id = '<user id>';
+```
+
+Then remove them in the dashboard's Storage page, never with SQL.
 
 ## 4. Picture pipeline (app)
 
@@ -203,7 +249,9 @@ Deleting an account in the Supabase dashboard leaves its files behind, unreadabl
 
 A failed upload maps to `network` if it never got through, otherwise `unexpected`.
 
-**Showing.** For each `path` in the status not yet on the phone: `createSignedUrl(path, 60)`, then `File.downloadFileAsync` to a temporary name in `Paths.cache`, then move it to `pictures/{user id}/{path}`. A path never changes content, so a file is downloaded once. If any step fails, show the heart without a picture and try again at the next status. After **every** status, delete each file there that the status does not name. On sign-out, delete the folder. After sending, put the uploaded bytes there under the new path, so it need not be downloaded.
+**Showing.** For each `path` in the status not yet on the phone: `createSignedUrl(path, 60)`, then `File.downloadFileAsync` to a temporary name in `Paths.cache`, check it, then move it to `pictures/{user id}/{path}`. A path never changes content, so a file is downloaded once. If any step fails, show the heart without a picture and try again at the next status. After **every** status, delete each file there that the status does not name. On sign-out, delete the folder. After sending, put the uploaded bytes there under the new path, so it need not be downloaded.
+
+**Check before saving or drawing.** The bucket believes whatever type the sender claims, so a changed app could send anything. Read the downloaded bytes, at most 1,048,576 of them. They must start as a JPEG, and the size in the JPEG's own frame header must be 1 to 1080 on both sides. Read that header in JavaScript; do not decode the picture to find out. Anything else: delete the file, show the heart without a picture, and do not download that path again until the app restarts.
 
 Files are drawn from `file://` in `react-native-svg`: `<Image preserveAspectRatio="xMidYMid slice" clipPath="url(#…)">`. Give each `ClipPath` its own id.
 
@@ -242,6 +290,7 @@ So the question "does the account already have something" is asked once, and an 
 - Moods wait their turn in the same queue as create, redeem and unpair. If several are waiting, send only the last.
 - Compare emoji with `\uFE0F` removed, since keyboards differ.
 - The emoji field on `/mood` keeps only the last emoji in whatever was typed or pasted: match all with `EMOJI_SOURCE` and flags `gu`. With none, keep what was there.
+- **Invisible text** is what `clean_text` removes, plus spaces, joiners and variation selectors. Words, captions and names made only of it count as empty. The app's list includes private-use characters (U+E000 to U+F8FF, U+F0000 to U+10FFFF) and U+1D159. Keep one list for all three.
 - Count words with `[...text].length`. Do not use `maxLength`: it counts an emoji as two or more. Too long: `words_too_long` on saving.
 
 ## 7. The look
@@ -312,40 +361,25 @@ Supabase's session is too long for SecureStore on some iPhones, so only a key go
 
 ### Database
 
-`supabase/tests/storage-stub.sql` stands in for Supabase Storage. `openDb()` loads `auth-stub.sql`, `storage-stub.sql`, then the migrations. The app's integration tests use `openDb` and `runAs`, so keep those two as they are.
+`supabase/tests/storage-stub.sql` stands in for Supabase Storage: the two tables with RLS and Supabase's grants, `user_metadata`, and copies of `storage.operation()` and `storage.allow_only_operation()`. `openDb()` loads `auth-stub.sql`, `storage-stub.sql`, then the migrations.
 
-```sql
-create schema storage;
-create table storage.buckets (
-  id text primary key, name text not null unique, public boolean default false,
-  file_size_limit bigint, allowed_mime_types text[]
-);
-create table storage.objects (
-  id uuid primary key default gen_random_uuid(),
-  bucket_id text references storage.buckets (id), name text,
-  owner_id text, metadata jsonb, created_at timestamptz default now(),
-  unique (bucket_id, name)
-);
-alter table storage.buckets enable row level security;
-alter table storage.objects enable row level security;
-grant usage on schema storage to anon, authenticated;
-grant all on storage.buckets, storage.objects to anon, authenticated;
-```
+Supabase names the operation for each request. In tests, `runAsStorage(db, role, userId, operation, sql, params)` does that, and `upload(…)` does what `upload()` with `upsert: true` does. With no operation set, every upload is refused. The app's integration tests use `openDb`, `runAs` and `runAsStorage`, so keep those three as they are.
 
-Test the policies by acting as a user and running `select`, `insert … on conflict (bucket_id, name) do update`, `update` and `delete` on `storage.objects`. An upload with `upsert` needs all three policies, and the `on conflict` form checks that.
+An upload with `upsert` needs all three policies, and the `on conflict` form checks that.
 
 Must cover:
 - every error from every new function, the exact success shapes, and that no result has an email or user id
 - every case in `src/types/emoji-cases.ts` against `private.is_emoji`
-- words and captions: cleaned, blank becomes null, 40 passes, 41 fails, an emoji counts as Postgres counts it
+- words, captions and names: cleaned the same way, blank becomes null, 40 passes, 41 fails, over 4,000 bytes fails, an emoji counts as Postgres counts it and stays whole
 - a repeated `set_mood` and `finish_picture` change nothing
 - both limits and the space limit, by changing rows as the owner
-- `start_picture` twice gives the same path; after a finish, a new one
+- `start_picture` twice gives the same path; after a finish, or once its pair has ended, a new one
+- forgotten files count towards both limits
 - **who sees what**, for moods, pictures and files: solo, paired, after an unpair, paired with someone new, paired again with the same person, and a third person throughout
 - the newest solo one is shown on pairing, an older solo one never is
 - things from an old pair stay hidden after **the old partner's account is deleted** and a new pair starts
 - a picture started in one pair and finished in the next stays hidden from the new person
-- files: no overwriting after finish, no name but the slot, no delete, nothing for `anon`, odd names give no error
+- files: every way in but the plain upload is refused, no more than 100 bytes of `user_metadata`, no overwriting after finish, no name but the slot, no delete, nothing for `anon`, odd names give no error
 - the bucket is private with both limits, and running its insert twice works
 - the new tables join the privacy checks in `schema.test.ts`; there are now seven public functions; exactly two private functions can be executed by `authenticated`, and calling them directly still fails
 
@@ -355,20 +389,35 @@ Must cover:
 - each row of the navigation table, that no code is asked for first, and that back from `/pair` is Home
 - section 5: a new account, an account that wins, a failure at each step then a restart, a lost reply, a new choice in the middle, another person signing in, sign-out
 - the pipeline: resizing choices, too large, EXIF gone from the uploaded bytes with the picture data unchanged, not a JPEG, camera refused, cancelled, leaving before finish, temporary files deleted
+- a download that is not a JPEG, is over 1080 on either side, or has a broken header is never saved or drawn
+- text made only of private-use characters or U+1D159 counts as empty
 - the files on the phone: one download per path, deleted after an unpair and a sign-out
 - moods: shown at once, put back on failure, only the last waiting one sent, any emoji on `/mood`
 - the session: encrypted in AsyncStorage, an old plain one kept, SecureStore throwing, a lost key
 - reduce motion on, off, and changed while open
 - the three pages show their line and no made-up content
-- one integration test against the real migration: a guest sets a mood and picture, signs up, pairs, both see each other's, unpairs, neither does. `TestServer` needs storage upload, sign and download that go through `runAs` on `storage.objects`.
+- one integration test against the real migration: a guest sets a mood and picture, signs up, pairs, both see each other's, unpairs, neither does. `TestServer` needs storage upload, sign and download on `storage.objects`: `runAsStorage` with `storage.object.upload` for the upload, `runAs` for the rest.
 
 ### Only a live project can show
 
-The owner's Supabase runs the migration as a less powerful role than PGlite does. After running it there, check:
+The owner's Supabase runs the migration as a less powerful role than PGlite does. **Before pasting it**, run this. Both must be `true`, or the migration fails and nothing is kept:
+
+```sql
+select
+  to_regprocedure('storage.allow_only_operation(text)') is not null as has_operation_check,
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'storage' and table_name = 'objects' and column_name = 'user_metadata'
+  ) as has_user_metadata;
+```
+
+If either is `false`, stop and tell the architect. Do not remove the check from the policies.
+
+After running it, check:
 
 1. `select id, public, file_size_limit, allowed_mime_types from storage.buckets;` shows `pictures`, `false`, `1048576`, `{image/jpeg}`.
 2. `select policyname from pg_policies where schemaname = 'storage';` lists the three.
-3. Send a picture from one phone and see it on another. If sending always ends in `picture_not_uploaded`, the function cannot see `storage.objects`: tell the architect.
+3. Send a picture from one phone and see it on another. If sending always ends in `picture_not_uploaded`, the function cannot see `storage.objects`: tell the architect. If the upload itself is refused, the operation may have another name there: tell the architect too.
 4. On a real iPhone and Android, download a sent picture from the dashboard and check that it has no location.
 
 ## 10. Order of work

@@ -13,7 +13,7 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 ## Rules
 - Data changes only through the Postgres functions. The app never reads or writes tables directly.
 - Only a person and their current partner may see a mood or picture. Never add a foreign key to `pair_id` on shared tables: see moods-and-pictures.md, section 1.
-- Pictures: shrink them and strip location before upload, and read them through 60-second signed URLs, never `download()`.
+- Pictures: shrink them and strip location before upload, and read them through 60-second signed URLs, never `download()`. Check that a downloaded file is a JPEG of at most 1080 before saving or drawing it.
 - `storage` and `auth` belong to Supabase. Migrations only add the bucket and its policies there.
 - Every table has RLS on and its grants to `anon` and `authenticated` revoked. A partner never sees an email.
 - Expected failures are returned as `{ ok: false, error }`, never raised: raising would roll back the wrong-code count.
