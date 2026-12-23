@@ -75,8 +75,10 @@ export function Beat({ children, style, late = false }: BoxProps & { late?: bool
   );
 }
 
+type PopProps = BoxProps & { value: string | null; isAllowed?: boolean };
+
 /** Pops when `value` changes, but not when the screen opens. */
-export function PopOnChange({ children, style, value }: BoxProps & { value: string | null }) {
+export function PopOnChange({ children, style, value, isAllowed = true }: PopProps) {
   const isStill = useIsStill();
   const [shown, setShown] = useState({ value, changes: 0 });
   if (shown.value !== value) setShown({ value, changes: shown.changes + 1 });
@@ -85,7 +87,7 @@ export function PopOnChange({ children, style, value }: BoxProps & { value: stri
     <Animated.View
       key={shown.changes}
       testID="pop"
-      style={[style, !isStill && shown.changes > 0 && POP]}>
+      style={[style, !isStill && isAllowed && shown.changes > 0 && POP]}>
       {children}
     </Animated.View>
   );

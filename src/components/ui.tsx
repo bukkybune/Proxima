@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Blob, RoundIcon } from '@/components/drawing';
+import { Blob, RoundIcon, type RoundIconName } from '@/components/drawing';
 import { FIXED_TEXT, GAP, MIN_TAP, colors, corners, fonts } from '@/components/theme';
 import { useIsStill } from '@/state/reduce-motion';
 import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
@@ -69,17 +69,19 @@ type ButtonProps = {
   onPress: () => void;
   disabled?: boolean;
   /** `main` once per screen at most. `small` and `white` sit next to or on top of something. */
-  kind?: 'main' | 'soft' | 'small' | 'white' | 'glass' | 'link';
+  kind?: 'main' | 'soft' | 'small' | 'smallSoft' | 'white' | 'glass' | 'link';
+  /** When several on a screen have the same title. */
+  label?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ title, onPress, disabled = false, kind = 'soft', style }: ButtonProps) {
+export function Button({ title, onPress, disabled = false, kind = 'soft', label, style }: ButtonProps) {
   const isLink = kind === 'link';
   const pressStyle = usePressStyle([styles.button, styles[kind], style], disabled);
   return (
     <Pressable
       accessibilityRole={isLink ? 'link' : 'button'}
-      accessibilityLabel={title}
+      accessibilityLabel={label ?? title}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -98,7 +100,7 @@ export function Button({ title, onPress, disabled = false, kind = 'soft', style 
 }
 
 type RoundButtonProps = {
-  icon: 'gear' | 'back';
+  icon: RoundIconName;
   label: string;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
@@ -113,7 +115,7 @@ export function RoundButton({ icon, label, onPress, style }: RoundButtonProps) {
       accessibilityLabel={label}
       onPress={onPress}
       style={usePressStyle(style)}>
-      <Blob width={ROUND_BUTTON} color={colors.glass}>
+      <Blob width={ROUND_BUTTON} color={icon === 'plus' ? colors.white : colors.glass}>
         <RoundIcon name={icon} />
       </Blob>
     </Pressable>
@@ -194,6 +196,7 @@ const styles = StyleSheet.create({
   main: { backgroundColor: colors.ink },
   soft: { backgroundColor: colors.pink },
   small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },
+  smallSoft: { minHeight: 46, backgroundColor: colors.pink, ...corners(14, 11, 15, 12) },
   white: { minHeight: 46, backgroundColor: colors.white, ...corners(14, 11, 15, 12) },
   glass: { minHeight: 46, backgroundColor: colors.glass, ...corners(14, 11, 15, 12) },
   link: { minHeight: MIN_TAP },

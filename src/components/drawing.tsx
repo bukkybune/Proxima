@@ -189,22 +189,20 @@ export function NotesScene({ top }: { top: number }) {
   );
 }
 
-/** How tall the Goals board's header is, and how tall it is over a form. */
-export const TALL_HEADER = 206;
+/** How tall the header is over a form. On Goals it is as tall as what is in it. */
 export const SHORT_HEADER = 120;
 
 /** The wavy onion header of the Goals board. `top` is the room above it for the status bar. */
 type HeaderSceneProps = {
   height: number;
   top: number;
-  /** Leaves out the doodles under a long title. */
-  isCrowded?: boolean;
+  /** `board` where they are drawn, `aside` below the title of a form, or `none` for a long one. */
+  doodles?: 'board' | 'aside' | 'none';
 };
 
-export function HeaderScene({ height, top, isCrowded = false }: HeaderSceneProps) {
+export function HeaderScene({ height, top, doodles = 'board' }: HeaderSceneProps) {
   const { width, scale, at } = useBoard();
   const clip = useSvgId();
-  const isShort = height < TALL_HEADER;
   const above = top / scale;
   const wave = `V${height - 12}C330 ${height - 6} 262 ${height - 16} 196 ${height - 11}S60 ${height - 5} 0 ${height - 13}Z`;
   return (
@@ -228,8 +226,9 @@ export function HeaderScene({ height, top, isCrowded = false }: HeaderSceneProps
             d="M-10 120C60 90 120 150 200 160S250 210 250 210H-10Z"
             fill={colors.patchLight}
           />
-          {/* Over a form the title can be long, so the doodles move out of its way. */}
-          <G transform={isShort ? 'translate(108 40)' : undefined} opacity={isCrowded ? 0 : 1}>
+          <G
+            transform={doodles === 'aside' ? 'translate(108 40)' : undefined}
+            opacity={doodles === 'none' ? 0 : 1}>
             <Doodles
               items={[
                 ['heart', 214, 30, 0.8, 12],
@@ -315,7 +314,7 @@ export function Blob({ width, height = width, color, isTab, children, style }: B
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
         <Path d={blobPath(width, height, isTab ? TAB : ROUND)} fill={color} />
       </Svg>
-      {children}
+      <View>{children}</View>
     </View>
   );
 }
@@ -336,19 +335,109 @@ const GEAR =
   'M23.6 13.0L23.4 13.7L22.8 14.3L21.9 14.8L21.1 15.2L20.4 15.5L20.0 15.9L20.0 16.5L20.2 17.2L20.6 18.1L20.8 19.0L20.8 19.9L20.5 20.5L19.9 20.8L19.0 20.8L18.1 20.6L17.2 20.2L16.5 20.0L15.9 20.0L15.5 20.4L15.2 21.1L14.8 21.9L14.3 22.8L13.7 23.4L13.0 23.6L12.3 23.4L11.7 22.8L11.2 21.9L10.8 21.1L10.5 20.4L10.1 20.0L9.5 20.0L8.8 20.2L7.9 20.6L7.0 20.8L6.1 20.8L5.5 20.5L5.2 19.9L5.2 19.0L5.4 18.1L5.8 17.2L6.0 16.5L6.0 15.9L5.6 15.5L4.9 15.2L4.1 14.8L3.2 14.3L2.6 13.7L2.4 13.0L2.6 12.3L3.2 11.7L4.1 11.2L4.9 10.8L5.6 10.5L6.0 10.1L6.0 9.5L5.8 8.8L5.4 7.9L5.2 7.0L5.2 6.1L5.5 5.5L6.1 5.2L7.0 5.2L7.9 5.4L8.8 5.8L9.5 6.0L10.1 6.0L10.5 5.6L10.8 4.9L11.2 4.1L11.7 3.2L12.3 2.6L13.0 2.4L13.7 2.6L14.3 3.2L14.8 4.1L15.2 4.9L15.5 5.6L15.9 6.0L16.5 6.0L17.2 5.8L18.1 5.4L19.0 5.2L19.9 5.2L20.5 5.5L20.8 6.1L20.8 7.0L20.6 7.9L20.2 8.8L20.0 9.5L20.0 10.1L20.4 10.5L21.1 10.8L21.9 11.2L22.8 11.7L23.4 12.3Z';
 const ARROW = 'M15.5 5.5C12 8 9 10.3 6.8 13c2.5 2.8 5.3 5 8.9 7.5M7.5 13c4.5-.4 8.5-.3 12.5 0';
 
-export function RoundIcon({ name }: { name: 'gear' | 'back' }) {
+const PLUS = 'M13 5.5c.3 5 .2 10-.1 15M5.5 13.2c5-.4 10-.4 15-.1';
+
+export type RoundIconName = 'gear' | 'back' | 'plus';
+
+const ROUND_ICONS: Record<RoundIconName, string> = { gear: GEAR, back: ARROW, plus: PLUS };
+
+export function RoundIcon({ name }: { name: RoundIconName }) {
   return (
     <Svg
       width={26}
       height={26}
       viewBox="0 0 26 26"
       fill="none"
-      stroke={colors.white}
+      stroke={name === 'plus' ? colors.ink : colors.white}
       strokeWidth={2.2}
       strokeLinecap="round"
       strokeLinejoin="round">
-      <Path d={name === 'gear' ? GEAR : ARROW} />
+      <Path d={ROUND_ICONS[name]} />
       {name === 'gear' ? <Circle cx={13} cy={13} r={3.4} /> : null}
+    </Svg>
+  );
+}
+
+/** After the goal's title, for "there is more here". */
+export function TitleArrow() {
+  const { at } = useBoard();
+  return (
+    <Svg width={at(14)} height={at(18)} viewBox="0 0 14 18">
+      <Path
+        d="M3.5 2.5C6 4.8 8.4 6.9 10.6 9.2C8.3 11.3 6.2 13.4 4 15.8"
+        fill="none"
+        stroke={colors.pink}
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/** A pen stroke through something that is done. */
+export function Strike({ width }: { width: number }) {
+  const end = width + 4;
+  return (
+    <Svg width={width + 6} height={16} viewBox={`0 0 ${width + 6} 16`} style={styles.strike}>
+      <Path
+        d={`M2 9C${0.18 * end} 4 ${0.34 * end} 12 ${0.52 * end} 7S${0.86 * end} 5 ${end} 8`}
+        fill="none"
+        stroke={colors.onion}
+        strokeWidth={3.2}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+/** With room around it for the pen. */
+export const TRAIL_HEART = 41.8;
+export const TRAIL_FLAG = 48;
+
+/** Filled with a tick when done, dashed while it waits, an outline while it is open. */
+export function TrailHeart({ state }: { state: 'open' | 'waiting' | 'done' }) {
+  const { at } = useBoard();
+  const isDone = state === 'done';
+  return (
+    <Svg width={at(TRAIL_HEART)} height={at(TRAIL_HEART)} viewBox="-1 -1 22 22">
+      <Path
+        d={SMALL_HEART}
+        fill={isDone ? colors.onion : colors.page}
+        stroke={colors.onion}
+        strokeWidth={1.3}
+        strokeLinejoin="round"
+        strokeDasharray={state === 'waiting' ? [2.6, 2.8] : undefined}
+      />
+      {isDone ? (
+        <Path
+          d="M6 8.2l3 3.2 5.2-5.8"
+          fill="none"
+          stroke={colors.white}
+          strokeWidth={1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : null}
+    </Svg>
+  );
+}
+
+export function TrailFlag() {
+  const { at } = useBoard();
+  const [filled, lines] = TAB_ICONS.goals;
+  return (
+    <Svg width={at(TRAIL_FLAG)} height={at(TRAIL_FLAG)} viewBox="0 0 48 48">
+      <Circle cx={24} cy={24} r={24} fill={colors.pink} />
+      <G
+        transform="translate(9 8) scale(1.05)"
+        stroke={colors.ink}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round">
+        <Path d={filled} fill={colors.white} />
+        <Path d={lines} fill="none" />
+      </G>
     </Svg>
   );
 }
@@ -422,6 +511,7 @@ export function useSvgId(): string {
 const styles = StyleSheet.create({
   scene: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
   edge: { pointerEvents: 'none', marginBottom: -1 },
+  strike: { position: 'absolute', left: -3, top: 4 },
   blob: { alignItems: 'center', justifyContent: 'center' },
   barLine: { position: 'absolute', left: 0, top: 0 },
 });

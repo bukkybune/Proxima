@@ -13,6 +13,10 @@ export const colors = {
   memories: '#F6CFDA',
   memoriesPatch: '#FBE3EA',
   white: '#FFFFFF',
+  /** The thin line between two rows, and the shadow and tape of a picture. */
+  line: '#EFD3DD',
+  shadow: 'rgba(74,31,54,0.18)',
+  tape: 'rgba(156,85,117,0.42)',
   /** Buttons that sit on onion. */
   glass: 'rgba(255,255,255,0.18)',
   glassSoft: 'rgba(255,255,255,0.16)',
