@@ -1,12 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
-import { Button, ErrorText, Field, Screen, type FieldRef } from '@/components/ui';
+import { FormPage } from '@/components/page';
+import { Announcement, Button, ErrorText, Field, type FieldRef } from '@/components/ui';
 import { signUp } from '@/lib/auth';
+import { useSession } from '@/state/session';
 import { useAction } from '@/state/use-action';
 
 export default function SignUp() {
   const router = useRouter();
+  const { wantsCode, rememberCode } = useSession();
   const { busy, error, run } = useAction();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -27,7 +30,10 @@ export default function SignUp() {
   }
 
   return (
-    <Screen>
+    <FormPage title="Create an account">
+      <Announcement
+        message={wantsCode ? 'Create your account first, then enter the code.' : null}
+      />
       <Field
         label="Your name"
         value={name}
@@ -68,12 +74,13 @@ export default function SignUp() {
         onSubmitEditing={submit}
       />
       <ErrorText code={error} />
-      <Button title="Create account" disabled={busy} onPress={submit} />
+      <Button kind="main" title="Create account" disabled={busy} onPress={submit} />
       <Button
-        role="link"
+        kind="link"
         title="I already have an account"
         onPress={() => router.dismissTo('/sign-in')}
       />
-    </Screen>
+      <Button kind="link" title="I have a code" onPress={rememberCode} />
+    </FormPage>
   );
 }

@@ -1,11 +1,6 @@
 import { Redirect } from 'expo-router';
 
-import { usePairingStatus } from '@/state/pairing-status';
-import { useSession } from '@/state/session';
-
+/** Everyone lives on Home, with or without an account. */
 export default function Index() {
-  const { session } = useSession();
-  const { status } = usePairingStatus();
-  if (session.phase !== 'signedIn') return <Redirect href="/sign-in" />;
-  return <Redirect href={status?.pair ? '/home' : '/pair'} />;
+  return <Redirect href="/home" />;
 }
