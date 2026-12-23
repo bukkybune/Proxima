@@ -28,3 +28,19 @@ export function requestErrorCode(status: number): ErrorCode {
   if (status === 401) return 'not_signed_in';
   return 'unexpected';
 }
+
+/** Maps anything a picture upload failed with. Without a status it never got through. */
+export function uploadErrorCode(error: unknown): ErrorCode {
+  const { status } = (error ?? {}) as { status?: unknown };
+  return status === undefined || status === 0 ? 'network' : 'unexpected';
+}
+
+/** Supabase Storage answers an expired token with 400 and says why only in the body. */
+export function isExpiredToken(error: unknown): boolean {
+  const { status, statusCode, message } = (error ?? {}) as {
+    status?: unknown;
+    statusCode?: unknown;
+    message?: unknown;
+  };
+  return status === 401 || statusCode === '401' || /jwt|"exp" claim/i.test(String(message));
+}

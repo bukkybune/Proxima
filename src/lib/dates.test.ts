@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime, parseTimestamp } from '@/lib/dates';
+import { formatDate, formatDateTime, parseTimestamp, timeAgo } from '@/lib/dates';
 
 const FROM_POSTGRES = '2026-12-22T16:00:00.123456+00:00';
 
@@ -19,4 +19,20 @@ it('formats in the zone and language of the phone', () => {
   expect(formatDateTime(FROM_POSTGRES)).toContain('2026');
   expect(date).toHaveBeenCalledWith(undefined, { dateStyle: 'medium' });
   expect(dateTime).toHaveBeenCalledWith(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+});
+
+it.each([
+  [-60_000, 'just now'],
+  [59_999, 'just now'],
+  [60_000, '1 min ago'],
+  [3_599_999, '59 min ago'],
+  [3_600_000, '1 hr ago'],
+  [86_399_999, '23 hr ago'],
+])('says how long ago %d ms was', (passed, expected) => {
+  expect(timeAgo(FROM_POSTGRES, parseTimestamp(FROM_POSTGRES) + passed)).toBe(expected);
+});
+
+it('says the date after a day', () => {
+  const nextDay = parseTimestamp(FROM_POSTGRES) + 86_400_000;
+  expect(timeAgo(FROM_POSTGRES, nextDay)).toBe(formatDate(FROM_POSTGRES));
 });

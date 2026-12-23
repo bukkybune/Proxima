@@ -1,16 +1,10 @@
 import { authErrorCode } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
+import { isBlank, lengthOf } from '@/lib/text';
 import type { ErrorCode } from '@/types/pairing';
 
 const MAX_NAME_LENGTH = 40;
 const MIN_PASSWORD_LENGTH = 8;
-
-/**
- * Characters that show nothing: spaces, controls, zero-width, direction-changing, fillers, joiners,
- * variation selectors and emoji tags. The database cleans names the same way.
- */
-const INVISIBLE =
-  /[\s\u0000-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/gu;
 
 export async function signIn(emailInput: string, password: string): Promise<ErrorCode | null> {
   const email = emailInput.trim();
@@ -34,9 +28,7 @@ export async function signUp(
 ): Promise<SignUpResult> {
   const name = nameInput.trim();
   const email = emailInput.trim();
-  // Spread counts characters the way the database does, so an emoji is one.
-  const nameLength = [...name].length;
-  if (!name.replace(INVISIBLE, '') || nameLength > MAX_NAME_LENGTH) {
+  if (isBlank(name) || lengthOf(name) > MAX_NAME_LENGTH) {
     return { ok: false, error: 'name_invalid' };
   }
   if (!email.includes('@')) return { ok: false, error: 'email_invalid' };

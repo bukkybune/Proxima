@@ -1,6 +1,14 @@
 import { AuthRetryableFetchError } from '@supabase/supabase-js';
 
-import { createInvite, getMyStatus, redeemInvite, unpair } from '@/lib/pairing';
+import {
+  createInvite,
+  finishPicture,
+  getMyStatus,
+  redeemInvite,
+  setMood,
+  startPicture,
+  unpair,
+} from '@/lib/pairing';
 import { failed, fakeSession, ok, paired, refused, resetFakes, supabase } from '@/test/fake-supabase';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -12,11 +20,17 @@ it('calls the matching database function', async () => {
   await createInvite();
   await redeemInvite('K7M42RXH');
   await unpair();
+  await setMood('id', '🔥', null);
+  await startPicture();
+  await finishPicture('a.jpg', 'second coffee');
   expect(supabase.rpc.mock.calls).toEqual([
     ['get_my_status', undefined],
     ['create_invite', undefined],
     ['redeem_invite', { p_code: 'K7M42RXH' }],
     ['unpair', undefined],
+    ['set_mood', { p_client_id: 'id', p_emoji: '🔥', p_words: null }],
+    ['start_picture', undefined],
+    ['finish_picture', { p_path: 'a.jpg', p_caption: 'second coffee' }],
   ]);
 });
 
@@ -34,6 +48,11 @@ it.each([
   'code_expired',
   'own_code',
   'too_many_attempts',
+  'emoji_invalid',
+  'words_too_long',
+  'daily_limit',
+  'storage_full',
+  'picture_not_uploaded',
 ])('passes on %s', async (error) => {
   supabase.rpc.mockResolvedValue(refused(error));
   expect(await getMyStatus()).toEqual({ ok: false, error });
@@ -91,6 +110,19 @@ it('sends nothing when the session has expired and cannot be renewed', async () 
   });
   expect(await getMyStatus()).toEqual({ ok: false, error: 'network' });
   expect(supabase.rpc).not.toHaveBeenCalled();
+});
+
+it('returns the path to upload to', async () => {
+  supabase.rpc.mockResolvedValue({ data: { ok: true, data: { path: 'a.jpg' } }, error: null, status: 200 });
+  expect(await startPicture()).toEqual({ ok: true, data: { path: 'a.jpg' } });
+  supabase.rpc.mockResolvedValue(ok(paired()));
+  expect(await startPicture()).toEqual({ ok: false, error: 'unexpected' });
+});
+
+it('does not accept a status from before moods and pictures', async () => {
+  const old = { me: { display_name: 'Ada' }, pair: null, invite: null };
+  supabase.rpc.mockResolvedValue({ data: { ok: true, data: old }, error: null, status: 200 });
+  expect(await getMyStatus()).toEqual({ ok: false, error: 'unexpected' });
 });
 
 it.each([
