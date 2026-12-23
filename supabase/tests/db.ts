@@ -8,6 +8,15 @@ import { join } from 'node:path';
 
 import { PGlite } from '@electric-sql/pglite';
 
+import type {
+  Goal,
+  GoalAction,
+  Goals,
+  GoalsResult,
+  StartProofResult,
+  Todo,
+  TodoAction,
+} from '../../src/types/goals';
 import type { PairingResult, PairingStatus } from '../../src/types/pairing';
 import type { StartPictureResult } from '../../src/types/sharing';
 
@@ -93,6 +102,73 @@ export const finishPicture = (
   path: string | null,
   caption: string | null = null,
 ) => call(db, userId, 'select public.finish_picture($1, $2) as result', [path, caption]);
+
+type Id = string | null;
+const callGoals = (db: PGlite, userId: Id, sql: string, params: unknown[] = []) =>
+  call<GoalsResult>(db, userId, sql, params);
+
+export const getGoals = (db: PGlite, userId: Id) =>
+  callGoals(db, userId, 'select public.get_goals() as result');
+export const addGoal = (db: PGlite, userId: Id, title: Id, pairedAt: Id = null, id: Id = randomUUID()) =>
+  callGoals(db, userId, 'select public.add_goal($1, $2, $3) as result', [id, title, pairedAt]);
+export const editGoal = (db: PGlite, userId: Id, id: Id, title: Id) =>
+  callGoals(db, userId, 'select public.edit_goal($1, $2) as result', [id, title]);
+export const changeGoal = (db: PGlite, userId: Id, id: Id, action: GoalAction, pairedAt: Id = null) =>
+  callGoals(db, userId, 'select public.change_goal($1, $2, $3) as result', [id, action, pairedAt]);
+export const addTodo = (
+  db: PGlite,
+  userId: Id,
+  goalId: Id,
+  words: Id,
+  day: number | null = null,
+  id: Id = randomUUID(),
+) => callGoals(db, userId, 'select public.add_todo($1, $2, $3, $4) as result', [id, goalId, words, day]);
+export const editTodo = (db: PGlite, userId: Id, id: Id, words: Id, day: number | null = null) =>
+  callGoals(db, userId, 'select public.edit_todo($1, $2, $3) as result', [id, words, day]);
+export const removeTodo = (db: PGlite, userId: Id, id: Id) =>
+  callGoals(db, userId, 'select public.remove_todo($1) as result', [id]);
+export const suggestTodo = (
+  db: PGlite,
+  userId: Id,
+  goalId: Id,
+  words: Id,
+  day: number | null = null,
+  id: Id = randomUUID(),
+) => callGoals(db, userId, 'select public.suggest_todo($1, $2, $3, $4) as result', [id, goalId, words, day]);
+export const answerSuggestion = (db: PGlite, userId: Id, id: Id, add: boolean | null) =>
+  callGoals(db, userId, 'select public.answer_suggestion($1, $2) as result', [id, add]);
+export const startProof = (db: PGlite, userId: Id, todoId: Id) =>
+  call<StartProofResult>(db, userId, 'select public.start_proof($1) as result', [todoId]);
+export const moveTodo = (
+  db: PGlite,
+  userId: Id,
+  id: Id,
+  action: TodoAction,
+  { seen = null as Id, proof = null as Id } = {},
+) => callGoals(db, userId, 'select public.move_todo($1, $2, $3, $4) as result', [id, action, seen, proof]);
+
+/** The goals from a call that must have worked. */
+export function goalsOf(result: GoalsResult): Goals {
+  if (!result.ok) throw new Error(`Expected success, got ${result.error}`);
+  return result.data;
+}
+
+export function findGoal(goals: Goals, id: string): Goal | undefined {
+  return [...goals.mine.goals, ...(goals.theirs?.goals ?? [])].find((goal) => goal.id === id);
+}
+
+export function findTodo(goals: Goals, id: string): Todo | undefined {
+  return [...goals.mine.goals, ...(goals.theirs?.goals ?? [])]
+    .flatMap((goal) => goal.todos)
+    .find((todo) => todo.id === id);
+}
+
+/** When the current pair started, exactly as the app gets it. */
+export async function pairedAt(db: PGlite, userId: string): Promise<string> {
+  const { pair } = dataOf(await getMyStatus(db, userId));
+  if (pair === null) throw new Error('Expected a pair');
+  return pair.paired_at;
+}
 
 /** `runAs`, with the operation Supabase Storage sets for each kind of request. */
 export async function runAsStorage<T>(
