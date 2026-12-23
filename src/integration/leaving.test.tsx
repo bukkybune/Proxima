@@ -169,10 +169,10 @@ it('keeps what waits for a confirmed email from whoever signs in first', async (
   expect(screen.getByText('Add a picture')).toBeTruthy();
   await press('Settings');
   await press('Sign out');
+  await press('Back');
   expect(screen.getByText('Add a picture')).toBeTruthy();
 
-  await press('Invite');
-  await press('I already have an account');
+  await press('Sign in');
   await type('Email', 'Ada5@example.com');
   await type('Password', 'password1');
   await press('Sign in');

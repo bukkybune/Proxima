@@ -173,13 +173,13 @@ function useBackToLeave(isCovered: boolean) {
 }
 
 /**
- * Closes every open screen, down to Home, when someone leaves. If the server signed them out, says
- * why on top of it.
+ * Closes every open screen, down to Home, when someone leaves, and opens Sign in on top of it. If the
+ * server signed them out, that screen says why.
  */
 function GoHomeAfter({ visit }: { visit: number }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { session, notice } = useSession();
+  const { session } = useSession();
   const isSignedOut = session.phase === 'signedOut';
   // At launch, "/" is still on its way to Home.
   const isSettled = pathname !== '/';
@@ -188,8 +188,8 @@ function GoHomeAfter({ visit }: { visit: number }) {
     if (!isSignedOut || !isSettled || lastVisit.current === visit) return;
     lastVisit.current = visit;
     router.dismissTo('/home');
-    if (notice) router.navigate('/sign-in');
-  }, [isSettled, isSignedOut, notice, router, visit]);
+    router.navigate('/sign-in');
+  }, [isSettled, isSignedOut, router, visit]);
   return null;
 }
 

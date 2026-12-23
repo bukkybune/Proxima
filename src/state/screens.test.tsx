@@ -301,7 +301,7 @@ describe('/settings', () => {
     supabase.auth.signOut.mockResolvedValue({ error: { status: 403 } });
     await press('Sign out');
     expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
-    expect(screen).toHavePathname('/home');
+    expect(screen).toHavePathname('/sign-in');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

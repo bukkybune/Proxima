@@ -139,8 +139,8 @@ export async function signUpOnScreen(name: string, email: string) {
 
 /** From Home, as a guest. */
 export async function signInOnScreen(email: string) {
-  await press('Invite');
-  await press('I already have an account');
+  // Signing out already leads there.
+  if (!screen.queryByLabelText('Email')) await press('Sign in');
   await type('Email', email);
   await type('Password', 'password1');
   await press('Sign in');

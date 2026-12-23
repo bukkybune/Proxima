@@ -84,7 +84,7 @@ it('pairs, unpairs and pairs again, from both sides, against the real database',
 
   // Tolu signs in on the same phone and sees nothing of Ada's.
   await press('Sign out');
-  expect(screen).toHavePathname('/home');
+  expect(screen).toHavePathname('/sign-in');
   await signInOnScreen('tolu@example.com');
   expect(screen).toHavePathname('/pair');
   expect(screen.getByText('Create a code')).toBeTruthy();

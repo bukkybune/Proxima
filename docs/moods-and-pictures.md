@@ -330,7 +330,7 @@ As `HomeFun`, with these changes:
 - **The light panel** keeps its wave and holds one row, in the to-do row's place and style: "How are you?" / "Any emoji and a few words", button "Write", to `/mood`. Errors from a quick mood show under it.
 - **Own heart with no picture:** white frame, pink inside, "Add a picture" in Patrick Hand. **The other person's:** the same, saying "No picture yet".
 - **No mood:** no badge. **No words:** just the name. The person's own words take up to 3 lines, the other person's 4.
-- **Not paired:** the second heart is dashed (white, 2.6 wide, dash 7 7, white fill at 0.1), at the design's place and tilt, with a white "Invite" button inside, 92 by 46. Below: "Your person" / "whenever you like". The title is "Hi {name}", or "Hi there" for a guest. A guest has no gear.
+- **Not paired:** the second heart is dashed (white, 2.6 wide, dash 7 7, white fill at 0.1), at the design's place and tilt, with a white "Invite" button inside, 92 by 46. Below: "Your person" / "whenever you like". The title is "Hi {name}", or "Hi there" for a guest. A guest has "Sign in" where the gear would be, on the same see-through color.
 
 ### Motion
 

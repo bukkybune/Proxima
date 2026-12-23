@@ -110,10 +110,17 @@ export default function Home() {
             <Title
               me={status?.me.display_name ?? null}
               partner={partner}
-              maxWidth={at(isGuest ? 346 : 292)}
+              maxWidth={at(isGuest ? 230 : 292)}
             />
           </View>
-          {isGuest ? null : (
+          {isGuest ? (
+            <Button
+              kind="glass"
+              title="Sign in"
+              onPress={() => router.navigate('/sign-in')}
+              style={{ position: 'absolute', right: at(18), top: top + at(20) }}
+            />
+          ) : (
             <RoundButton
               icon="gear"
               label="Settings"
