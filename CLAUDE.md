@@ -1,7 +1,7 @@
 # Proxima
 
 Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Router, TypeScript strict, Supabase.
-`docs/contract.md` and `docs/moods-and-pictures.md` are the source of truth. If code and contract disagree, stop and raise it.
+`docs/contract.md`, `docs/moods-and-pictures.md` and `docs/goals.md` are the source of truth. If code and contract disagree, stop and raise it.
 
 ## Commands
 - `npm install`
@@ -13,11 +13,13 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 ## Rules
 - Data changes only through the Postgres functions. The app never reads or writes tables directly.
 - Only a person and their current partner may see a mood or picture. Never add a foreign key to `pair_id` on shared tables: see moods-and-pictures.md, section 1.
+- Who sees which to-do is decided only in `private.shown_todos`. A goal is private until its owner shows it to the current person.
+- The week turns over at Monday 12:00 UTC, in the database only.
 - Pictures: shrink them and strip location before upload, and read them through 60-second signed URLs, never `download()`. Check that a downloaded file is a JPEG of at most 1080 before saving or drawing it.
 - `storage` and `auth` belong to Supabase. Migrations only add the bucket and its policies there.
 - Every table has RLS on and its grants to `anon` and `authenticated` revoked. A partner never sees an email.
 - Expected failures are returned as `{ ok: false, error }`, never raised: raising would roll back the wrong-code count.
-- Never edit a migration that has been run. Add a new one.
+- Never edit a migration that has been run. Add a new one. Run on the live project: `20261222000000`, `20261223000000`.
 - Error codes and messages live only in `src/types/pairing.ts`.
 - The look is approved: follow moods-and-pictures.md, section 7. No new colors, characters, scenery or patterns. Everything is still when reduce motion is on.
 - Nothing fake on screen: what is not built yet is left out or says it is not here yet.
