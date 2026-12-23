@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
 import type { PairingResult, PairingStatus } from '../../src/types/pairing';
+import type { StartPictureResult } from '../../src/types/sharing';
 
 const MIGRATIONS = join(__dirname, '..', 'migrations');
 
@@ -16,7 +17,9 @@ export type Role = 'anon' | 'authenticated';
 
 export async function openDb(): Promise<PGlite> {
   const db = await PGlite.create();
-  await db.exec(readFileSync(join(__dirname, 'auth-stub.sql'), 'utf8'));
+  for (const stub of ['auth-stub.sql', 'storage-stub.sql']) {
+    await db.exec(readFileSync(join(__dirname, stub), 'utf8'));
+  }
   const files = readdirSync(MIGRATIONS).filter((name) => name.endsWith('.sql'));
   for (const file of files.sort()) {
     await db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'));
@@ -57,8 +60,13 @@ export async function runAs<T>(
   }
 }
 
-async function call(db: PGlite, userId: string | null, sql: string, params: unknown[] = []) {
-  const rows = await runAs<{ result: PairingResult }>(db, 'authenticated', userId, sql, params);
+async function call<T = PairingResult>(
+  db: PGlite,
+  userId: string | null,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T> {
+  const rows = await runAs<{ result: T }>(db, 'authenticated', userId, sql, params);
   return rows[0]!.result;
 }
 
@@ -70,6 +78,53 @@ export const redeemInvite = (db: PGlite, userId: string | null, code: string | n
   call(db, userId, 'select public.redeem_invite($1) as result', [code]);
 export const unpair = (db: PGlite, userId: string | null) =>
   call(db, userId, 'select public.unpair() as result');
+export const setMood = (
+  db: PGlite,
+  userId: string | null,
+  emoji: string | null,
+  words: string | null = null,
+  clientId: string | null = randomUUID(),
+) => call(db, userId, 'select public.set_mood($1, $2, $3) as result', [clientId, emoji, words]);
+export const startPicture = (db: PGlite, userId: string | null) =>
+  call<StartPictureResult>(db, userId, 'select public.start_picture() as result');
+export const finishPicture = (
+  db: PGlite,
+  userId: string | null,
+  path: string | null,
+  caption: string | null = null,
+) => call(db, userId, 'select public.finish_picture($1, $2) as result', [path, caption]);
+
+/** What supabase-js does with `upsert: true`, as far as the database can see. */
+export const upload = (
+  db: PGlite,
+  userId: string,
+  path: string,
+  metadata: unknown = { size: 1000, mimetype: 'image/jpeg' },
+) =>
+  runAs(
+    db,
+    'authenticated',
+    userId,
+    `insert into storage.objects (bucket_id, name, owner_id, metadata) values ('pictures', $1, $2, $3::text::jsonb)
+     on conflict (bucket_id, name) do update set metadata = excluded.metadata
+     returning name`,
+    [path, userId, JSON.stringify(metadata)],
+  );
+
+/** The path from a start that must have worked. */
+export async function startPath(db: PGlite, userId: string): Promise<string> {
+  const result = await startPicture(db, userId);
+  if (!result.ok) throw new Error(`Expected success, got ${result.error}`);
+  return result.data.path;
+}
+
+/** Starts, uploads and finishes a picture. Returns its path. */
+export async function sendPicture(db: PGlite, userId: string, caption: string | null = null): Promise<string> {
+  const path = await startPath(db, userId);
+  await upload(db, userId, path);
+  dataOf(await finishPicture(db, userId, path, caption));
+  return path;
+}
 
 /** The status from a call that must have worked. */
 export function dataOf(result: PairingResult): PairingStatus {
