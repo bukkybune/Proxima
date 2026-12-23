@@ -90,7 +90,7 @@ export const CODE = 'K7M42RXH';
 
 export function unpaired(withCode = false): PairingStatus {
   return {
-    me: { display_name: 'Ada' },
+    me: { display_name: 'Ada', mood: null, picture: null, has_history: false },
     pair: null,
     invite: withCode ? { code: CODE, expires_at: '2026-12-23T16:00:00.123456+00:00' } : null,
   };
@@ -98,8 +98,11 @@ export function unpaired(withCode = false): PairingStatus {
 
 export function paired(): PairingStatus {
   return {
-    me: { display_name: 'Ada' },
-    pair: { paired_at: '2026-12-22T16:00:00.123456+00:00', partner: { display_name: 'Tolu' } },
+    me: { display_name: 'Ada', mood: null, picture: null, has_history: false },
+    pair: {
+      paired_at: '2026-12-22T16:00:00.123456+00:00',
+      partner: { display_name: 'Tolu', mood: null, picture: null },
+    },
     invite: null,
   };
 }

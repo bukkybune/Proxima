@@ -1,6 +1,7 @@
 // Shared contract types. Owned by the architect: see docs/contract.md before changing anything here.
+import type { Mood, Picture, SharingErrorCode } from './sharing';
 
-/** Every code a database function can return in `error`. */
+/** Codes from the four pairing functions. `not_signed_in` can come from any function. */
 export type PairingErrorCode =
   | 'not_signed_in'
   | 'already_paired'
@@ -10,6 +11,9 @@ export type PairingErrorCode =
   | 'code_expired'
   | 'own_code'
   | 'too_many_attempts';
+
+/** Every code a database function can return in `error`. */
+export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode;
 
 /** Codes the app produces itself, from Supabase Auth errors, form checks or a failed request. */
 export type AppErrorCode =
@@ -21,24 +25,36 @@ export type AppErrorCode =
   | 'weak_password'
   | 'name_invalid'
   | 'rate_limited'
+  | 'camera_not_allowed'
+  | 'picture_unreadable'
   | 'network'
   | 'unexpected';
 
-export type ErrorCode = PairingErrorCode | AppErrorCode;
+export type ErrorCode = DatabaseErrorCode | AppErrorCode;
 
 /** Field names match the JSON the database returns, so nothing has to be renamed. */
 export type PairingStatus = {
-  me: { display_name: string };
+  me: {
+    display_name: string;
+    /** While paired, only what the other person can see too. Otherwise the caller's latest. */
+    mood: Mood | null;
+    picture: Picture | null;
+    /** True once this account has ever saved a mood or a picture, in any pair or none. */
+    has_history: boolean;
+  };
   /** null when not in an active pair. */
-  pair: { paired_at: string; partner: { display_name: string } } | null;
+  pair: {
+    paired_at: string;
+    partner: { display_name: string; mood: Mood | null; picture: Picture | null };
+  } | null;
   /** The caller's own live code: 8 characters, no dash. null when there is none or it expired. */
   invite: { code: string; expires_at: string } | null;
 };
 
-/** What get_my_status, create_invite, redeem_invite and unpair all return. */
+/** What every function returns except start_picture, which returns StartPictureResult. */
 export type PairingResult =
   | { ok: true; data: PairingStatus }
-  | { ok: false; error: PairingErrorCode };
+  | { ok: false; error: DatabaseErrorCode };
 
 export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   not_signed_in: 'Please sign in again.',
@@ -49,6 +65,11 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   code_expired: 'That code has expired. Ask for a new one.',
   own_code: "That's your own code. Enter the one the other person sent you.",
   too_many_attempts: 'Too many wrong codes. Wait 15 minutes and try again.',
+  emoji_invalid: 'Pick one emoji.',
+  words_too_long: 'Use up to 40 characters.',
+  daily_limit: "That's a lot for one day. Try again later.",
+  storage_full: "You've used all your space for pictures.",
+  picture_not_uploaded: "The picture didn't send. Try again.",
   invalid_credentials: 'Wrong email or password.',
   email_not_confirmed: 'Confirm your email first. Open the link we sent you, then sign in.',
   email_taken: 'That email already has an account. Sign in instead.',
@@ -57,6 +78,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   weak_password: 'Choose a stronger password with at least 8 characters.',
   name_invalid: 'Enter a name up to 40 characters long.',
   rate_limited: 'Too many tries. Wait a few minutes and try again.',
+  camera_not_allowed: "Proxima can't use the camera. Turn it on in your phone's settings.",
+  picture_unreadable: "That picture can't be opened. Choose a different one.",
   network: "Can't connect. Check your internet and try again.",
   unexpected: 'Something went wrong. Please try again.',
 };
