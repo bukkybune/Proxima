@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,34 +20,35 @@ type PageTitleProps = {
   title: string;
   color?: string;
   underline?: string;
-  /** The longer pen line. */
-  isLong?: boolean;
 };
 
 /** Handwriting with a pen line under it. Shrinks to stay on one line. */
 const TITLE = 38;
+/** A longer title would run into the doodles of a form's header. */
+const ROOM_FOR_DOODLES = 12;
 
 export function PageTitle({
   title,
   color = colors.white,
   underline,
-  isLong = title.length > 8,
 }: PageTitleProps) {
-  const { at } = useBoard();
+  const { at, scale } = useBoard();
+  // A guess until the title has been measured, so the line does not jump far.
+  const [width, setWidth] = useState(title.length * 15);
   return (
-    <View>
+    <View style={styles.titleBox}>
       <Text
         {...FIXED_TEXT}
         accessibilityRole="header"
         numberOfLines={1}
         adjustsFontSizeToFit
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width / scale)}
         minimumFontScale={0.6}
         style={[styles.title, { fontSize: at(TITLE), lineHeight: at(TITLE * HAND_LINE), color }]}>
         {title}
       </Text>
-      <View style={{ marginTop: -at(6) }}>
-        <Underline isLong={isLong} color={underline} />
-      </View>
+      {/* Starts below the tails of y and g, and ends just past the last letter. */}
+      <Underline width={width + 5} color={underline} />
     </View>
   );
 }
@@ -67,7 +68,11 @@ export function FormPage({ title, children, fallback }: FormPageProps) {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}>
         <View style={{ minHeight: insets.top + at(SHORT_HEADER) }}>
-          <HeaderScene height={SHORT_HEADER} top={insets.top} />
+          <HeaderScene
+            height={SHORT_HEADER}
+            top={insets.top}
+            isCrowded={title.length > ROOM_FOR_DOODLES}
+          />
           <View
             style={[
               styles.header,
@@ -95,6 +100,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page },
   fill: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'flex-start', paddingRight: 20 },
+  titleBox: { alignItems: 'flex-start' },
   title: { fontFamily: fonts.hand },
   content: { paddingTop: GAP, gap: GAP },
 });

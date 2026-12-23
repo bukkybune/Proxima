@@ -132,9 +132,9 @@ export function Field({ label, ref, isEmoji = false, ...props }: FieldProps) {
   return (
     <View style={styles.field}>
       {/* The input carries the same label, so a screen reader would say it twice. */}
-      <AppText importantForAccessibility="no" style={styles.label}>
-        {label}
-      </AppText>
+      <View aria-hidden>
+        <AppText style={styles.label}>{label}</AppText>
+      </View>
       <TextInput
         ref={ref}
         accessibilityLabel={label}

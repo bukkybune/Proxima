@@ -30,13 +30,14 @@ export default function Mood() {
     <FormPage title="How are you?">
       <Field
         isEmoji
-        label="Emoji"
+        label="Any emoji"
         value={emoji}
         // Whatever is typed, one emoji stays.
         onChangeText={(text) => setEmoji(lastEmoji(text) ?? emoji)}
         autoCorrect={false}
         autoComplete="off"
-        caretHidden
+        // Shows where to type, but does not blink over a chosen emoji.
+        caretHidden={emoji !== ''}
       />
       <View style={styles.quick}>
         <QuickMoods isOnPage chosen={emoji || null} onChoose={setEmoji} />

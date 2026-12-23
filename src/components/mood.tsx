@@ -18,8 +18,9 @@ export function sayMood(who: string, mood: ShownMood | null): string {
   return [who, mood && sayEmoji(mood.emoji), mood?.words].filter(Boolean).join(', ');
 }
 
-export function sayPicture(who: string, { mood, picture }: Shown): string {
-  return sayMood(`${who} picture${picture ? '' : ', none yet'}`, mood);
+/** `empty` is said when there is no picture. */
+export function sayPicture(who: string, { mood, picture }: Shown, empty = 'none yet'): string {
+  return sayMood(`${who} picture${picture ? '' : `, ${empty}`}`, mood);
 }
 
 type BadgeProps = { mood: ShownMood | null; size: number };

@@ -7,9 +7,10 @@ import { Heart, heartHeight } from '@/components/heart';
 import { MoodBadge } from '@/components/mood';
 import { Beat } from '@/components/motion';
 import { useGoBack } from '@/components/page';
-import { FIXED_TEXT, GAP, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
+import { FIXED_TEXT, GAP, HAND_LINE, colors, fonts, useBoard, useTextSize } from '@/components/theme';
 import { AppText, Button, RoundButton, StatusBarOn } from '@/components/ui';
 import { timeAgo } from '@/lib/dates';
+import { lengthOf } from '@/lib/text';
 import type { ShownMood, ShownPicture } from '@/state/sharing';
 
 type FrameProps = {
@@ -17,6 +18,8 @@ type FrameProps = {
   panelTop: number;
   /** On onion, drawn from the top of the board. */
   drawing: ReactNode;
+  /** The text is wide enough to run into the doodles beside it. */
+  isCrowded?: boolean;
   /** On onion, under the drawing. */
   textTop?: number;
   text?: ReactNode;
@@ -25,7 +28,14 @@ type FrameProps = {
 };
 
 /** Onion with a way back on top, and a light panel with a wavy edge below. */
-export function PictureFrame({ panelTop, drawing, textTop = 0, text, children }: FrameProps) {
+export function PictureFrame({
+  panelTop,
+  drawing,
+  isCrowded = false,
+  textTop = 0,
+  text,
+  children,
+}: FrameProps) {
   const insets = useSafeAreaInsets();
   const { at } = useBoard();
   const goBack = useGoBack();
@@ -40,7 +50,7 @@ export function PictureFrame({ panelTop, drawing, textTop = 0, text, children }:
         <View style={{ minHeight: top + at(panelTop), paddingTop: top + at(textTop) }}>
           {/* Goes on behind the wave. */}
           <View style={[styles.clip, { bottom: -at(12) }]}>
-            <PictureScene top={top} />
+            <PictureScene top={top} isCrowded={isCrowded} />
           </View>
           <View style={[styles.drawing, { top }]}>{drawing}</View>
           <RoundButton
@@ -65,6 +75,9 @@ export function PictureFrame({ panelTop, drawing, textTop = 0, text, children }:
 }
 
 const HEART = 328;
+/** Letters that fit between the doodles. */
+const CAPTION_ROOM = 14;
+const WHEN_ROOM = 28;
 
 type PicturePageProps = {
   /** "You" or "Tolu". */
@@ -81,10 +94,15 @@ type PicturePageProps = {
 export function PicturePage({ who, picture, mood, label, action, onAction }: PicturePageProps) {
   const { at } = useBoard();
   useMinutes();
+  const textSize = useTextSize();
   const caption = picture ? picture.caption : 'No picture yet';
+  const when = picture ? `${who}, ${timeAgo(picture.at)}` : null;
+  const isCrowded =
+    lengthOf(caption ?? '') * textSize > CAPTION_ROOM || lengthOf(when ?? '') * textSize > WHEN_ROOM;
   return (
     <PictureFrame
       panelTop={544}
+      isCrowded={isCrowded}
       textTop={429}
       drawing={
         <>
@@ -119,9 +137,7 @@ export function PicturePage({ who, picture, mood, label, action, onAction }: Pic
               {caption}
             </Text>
           ) : null}
-          {picture ? (
-            <AppText style={styles.when}>{`${who}, ${timeAgo(picture.at)}`}</AppText>
-          ) : null}
+          {when ? <AppText style={styles.when}>{when}</AppText> : null}
         </View>
       }>
       <Button kind="main" title={action} onPress={onAction} />

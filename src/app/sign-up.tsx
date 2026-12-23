@@ -1,14 +1,19 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
+import { StyleSheet } from 'react-native';
 
 import { FormPage } from '@/components/page';
-import { Announcement, Button, ErrorText, Field, type FieldRef } from '@/components/ui';
+import { fonts } from '@/components/theme';
+import { Announcement, AppText, Button, ErrorText, Field, type FieldRef } from '@/components/ui';
 import { signUp } from '@/lib/auth';
 import { useSession } from '@/state/session';
+import { useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
 
 export default function SignUp() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { waitForEmail } = useSharing();
   const { wantsCode, rememberCode } = useSession();
   const { busy, error, run } = useAction();
   const [name, setName] = useState('');
@@ -23,6 +28,7 @@ export default function SignUp() {
       if (!result.ok) return result.error;
       // With a session, the root layout moves on by itself.
       if (result.needsConfirmation) {
+        await waitForEmail(email);
         router.navigate({ pathname: '/check-email', params: { email: email.trim() } });
       }
       return null;
@@ -31,6 +37,9 @@ export default function SignUp() {
 
   return (
     <FormPage title="Create an account">
+      {from === 'invite' && !wantsCode ? (
+        <AppText style={styles.reason}>Create an account to invite someone.</AppText>
+      ) : null}
       <Announcement
         message={wantsCode ? 'Create your account first, then enter the code.' : null}
       />
@@ -84,3 +93,5 @@ export default function SignUp() {
     </FormPage>
   );
 }
+
+const styles = StyleSheet.create({ reason: { fontFamily: fonts.semiBold } });

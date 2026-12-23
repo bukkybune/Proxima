@@ -11,7 +11,6 @@ export default function Memories() {
       background={colors.memories}
       titleColor={colors.ink}
       lineColor={colors.ink}
-      isLong
       underline={colors.onion}
       renderScene={(top) => <MemoriesScene top={top} />}
     />

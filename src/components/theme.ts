@@ -58,3 +58,8 @@ export function useBoard() {
   const scale = width / BOARD_WIDTH;
   return { width, scale, at: (size: number) => size * scale };
 }
+
+/** How much bigger the phone makes text at a fixed place. */
+export function useTextSize(): number {
+  return Math.min(useWindowDimensions().fontScale, FIXED_TEXT.maxFontSizeMultiplier);
+}

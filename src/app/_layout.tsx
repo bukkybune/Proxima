@@ -6,8 +6,8 @@ import { PatrickHand_400Regular } from '@expo-google-fonts/patrick-hand/400Regul
 import { useFonts } from 'expo-font';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useRef, type ReactNode } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, BackHandler, StyleSheet, View } from 'react-native';
 
 import { colors } from '@/components/theme';
 import { AppText, Button, ErrorText, FullScreen } from '@/components/ui';
@@ -19,6 +19,8 @@ import { SharingProvider, useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
 import type { ErrorCode } from '@/types/pairing';
 
+const LONGEST_SPLASH_MS = 5_000;
+
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
@@ -29,50 +31,77 @@ export default function RootLayout() {
     Figtree_700Bold,
     PatrickHand_400Regular,
   });
-  // Without the fonts the app still works, in the phone's own.
-  const isReady = fontsLoaded || fontsFailed !== null;
-
+  const [isLate, setIsLate] = useState(false);
   useEffect(() => {
-    if (isReady) SplashScreen.hide();
-  }, [isReady]);
+    const timer = setTimeout(() => setIsLate(true), LONGEST_SPLASH_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
-  if (!isReady) return null;
+  // Without the fonts the app still works, in the phone's own.
+  if (!fontsLoaded && !fontsFailed && !isLate) return null;
   return isConfigured ? (
     <ReduceMotionProvider>
       <SessionProvider>
         <PairingStatusProvider>
           <SharingProvider>
-            <Navigation />
+            <Navigation isLate={isLate} />
           </SharingProvider>
         </PairingStatusProvider>
       </SessionProvider>
     </ReduceMotionProvider>
   ) : (
     <FullScreen>
+      <HideSplash />
       <AppText>Add your Supabase details to .env, then restart.</AppText>
     </FullScreen>
   );
 }
 
-function Navigation() {
+function HideSplash() {
+  useEffect(() => SplashScreen.hide(), []);
+  return null;
+}
+
+/** `isLate` once the splash screen has been up for as long as it may. */
+function Navigation({ isLate }: { isLate: boolean }) {
   const { session, wantsCode, retry: retrySession } = useSession();
   const { status, loadError, retry: retryStatus } = usePairingStatus();
-  const { ready } = useSharing();
+  const { ready, isWaiting } = useSharing();
   usePairedAnnouncement();
 
   const signedIn = session.phase === 'signedIn';
+  const visit = useVisit(session.phase === 'signedIn' ? session.userId : null);
+
+  const isLoading =
+    session.phase === 'loading' || !ready || (signedIn && !status && loadError === null);
   let cover: ReactNode = null;
   if (session.phase === 'unavailable') {
     cover = <LoadFailed error={session.error} onRetry={retrySession} />;
   } else if (signedIn && !status && loadError) {
     cover = <LoadFailed error={loadError} onRetry={retryStatus} />;
-  } else if (session.phase === 'loading' || !ready || (signedIn && !status)) {
+  } else if (isLoading) {
     cover = <Loading />;
   }
   // While someone who just signed in waits, the screens stay underneath, so that Home is still
   // behind whatever comes next.
   const isArriving = signedIn && session.wasGuest;
-  if (cover && !isArriving) return cover;
+  const isCovered = cover !== null;
+  useBackToLeave(isCovered);
+  // One timer, and one place that knows when the first answer is in.
+  const always = (
+    <>
+      <StatusPolling isWaiting={isWaiting} />
+      {isLoading && !isLate ? null : <HideSplash />}
+    </>
+  );
+  if (isCovered && !isArriving) {
+    return (
+      <>
+        {cover}
+        {always}
+      </>
+    );
+  }
 
   const isPaired = Boolean(status?.pair);
   const isSolo = status?.pair === null;
@@ -82,8 +111,9 @@ function Navigation() {
 
   return (
     <View style={styles.fill}>
-      <View aria-hidden={cover !== null} style={styles.fill}>
+      <View aria-hidden={isCovered} style={styles.fill}>
         <Stack
+          key={visit}
           screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.page } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(tabs)" options={{ title: 'Home' }} />
@@ -107,9 +137,9 @@ function Navigation() {
           </Stack.Protected>
         </Stack>
       </View>
-      <StatusPolling />
-      <SignedOutNotice />
-      {cover ? (
+      {always}
+      <GoHomeAfter visit={visit} />
+      {isCovered ? (
         <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
           {cover}
         </View>
@@ -118,21 +148,48 @@ function Navigation() {
   );
 }
 
-/** Someone the server signed out is told why, with Home behind it. */
-function SignedOutNotice() {
+/**
+ * Goes up each time someone leaves. As a key it makes every screen start again, so nothing they typed
+ * or picked is there for the next person.
+ */
+function useVisit(userId: string | null): number {
+  const [current, setCurrent] = useState({ userId, visit: 0 });
+  if (current.userId === userId) return current.visit;
+  const visit = current.userId === null ? current.visit : current.visit + 1;
+  setCurrent({ userId, visit });
+  return visit;
+}
+
+/** While the screens are covered, Android's Back would move them unseen. It closes the app instead. */
+function useBackToLeave(isCovered: boolean) {
+  useEffect(() => {
+    if (!isCovered) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      BackHandler.exitApp();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isCovered]);
+}
+
+/**
+ * Closes every open screen, down to Home, when someone leaves. If the server signed them out, says
+ * why on top of it.
+ */
+function GoHomeAfter({ visit }: { visit: number }) {
   const router = useRouter();
   const pathname = usePathname();
   const { session, notice } = useSession();
-  const isNeeded = session.phase === 'signedOut' && notice !== null;
+  const isSignedOut = session.phase === 'signedOut';
   // At launch, "/" is still on its way to Home.
   const isSettled = pathname !== '/';
-  const isShown = useRef(false);
+  const lastVisit = useRef(0);
   useEffect(() => {
-    if (!isNeeded) isShown.current = false;
-    if (!isNeeded || !isSettled || isShown.current) return;
-    isShown.current = true;
-    router.navigate('/sign-in');
-  }, [isNeeded, isSettled, router]);
+    if (!isSignedOut || !isSettled || lastVisit.current === visit) return;
+    lastVisit.current = visit;
+    router.dismissTo('/home');
+    if (notice) router.navigate('/sign-in');
+  }, [isSettled, isSignedOut, notice, router, visit]);
   return null;
 }
 
