@@ -33,11 +33,21 @@ create table public.picture_uploads (
   pair_id uuid
 );
 
+-- File names given up unfinished because their pair ended. The files may still be there, so they
+-- count towards the owner's limits.
+create table public.forgotten_uploads (
+  picture_id uuid primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index forgotten_uploads_user_id_idx on public.forgotten_uploads (user_id);
+
 alter table public.moods enable row level security;
 alter table public.pictures enable row level security;
 alter table public.picture_uploads enable row level security;
+alter table public.forgotten_uploads enable row level security;
 
-revoke all on public.moods, public.pictures, public.picture_uploads
+revoke all on public.moods, public.pictures, public.picture_uploads, public.forgotten_uploads
   from public, anon, authenticated;
 revoke all on sequence public.moods_seq_seq, public.pictures_seq_seq
   from public, anon, authenticated;
@@ -68,36 +78,66 @@ create trigger on_pair_created
 
 -- Helpers -------------------------------------------------------------------
 
--- Keep in step with src/types/emoji.ts.
+-- Keep in step with src/types/emoji.ts. Tags only follow the black flag, as in England's flag.
 create function private.is_emoji(p text) returns boolean
 language sql immutable set search_path = '' as $$
   select coalesce(char_length(p) <= 32 and p ~ (
     '^(?:[\U0001F1E6-\U0001F1FF]{2}|[0-9#*]\uFE0F?\u20E3|'
     || part.source || '(?:\u200D' || part.source || '){0,3})$'), false)
   from (select
+    '(?:\U0001F3F4[\U000E0020-\U000E007E]{1,6}\U000E007F|'
     '[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2194-\u2199\u21A9\u21AA\u231A-\u23FF\u24C2'
     '\u25AA-\u25FE\u2600-\u27BF\u2934\u2935\u2B05-\u2B55\u3030\u303D\u3297\u3299'
     '\U0001F004\U0001F0CF\U0001F170-\U0001F19A\U0001F201-\U0001F3FA\U0001F400-\U0001FAFF]'
-    '(?:\uFE0F|[\U0001F3FB-\U0001F3FF])?'
-    '(?:[\U000E0020-\U000E007E]{1,6}\U000E007F)?' as source) part;
+    '(?:\uFE0F|[\U0001F3FB-\U0001F3FF])?)' as source) part;
 $$;
 
--- The same cleaning as names in private.handle_new_user(), but long text is not cut.
+-- Makes text fit for one line, with nothing hidden in it. Does not cut long text.
 create function private.clean_text(p text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
   v_text text;
 begin
+  -- The extra ranges are Unicode spaces that \s can miss, depending on the database locale.
   v_text := regexp_replace(
     p, '[\s\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+', ' ', 'g');
+  -- Control, zero-width, direction-changing, filler and private-use characters.
   v_text := regexp_replace(
     v_text,
     '[\u0001-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u200b\u200e\u200f'
-    '\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff0-\ufffb'
-    '\U0001bca0-\U0001bca3\U0001d173-\U0001d17a]+', '', 'g');
+    '\u202a-\u202e\u2060-\u206f\u2800\u3164\ue000-\uf8ff\ufeff\uffa0\ufff0-\ufffb'
+    '\U0001bca0-\U0001bca3\U0001d159\U0001d173-\U0001d17a\U000f0000-\U0010ffff]+', '', 'g');
+  -- Emoji tags, except in a flag such as England's.
   v_text := regexp_replace(
-    v_text, '^[ \u180b-\u180f\u200c\u200d\ufe00-\ufe0f\U000e0000-\U000e0fff]+', '');
+    v_text,
+    '(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)'
+    '|[\U000e0000-\U000e00ff\U000e01f0-\U000e0fff]+', '\1', 'g');
+  -- Joiners and variation selectors stay, because emoji and scripts such as Persian and Hindi
+  -- need them. But never more than one selector and one joiner in a row,
+  v_text := regexp_replace(
+    v_text,
+    '([\u180b-\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef])'
+    '[\u180b-\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef]+', '\1', 'g');
+  v_text := regexp_replace(
+    v_text,
+    '([\u200c\u200d])[\u180b-\u180f\u200c\u200d\ufe00-\ufe0f\U000e0100-\U000e01ef]+', '\1', 'g');
+  -- and none with no character before them.
+  v_text := regexp_replace(
+    v_text,
+    '(^| )[ \u180b-\u180f\u200c\u200d\ufe00-\ufe0f\U000e0100-\U000e01ef]+', '\1', 'g');
   return nullif(btrim(regexp_replace(v_text, ' +', ' ', 'g')), '');
+end;
+$$;
+
+-- Names get the same cleaning from now on. Names already saved are not touched.
+create or replace function private.handle_new_user() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (new.id, coalesce(
+    btrim(left(private.clean_text(left(new.raw_user_meta_data ->> 'display_name', 4000)), 40)),
+    'Friend'));
+  return new;
 end;
 $$;
 
@@ -188,6 +228,10 @@ begin
     return private.fail('emoji_invalid');
   end if;
 
+  -- Checked before cleaning too, so that nobody can send megabytes to clean.
+  if octet_length(p_words) > 4000 then
+    return private.fail('words_too_long');
+  end if;
   v_words := private.clean_text(p_words);
   if char_length(v_words) > 40 then
     return private.fail('words_too_long');
@@ -214,6 +258,7 @@ create function public.start_picture() returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_me uuid := auth.uid();
+  v_pair_id uuid;
   v_picture_id uuid;
 begin
   perform 1 from public.profiles where id = v_me for no key update;
@@ -221,27 +266,35 @@ begin
     return private.fail('not_signed_in');
   end if;
 
+  select pair_id into v_pair_id from public.pair_members where user_id = v_me;
+
+  -- One started in a pair that has ended is given up, or its file could reach the next person.
+  with ended as (
+    delete from public.picture_uploads
+      where user_id = v_me and pair_id is not null and pair_id is distinct from v_pair_id
+      returning picture_id, user_id
+  )
+  insert into public.forgotten_uploads (picture_id, user_id)
+  select picture_id, user_id from ended;
+
   if (select count(*) from public.pictures
+      where user_id = v_me and created_at > now() - interval '24 hours')
+    + (select count(*) from public.forgotten_uploads
       where user_id = v_me and created_at > now() - interval '24 hours') >= 30 then
     return private.fail('daily_limit');
   end if;
 
   -- 250 MB each, leaving room for one more of the largest size.
   if (select coalesce(sum(size_bytes), 0) from public.pictures where user_id = v_me)
-      + 1048576 > 262144000 then
+    + (select count(*) from public.forgotten_uploads where user_id = v_me) * 1048576
+    + 1048576 > 262144000 then
     return private.fail('storage_full');
   end if;
 
-  -- An unfinished picture keeps its name, so the next upload overwrites its file. One started in
-  -- a pair that has ended gets a new name, or its old file could reach the next person.
-  insert into public.picture_uploads as slot (user_id, pair_id)
-  values (v_me, (select pair_id from public.pair_members where user_id = v_me))
-  on conflict (user_id) do update
-    set pair_id = excluded.pair_id,
-        picture_id = case
-          when slot.pair_id is null or slot.pair_id = excluded.pair_id then slot.picture_id
-          else excluded.picture_id
-        end
+  -- Any other unfinished picture keeps its name, so the next upload overwrites its file.
+  insert into public.picture_uploads (user_id, pair_id)
+  values (v_me, v_pair_id)
+  on conflict (user_id) do update set pair_id = excluded.pair_id
   returning picture_id into v_picture_id;
 
   return jsonb_build_object('ok', true, 'data', jsonb_build_object('path', v_picture_id || '.jpg'));
@@ -267,6 +320,9 @@ begin
     return private.status_of(v_me);
   end if;
 
+  if octet_length(p_caption) > 4000 then
+    return private.fail('words_too_long');
+  end if;
   v_caption := private.clean_text(p_caption);
   if char_length(v_caption) > 40 then
     return private.fail('words_too_long');
@@ -348,13 +404,26 @@ on conflict (id) do update
 create policy "Read own pictures and the one being shown" on storage.objects
   for select to authenticated
   using (bucket_id = 'pictures' and private.can_read_picture(name));
+-- Only the plain upload the app uses. Signed upload links, resumable uploads, S3, copy and move
+-- check the policies early or in other ways, so a file could change after it was finished.
 create policy "Upload the picture you started" on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'pictures' and private.can_write_picture(name));
+  with check (
+    bucket_id = 'pictures'
+    and storage.allow_only_operation('storage.object.upload')
+    and coalesce(octet_length(user_metadata::text), 0) <= 100
+    and private.can_write_picture(name));
 create policy "Replace the picture you started" on storage.objects
   for update to authenticated
-  using (bucket_id = 'pictures' and private.can_write_picture(name))
-  with check (bucket_id = 'pictures' and private.can_write_picture(name));
+  using (
+    bucket_id = 'pictures'
+    and storage.allow_only_operation('storage.object.upload')
+    and private.can_write_picture(name))
+  with check (
+    bucket_id = 'pictures'
+    and storage.allow_only_operation('storage.object.upload')
+    and coalesce(octet_length(user_metadata::text), 0) <= 100
+    and private.can_write_picture(name));
 
 -- Who can run what ----------------------------------------------------------
 

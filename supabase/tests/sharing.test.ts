@@ -17,6 +17,7 @@ import {
   pairUp,
   redeemInvite,
   runAs,
+  runAsStorage,
   sendPicture,
   setMood,
   signUp,
@@ -97,6 +98,13 @@ describe('one emoji', () => {
 
   it.each(EMOJI)('accepts %s', async (_, text) => expect(await isEmoji(text)).toBe(true));
   it.each(NOT_EMOJI)('refuses %s', async (_, text) => expect(await isEmoji(text)).toBe(false));
+  it.each([
+    ['tags after another emoji', '🔥\u{e0067}\u{e0062}\u{e007f}'],
+    ['tags after a flag with a selector', '🏴\ufe0f\u{e0067}\u{e007f}'],
+    ['tags with no end', '🏴\u{e0067}\u{e0062}'],
+    ['too many tags', `🏴${'\u{e0067}'.repeat(7)}\u{e007f}`],
+    ['tags after a joined emoji', '👩\u200d💻\u{e0067}\u{e007f}'],
+  ])('refuses %s', async (_, text) => expect(await isEmoji(text)).toBe(false));
   it('refuses null', async () => expect(await isEmoji(null)).toBe(false));
   it('accepts the six quick ones', async () => {
     for (const { emoji } of QUICK_MOODS) expect(await isEmoji(emoji)).toBe(true);
@@ -117,6 +125,18 @@ describe('words and captions', () => {
     ['blank', ' \t\n\u00a0 ', null],
     ['only hidden characters', '\u200b\u2060\u3164\ufeff', null],
     ['only joiners', '\u200d\ufe0f', null],
+    ['only selectors', '\ufe0f\ufe00\u{e0100}\u{e01ef}\u180b', null],
+    ['only tags', '\u{e0067}\u{e007f}\u{e0001}', null],
+    ['only selectors between spaces', ' \ufe0f \ufe0f \u200d ', null],
+    ['only private-use characters', '\ue000\uf8ff\u{f0000}\u{10fffd}\u{1d159}\ufe0f', null],
+    ['private-use characters inside', 'a\ue000b\u{1d159}c\u{100000}d', 'abcd'],
+    ['a run of selectors', `❤${'\ufe0f'.repeat(500)}x`, '❤\ufe0fx'],
+    ['mixed selectors and joiners', `a${'\ufe0f\u200d'.repeat(300)}b`, 'a\ufe0f\u200db'],
+    ['hidden characters after a space', 'a \u200d\ufe0f \ufe0f b', 'a b'],
+    ['tags hidden in words', 'hi\u{e0068}\u{e0069}\u{e007f} there', 'hi there'],
+    ['a flag made of tags', 'go 🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}!', 'go 🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}!'],
+    ['a Persian joiner', 'علی\u200cرضا', 'علی\u200cرضا'],
+    ['a Hindi joiner', 'क्\u200dष', 'क्\u200dष'],
     ['extra spaces and a line break', '  job \n\n hunting ', 'job hunting'],
     ['a direction change', '\u202ehi\u202c', 'hi'],
     ['a joined emoji', '👩\u200d❤\ufe0f\u200d👩', '👩\u200d❤\ufe0f\u200d👩'],
@@ -137,6 +157,21 @@ describe('words and captions', () => {
     await upload(db, ada, path);
     expect(await finishPicture(db, ada, path, text)).toEqual(failure('words_too_long'));
     expect(dataOf(await finishPicture(db, ada, path, 'ok')).me.picture?.caption).toBe('ok');
+  });
+
+  it('keeps every emoji whole inside words', async () => {
+    for (const [, text] of EMOJI) expect(await setWords(`so ${text} now`)).toBe(`so ${text} now`);
+  });
+
+  it('refuses more than 4000 bytes before cleaning them', async () => {
+    const path = await startPath(db, ada);
+    await upload(db, ada, path);
+    for (const text of [' '.repeat(4001), 'é'.repeat(2001)]) {
+      expect(await setMood(db, ada, '🔥', text)).toEqual(failure('words_too_long'));
+      expect(await finishPicture(db, ada, path, text)).toEqual(failure('words_too_long'));
+    }
+    expect(await setWords(`${' '.repeat(3998)}hi`)).toBe('hi');
+    expect(dataOf(await finishPicture(db, ada, path, `${' '.repeat(3998)}hi`)).me.picture?.caption).toBe('hi');
   });
 
   it('cleans the same way as names', async () => {
@@ -235,6 +270,45 @@ describe('start_picture', () => {
     expect((await startPicture(db, tolu)).ok).toBe(true);
     await db.exec("update public.pictures set created_at = created_at - interval '1 day'");
     expect((await startPicture(db, ada)).ok).toBe(true);
+  });
+
+  /** Pairs, starts and uploads, then unpairs, leaving a file behind once the next one starts. */
+  const abandon = async () => {
+    await pairUp(db, ada, tolu);
+    const result = await startPicture(db, ada);
+    if (result.ok) await upload(db, ada, result.data.path);
+    await unpair(db, ada);
+    return result;
+  };
+
+  it('counts files left behind in the 30, and stops the loop that makes them', async () => {
+    let made = 0;
+    while (made < 40 && (await abandon()).ok) made += 1;
+    expect(made).toBe(30);
+    expect(await startPicture(db, ada)).toEqual(failure('daily_limit'));
+    expect(await count(db, 'storage.objects')).toBe(30);
+    expect(await count(db, 'public.forgotten_uploads where user_id = $1', [ada])).toBe(30);
+    await db.exec("update public.forgotten_uploads set created_at = created_at - interval '1 day'");
+    expect((await startPicture(db, ada)).ok).toBe(true);
+    await db.query('delete from auth.users where id = $1', [ada]);
+    expect(await count(db, 'public.forgotten_uploads')).toBe(0);
+  });
+
+  it('counts files left behind in the space, at the largest size', async () => {
+    await addPictures(ada, 248, 1_048_576, '2 days');
+    await abandon();
+    expect((await startPicture(db, ada)).ok).toBe(true);
+    await abandon();
+    expect(await startPicture(db, ada)).toEqual(failure('storage_full'));
+    expect((await startPicture(db, tolu)).ok).toBe(true);
+  });
+
+  it('leaves nothing behind when the name is kept', async () => {
+    await startPath(db, ada);
+    await pairUp(db, ada, tolu);
+    await startPath(db, ada);
+    await startPath(db, ada);
+    expect(await count(db, 'public.forgotten_uploads')).toBe(0);
   });
 
   it('allows 250 MB each', async () => {
@@ -512,7 +586,7 @@ describe('picture files', () => {
     dataOf(await finishPicture(db, ada, path));
     await expect(upload(db, ada, path, { size: 3000 })).rejects.toMatchObject({ code: DENIED });
     const update = "update storage.objects set metadata = '{}' returning name";
-    expect(await runAs(db, 'authenticated', ada, update)).toEqual([]);
+    expect(await runAsStorage(db, 'authenticated', ada, 'storage.object.upload', update)).toEqual([]);
     expect(await count(db, "storage.objects where metadata ->> 'size' = '2000'")).toBe(1);
   });
 
@@ -521,8 +595,53 @@ describe('picture files', () => {
     await upload(db, ada, path);
     for (const change of ["name = 'x.jpg'", 'bucket_id = null']) {
       await expect(
-        runAs(db, 'authenticated', ada, `update storage.objects set ${change}`),
+        runAsStorage(db, 'authenticated', ada, 'storage.object.upload', `update storage.objects set ${change}`),
       ).rejects.toMatchObject({ code: DENIED });
+    }
+  });
+
+  it.each([
+    '',
+    'storage.object.sign_upload_url',
+    'storage.object.upload_signed',
+    'storage.object.upload_update',
+    'storage.object.copy',
+    'storage.object.move',
+    'storage.tus.upload.create',
+    'storage.tus.upload.part',
+    'storage.s3.upload',
+    'storage.s3.upload.create_multipart',
+    'storage.s3.object.copy',
+  ])('cannot be sent or replaced by the operation "%s"', async (operation) => {
+    const path = await startPath(db, ada);
+    await expect(upload(db, ada, path, {}, { operation })).rejects.toMatchObject({ code: DENIED });
+    await upload(db, ada, path);
+    await expect(upload(db, ada, path, {}, { operation })).rejects.toMatchObject({ code: DENIED });
+    const update = "update storage.objects set metadata = '{}' returning name";
+    expect(await runAsStorage(db, 'authenticated', ada, operation, update)).toEqual([]);
+  });
+
+  it('cannot carry more than 100 bytes of extra data, new or replaced', async () => {
+    const path = await startPath(db, ada);
+    const extra = (bytes: number) => JSON.stringify({ a: 'x'.repeat(bytes - 9) }).replace(':', ': ');
+    expect(extra(100)).toHaveLength(100);
+    const send = (bytes: number) => upload(db, ada, path, { size: 1 }, { userMetadata: extra(bytes) });
+    await expect(send(101)).rejects.toMatchObject({ code: DENIED });
+    expect(await send(100)).toEqual([{ name: path }]);
+    await expect(send(101)).rejects.toMatchObject({ code: DENIED });
+    const update = 'update storage.objects set user_metadata = $1::text::jsonb';
+    await expect(
+      runAsStorage(db, 'authenticated', ada, 'storage.object.upload', update, [extra(101)]),
+    ).rejects.toMatchObject({ code: DENIED });
+  });
+
+  it('can be read for a signed link by both people', async () => {
+    await pairUp(db, ada, tolu);
+    const path = await sendPicture(db, ada);
+    for (const id of [ada, tolu]) {
+      const sql = "select id from storage.objects where bucket_id = 'pictures' and name = $1";
+      expect(await runAsStorage(db, 'authenticated', id, 'storage.object.sign', sql, [path])).toHaveLength(1);
+      expect(await runAsStorage(db, 'authenticated', id, 'storage.object.sign_many', sql, [path])).toHaveLength(1);
     }
   });
 
@@ -561,9 +680,14 @@ describe('picture files', () => {
     expect(await filesSeenBy(null, 'anon')).toEqual([]);
     expect(await filesSeenBy(ada, 'anon')).toEqual([]);
     await expect(
-      runAs(db, 'anon', ada, "insert into storage.objects (bucket_id, name) values ('pictures', $1)", [
-        await startPath(db, tolu),
-      ]),
+      runAsStorage(
+        db,
+        'anon',
+        ada,
+        'storage.object.upload',
+        "insert into storage.objects (bucket_id, name) values ('pictures', $1)",
+        [path],
+      ),
     ).rejects.toMatchObject({ code: DENIED });
   });
 

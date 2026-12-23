@@ -94,21 +94,43 @@ export const finishPicture = (
   caption: string | null = null,
 ) => call(db, userId, 'select public.finish_picture($1, $2) as result', [path, caption]);
 
+/** `runAs`, with the operation Supabase Storage sets for each kind of request. */
+export async function runAsStorage<T>(
+  db: PGlite,
+  role: Role,
+  userId: string | null,
+  operation: string,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const setOperation = "select set_config('storage.operation', $1, false)";
+  await db.query(setOperation, [operation]);
+  try {
+    return await runAs<T>(db, role, userId, sql, params);
+  } finally {
+    await db.query(setOperation, ['']);
+  }
+}
+
 /** What supabase-js does with `upsert: true`, as far as the database can see. */
 export const upload = (
   db: PGlite,
   userId: string,
   path: string,
   metadata: unknown = { size: 1000, mimetype: 'image/jpeg' },
+  { operation = 'storage.object.upload', userMetadata = null as string | null } = {},
 ) =>
-  runAs(
+  runAsStorage(
     db,
     'authenticated',
     userId,
-    `insert into storage.objects (bucket_id, name, owner_id, metadata) values ('pictures', $1, $2, $3::text::jsonb)
-     on conflict (bucket_id, name) do update set metadata = excluded.metadata
+    operation,
+    `insert into storage.objects (bucket_id, name, owner_id, metadata, user_metadata)
+     values ('pictures', $1, $2, $3::text::jsonb, $4::text::jsonb)
+     on conflict (bucket_id, name) do update
+       set metadata = excluded.metadata, user_metadata = excluded.user_metadata
      returning name`,
-    [path, userId, JSON.stringify(metadata)],
+    [path, userId, JSON.stringify(metadata), userMetadata],
   );
 
 /** The path from a start that must have worked. */
