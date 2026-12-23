@@ -860,6 +860,11 @@ begin
     update public.todos set done_at = now(), checked_by = v_me where id = p_id;
 
   elsif p_action = 'undo' and v_todo.state = 'done' and v_todo.checked_by = v_me then
+    -- Otherwise checking off, adding and undoing again could pile up any number of them.
+    if (select count(*) from public.todos
+        where goal_id = v_todo.goal_id and done_at is null) >= 10 then
+      return private.fail('too_many_todos');
+    end if;
     update public.todos set done_at = null, checked_by = null where id = p_id;
 
   else

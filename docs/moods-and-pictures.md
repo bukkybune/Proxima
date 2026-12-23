@@ -235,7 +235,9 @@ What an unpair cuts off, and when:
 ```sql
 select id || '.jpg' as file from public.pictures where user_id = '<user id>'
 union all select picture_id || '.jpg' from public.picture_uploads where user_id = '<user id>'
-union all select picture_id || '.jpg' from public.forgotten_uploads where user_id = '<user id>';
+union all select picture_id || '.jpg' from public.forgotten_uploads where user_id = '<user id>'
+union all select picture_id || '.jpg' from public.proofs where user_id = '<user id>'
+union all select picture_id || '.jpg' from public.proof_uploads where user_id = '<user id>';
 ```
 
 Then remove them in the dashboard's Storage page, never with SQL.

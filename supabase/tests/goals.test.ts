@@ -697,6 +697,17 @@ describe('limits', () => {
     expect((await addGoal(db, ada, 'x')).ok).toBe(true);
   });
 
+  it('does not let undo go past 10 to-dos not done', async () => {
+    const goal = await newGoal(ada);
+    const done = await newTodo(ada, goal);
+    goalsOf(await moveTodo(db, ada, done, 'check_off'));
+    const others: string[] = [];
+    for (let i = 0; i < 10; i += 1) others.push(await newTodo(ada, goal));
+    expect(await moveTodo(db, ada, done, 'undo')).toEqual(failure('too_many_todos'));
+    goalsOf(await moveTodo(db, ada, others[0], 'check_off'));
+    expect((await moveTodo(db, ada, done, 'undo')).ok).toBe(true);
+  });
+
   it('allows 10 to-dos not done in a goal and 50 a day, suggestions included', async () => {
     const { goal } = await shownTodo();
     const idea = randomUUID();
