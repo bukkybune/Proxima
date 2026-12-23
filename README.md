@@ -1,16 +1,10 @@
-# proxima
+# Proxima
 
-A new Flutter project.
+A mobile app for two people to stay close. React Native (Expo), TypeScript and Supabase.
 
-## Getting Started
+1. `npm install`
+2. Copy `.env.example` to `.env` and fill in the two values from your Supabase project.
+3. In a new Supabase project, open the SQL Editor and run each file in `supabase/migrations`, oldest first. In a project you already use, run only the new ones, before updating the app.
+4. `npm start`, then open the app on your phone.
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+How it is built: [docs/contract.md](docs/contract.md).
