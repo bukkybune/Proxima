@@ -79,17 +79,19 @@ jest.mock('expo-image-picker', () => {
   };
 });
 
-// Saves a tiny JPEG that still carries EXIF, so a test can prove the app removes it.
+// Saves a tiny JPEG that still carries EXIF, so a test can prove the app removes it. Its header says
+// 1080 by 810, like a real shrunk picture.
 jest.mock('expo-image-manipulator', () => {
   const EXIF = [0xff, 0xe1, 0x00, 0x0b, ...Buffer.from('Exif\0\0GPS')];
   const JFIF = [0xff, 0xe0, 0x00, 0x04, 0x01, 0x02];
+  const SIZE = [0xff, 0xc0, 0x00, 0x0b, 0x08, 0x03, 0x2a, 0x04, 0x38, 0x01, 0x01, 0x11, 0x00];
   const SCAN = [0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0xff, 0x00, 0x33, 0xff, 0xd9];
   let saved = 0;
   const saveAsync = jest.fn(async () => {
     const { File, Paths } = require('expo-file-system');
     const file = new File(Paths.cache, `manipulated-${(saved += 1)}.jpg`);
     file.create({ overwrite: true });
-    file.write(new Uint8Array([0xff, 0xd8, ...JFIF, ...EXIF, ...SCAN]));
+    file.write(new Uint8Array([0xff, 0xd8, ...JFIF, ...EXIF, ...SIZE, ...SCAN]));
     return { uri: file.uri, width: 1080, height: 810 };
   });
   const manipulate = jest.fn(() => {
