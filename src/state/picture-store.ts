@@ -20,6 +20,7 @@ export class PictureStore {
   private listeners = new Set<() => void>();
   private userId: string | null = null;
   private wanted: string[] = [];
+  private isComplete = false;
   private downloading = new Set<string>();
   /** A path's content never changes, so there is no use in asking for these again. */
   private refused = new Set<string>();
@@ -37,19 +38,24 @@ export class PictureStore {
   setUser(userId: string | null) {
     this.userId = userId;
     this.wanted = [];
+    this.isComplete = false;
     this.set(NONE);
     if (userId) keepOnlyPicturesOf(userId);
     else deleteAllPictures();
   }
 
-  /** Call after every status, with the paths it names. */
-  sync(paths: string[]) {
+  /**
+   * Call after every status and every change of the goals, with the paths they name. Nothing is
+   * deleted until both have arrived, or each launch would download the proofs again.
+   */
+  sync(paths: string[], isComplete: boolean) {
     const { userId } = this;
     if (!userId) return;
     this.wanted = paths;
+    this.isComplete = isComplete;
     // A name this app would never make is refused like a file it would never send.
     for (const path of paths) if (!isPicturePath(path)) this.refused.add(path);
-    keepOnlyPictures(userId, this.wanted);
+    this.tidy(userId);
     this.show(userId);
     for (const path of this.wanted) {
       if (!(path in this.uris)) void this.download(userId, path);
@@ -77,13 +83,17 @@ export class PictureStore {
     }
     // It may have stopped being allowed while it was on its way.
     if (userId === this.userId) {
-      keepOnlyPictures(userId, this.wanted);
+      this.tidy(userId);
       this.show(userId);
     } else if (this.userId) {
       keepOnlyPicturesOf(this.userId);
     } else {
       deleteAllPictures();
     }
+  }
+
+  private tidy(userId: string) {
+    if (this.isComplete) keepOnlyPictures(userId, this.wanted);
   }
 
   private show(userId: string) {

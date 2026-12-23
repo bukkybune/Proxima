@@ -20,8 +20,8 @@ import {
   startPicture,
   unpair,
   type PairingResponse,
-  type Reply,
 } from '@/lib/pairing';
+import type { Reply } from '@/lib/rpc';
 import { isForeground, useForeground } from '@/state/foreground';
 import { useSession } from '@/state/session';
 import type { ErrorCode, PairingStatus } from '@/types/pairing';

@@ -1,4 +1,5 @@
 import { EMOJI_SOURCE } from '@/types/emoji';
+import { MAX_GOAL_TEXT_LENGTH } from '@/types/goals';
 import type { ErrorCode } from '@/types/pairing';
 import { MAX_WORDS_LENGTH } from '@/types/sharing';
 
@@ -26,12 +27,27 @@ export function lengthOf(text: string): number {
 
 export type WordsResult = { ok: true; words: string | null } | { ok: false; error: ErrorCode };
 
+/** One line without spare spaces. Empty when nothing in it can be seen. */
+function tidyLine(input: string): string {
+  const line = input.replace(/\s+/g, ' ').trim();
+  return isBlank(line) ? '' : line;
+}
+
 /** For a mood's words and for a caption. Nothing visible becomes null. */
 export function readWords(input: string): WordsResult {
-  const words = input.replace(/\s+/g, ' ').trim();
-  if (isBlank(words)) return { ok: true, words: null };
+  const words = tidyLine(input);
   if (lengthOf(words) > MAX_WORDS_LENGTH) return { ok: false, error: 'words_too_long' };
-  return { ok: true, words };
+  return { ok: true, words: words || null };
+}
+
+export type GoalTextResult = { ok: true; text: string } | { ok: false; error: ErrorCode };
+
+/** For a goal's title and a to-do's words. */
+export function readGoalText(input: string): GoalTextResult {
+  const text = tidyLine(input);
+  if (!text) return { ok: false, error: 'text_missing' };
+  if (lengthOf(text) > MAX_GOAL_TEXT_LENGTH) return { ok: false, error: 'text_too_long' };
+  return { ok: true, text };
 }
 
 /** The last emoji in whatever was typed or pasted, or null if there is none. */

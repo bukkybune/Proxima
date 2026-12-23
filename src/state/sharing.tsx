@@ -15,11 +15,12 @@ import { guestFileUri } from '@/lib/guest-storage';
 import { clearTemporaryFiles } from '@/lib/temporary-files';
 import { tidyEmail } from '@/lib/text';
 import { isForeground } from '@/state/foreground';
+import { useGoals } from '@/state/goals';
 import { GuestStore } from '@/state/guest-store';
 import { moveIn } from '@/state/move-in';
 import { usePairingStatus } from '@/state/pairing-status';
 import { PictureStore } from '@/state/picture-store';
-import { sendPicture, type Outgoing } from '@/state/send-picture';
+import { sendPicture, sendProof, type Outgoing, type OutgoingProof } from '@/state/send-picture';
 import { useSession } from '@/state/session';
 import type { ErrorCode } from '@/types/pairing';
 import type { Picture } from '@/types/sharing';
@@ -38,6 +39,10 @@ type SharingValue = {
   them: Shown;
   setMood: (emoji: string, words: string | null) => Promise<ErrorCode | null>;
   savePicture: (picture: Outgoing) => Promise<ErrorCode | null>;
+  /** Says "I did it" with a picture. */
+  sendProof: (proof: OutgoingProof) => Promise<ErrorCode | null>;
+  /** Where a proof is on this phone. Null was refused, undefined is on its way. */
+  findProof: (path: string) => string | null | undefined;
   /** After a sign-up that has to be confirmed: only that account may have what is on this phone. */
   waitForEmail: (email: string) => Promise<void>;
 };
@@ -50,6 +55,7 @@ const SharingContext = createContext<SharingValue | null>(null);
 export function SharingProvider({ children }: { children: ReactNode }) {
   const { session } = useSession();
   const { status, pendingMood, store } = usePairingStatus();
+  const { goals, store: goalsStore } = useGoals();
   const [guest] = useState(() => new GuestStore());
   const [pictures] = useState(() => new PictureStore());
   const { ready, entry } = useSyncExternalStore(guest.subscribe, guest.getSnapshot);
@@ -74,9 +80,11 @@ export function SharingProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!status) return;
-    const shown = [status.me.picture, status.pair?.partner.picture];
-    pictures.sync(shown.flatMap((picture) => (picture ? [picture.path] : [])));
-  }, [pictures, status]);
+    const hearts = [status.me.picture, status.pair?.partner.picture].map((picture) => picture?.path);
+    const sides = [goals?.mine, goals?.theirs].flatMap((side) => side?.goals ?? []);
+    const proofs = sides.flatMap(({ todos }) => todos.map(({ proof }) => proof));
+    pictures.sync([...hearts, ...proofs].filter((path) => typeof path === 'string'), goals !== null);
+  }, [goals, pictures, status]);
 
   // Signing out, chosen or not, leaves nothing for the next person to see.
   const hadSession = useRef(false);
@@ -163,9 +171,12 @@ export function SharingProvider({ children }: { children: ReactNode }) {
         if (guest.entry.owner === userId) guest.drop(guest.entry.picture).catch(() => {});
         return sendPicture(store, pictures, userId, picture);
       },
+      sendProof: async (proof) =>
+        userId ? sendProof(store, goalsStore, pictures, userId, proof) : 'not_signed_in',
+      findProof: (path) => uris[path],
       waitForEmail: (address) => guest.setEmail(tidyEmail(address)).catch(() => {}),
     };
-  }, [entry, guest, isMoveWaiting, pendingMood, pictures, ready, status, store, uris, userId]);
+  }, [entry, goalsStore, guest, isMoveWaiting, pendingMood, pictures, ready, status, store, uris, userId]);
 
   return <SharingContext value={value}>{children}</SharingContext>;
 }
