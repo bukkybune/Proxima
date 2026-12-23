@@ -104,7 +104,7 @@ it("moves a guest's mood and picture into a pair, and shows neither after it end
   await cleanup();
   await openApp();
   await press('On it');
-  await press('Your picture, none yet, On it');
+  await press('Your picture, Add a picture, On it');
   await press('Choose a picture');
   await type('Add a few words', 'my supervisor');
   await press('Save');

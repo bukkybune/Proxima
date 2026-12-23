@@ -14,7 +14,7 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { press, settle, type } from '@/test/helpers';
+import { advance, press, settle, type } from '@/test/helpers';
 import { ERROR_MESSAGES, type PairingStatus } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -68,6 +68,24 @@ describe('a quick mood', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    ['a while', () => advance(10_000)],
+    [
+      'a look at another tab',
+      async () => {
+        await press('Goals');
+        await press('Home');
+      },
+    ],
+  ])('takes the message away after %s', async (_name, pass) => {
+    await open(withMood('😊'));
+    supabase.rpc.mockResolvedValue(refused('daily_limit'));
+    await press('On it');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await pass();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('asks for the status after a lost reply, because it may have worked', async () => {
     await open(withMood('😊'));
     supabase.rpc.mockResolvedValueOnce(failed(0)).mockResolvedValue(ok(withMood('🔥')));
@@ -106,12 +124,12 @@ describe('/mood', () => {
   it('takes any one emoji and a few words, then goes back', async () => {
     await open(withMood('😊', 'old words'));
     await press('Write');
-    expect(screen.getByLabelText('Emoji')).toHaveDisplayValue('😊');
+    expect(screen.getByLabelText('Any emoji')).toHaveDisplayValue('😊');
     expect(screen.getByLabelText('A few words')).toHaveDisplayValue('old words');
-    await type('Emoji', '😊x👩🏽\u200d💻');
-    expect(screen.getByLabelText('Emoji')).toHaveDisplayValue('👩🏽\u200d💻');
-    await type('Emoji', 'no');
-    expect(screen.getByLabelText('Emoji')).toHaveDisplayValue('👩🏽\u200d💻');
+    await type('Any emoji', '😊x👩🏽\u200d💻');
+    expect(screen.getByLabelText('Any emoji')).toHaveDisplayValue('👩🏽\u200d💻');
+    await type('Any emoji', 'no');
+    expect(screen.getByLabelText('Any emoji')).toHaveDisplayValue('👩🏽\u200d💻');
     await type('A few words', '  at   work ');
     supabase.rpc.mockResolvedValue(ok(withMood('👩🏽\u200d💻', 'at work')));
     await press('Save');

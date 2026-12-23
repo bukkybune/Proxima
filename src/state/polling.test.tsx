@@ -281,3 +281,45 @@ describe('changes', () => {
     expect(screen.queryByText('Unpair')).toBeNull();
   });
 });
+
+describe('with something unresolved, also solo', () => {
+  it('asks again every 15 seconds after a failed first load, until it works', async () => {
+    resetFakes({ session: fakeSession() });
+    supabase.rpc.mockResolvedValue(failed(0));
+    await renderRouter('./src/app');
+    await settle();
+    await advance(30_000);
+    expect(polls()).toBe(3);
+    supabase.rpc.mockResolvedValue(ok(unpaired()));
+    await advance(15_000);
+    expect(screen).toHavePathname('/home');
+    await advance(60_000);
+    expect(polls()).toBe(4);
+  });
+
+  it('asks again after a mood whose reply was lost, until it knows', async () => {
+    await openWith(unpaired(), '/home');
+    supabase.rpc.mockResolvedValue(failed(0));
+    await press('On it');
+    const before = polls();
+    await advance(15_000);
+    expect(polls()).toBe(before + 1);
+    const saved = unpaired();
+    saved.me.mood = { emoji: '🔥', words: null, set_at: '2026-12-23T16:00:00+00:00' };
+    supabase.rpc.mockResolvedValue(ok(saved));
+    await advance(15_000);
+    expect(screen.getByLabelText('You, On it')).toBeTruthy();
+    await advance(60_000);
+    expect(polls()).toBe(before + 2);
+  });
+
+  it('does not ask in the background', async () => {
+    resetFakes({ session: fakeSession() });
+    supabase.rpc.mockResolvedValue(failed(0));
+    await renderRouter('./src/app');
+    await settle();
+    await act(async () => emitAppState('background'));
+    await advance(60_000);
+    expect(polls()).toBe(1);
+  });
+});

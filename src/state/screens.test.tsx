@@ -119,7 +119,6 @@ describe('/sign-up', () => {
     expect(screen.queryByText('Sent.')).toBeNull();
     expect(screen.getByText(ERROR_MESSAGES.rate_limited)).toBeTruthy();
 
-    expect(screen.getByText('Already have an account? Sign in instead.')).toBeTruthy();
     await press('Sign in');
     expect(screen).toHavePathname('/sign-in');
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(EMAIL);
@@ -145,6 +144,14 @@ describe('/sign-up', () => {
     expect(supabase.auth.signUp).toHaveBeenCalled();
   });
 
+  it('says why when it was reached from Invite, until they have a code', async () => {
+    await open('/');
+    await press('Invite');
+    expect(screen.getByText('Create an account to invite someone.')).toBeTruthy();
+    await press('I have a code');
+    expect(screen.queryByText('Create an account to invite someone.')).toBeNull();
+  });
+
   it('links back to sign in', async () => {
     await open('/sign-up');
     await press('I already have an account');
@@ -166,6 +173,7 @@ describe('/pair', () => {
     await press('Create a code');
     expect(screen.getByRole('alert')).toHaveTextContent('Your code is ready.');
     expect(screen.getByText('K7M4-2RXH')).toBeTruthy();
+    expect(screen.getByText('Send this code to one person.')).toBeTruthy();
     expect(screen.getByText(/^Works until .*2026/)).toBeTruthy();
     await press('Share');
     expect(share).toHaveBeenCalledWith({
