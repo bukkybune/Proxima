@@ -19,11 +19,6 @@ export default function CheckEmail() {
       <AppText>{`We sent a link to ${email}. Open it, then come back and sign in.`}</AppText>
       <Button kind="main" title="Sign in" onPress={goToSignIn} />
       <ResendEmail email={email} />
-      <Button
-        kind="link"
-        title="Already have an account? Sign in instead."
-        onPress={goToSignIn}
-      />
     </FormPage>
   );
 }

@@ -13,6 +13,8 @@ const SPARK = 'M8 0c.4 4.5 2.8 7 8 8-5 .8-7.6 3.3-8 8-.6-4.7-3-7.2-8-8 5-1 7.4-3
 /** What to draw, where, how big, and turned how far. */
 type Doodle = [shape: 'heart' | 'spark', x: number, y: number, scale: number, turn?: number];
 
+const when = (isShown: boolean, items: Doodle[]): Doodle[] => (isShown ? items : []);
+
 type DoodlesProps = {
   items: Doodle[];
   dots?: string;
@@ -61,7 +63,14 @@ function Scene({ height, top, children }: { height: number; top: number; childre
   );
 }
 
-export function HomeScene({ top }: { top: number }) {
+type HomeSceneProps = {
+  top: number;
+  /** Leaves out the doodles that this much text would run into. */
+  isCrowdedMine: boolean;
+  isCrowdedTheirs: boolean;
+};
+
+export function HomeScene({ top, isCrowdedMine, isCrowdedTheirs }: HomeSceneProps) {
   return (
     <Scene height={640} top={top}>
       <Path
@@ -79,22 +88,30 @@ export function HomeScene({ top }: { top: number }) {
       <Doodles
         items={[
           ['heart', 44, 346, 1.15, -14],
-          ['heart', 352, 166, 0.8, 16],
-          ['heart', 116, 486, 0.75, 10],
+          ...when(!isCrowdedMine, [['heart', 352, 166, 0.8, 16]]),
+          ...when(!isCrowdedTheirs, [
+            ['heart', 116, 486, 0.75, 10],
+            ['spark', 28, 494, 0.8],
+          ]),
           ['heart', 330, 500, 0.95, -10],
           ['spark', 104, 364, 0.95],
           ['spark', 222, 74, 0.75],
-          ['spark', 28, 494, 0.8],
           ['spark', 284, 514, 0.7],
         ]}
         squiggle="M160 512c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0"
-        dots="M62 372l.1.1M136 340l.1.1M372 252l.1.1M246 80l.1.1M74 516l.1.1"
+        dots={`M62 372l.1.1M136 340l.1.1M372 252l.1.1M246 80l.1.1${isCrowdedTheirs ? '' : 'M74 516l.1.1'}`}
       />
     </Scene>
   );
 }
 
-export function PictureScene({ top }: { top: number }) {
+type PictureSceneProps = {
+  top: number;
+  /** Leaves out the doodles beside the caption. */
+  isCrowded: boolean;
+};
+
+export function PictureScene({ top, isCrowded }: PictureSceneProps) {
   return (
     // Taller than the board, for a caption that pushes the panel down.
     <Scene height={1000} top={top}>
@@ -109,11 +126,13 @@ export function PictureScene({ top }: { top: number }) {
       <Doodles
         items={[
           ['heart', 28, 96, 1, -14],
-          ['spark', 330, 430, 1],
-          ['heart', 330, 474, 0.8, 12],
-          ['spark', 40, 430, 0.9],
           ['spark', 66, 82, 0.7],
-          ['heart', 56, 478, 0.8, -8],
+          ...when(!isCrowded, [
+            ['spark', 330, 430, 1],
+            ['heart', 330, 474, 0.8, 12],
+            ['spark', 40, 430, 0.9],
+            ['heart', 56, 478, 0.8, -8],
+          ]),
         ]}
       />
     </Scene>
@@ -175,7 +194,14 @@ export const TALL_HEADER = 206;
 export const SHORT_HEADER = 120;
 
 /** The wavy onion header of the Goals board. `top` is the room above it for the status bar. */
-export function HeaderScene({ height, top }: { height: number; top: number }) {
+type HeaderSceneProps = {
+  height: number;
+  top: number;
+  /** Leaves out the doodles under a long title. */
+  isCrowded?: boolean;
+};
+
+export function HeaderScene({ height, top, isCrowded = false }: HeaderSceneProps) {
   const { width, scale, at } = useBoard();
   const clip = useSvgId();
   const isShort = height < TALL_HEADER;
@@ -203,7 +229,7 @@ export function HeaderScene({ height, top }: { height: number; top: number }) {
             fill={colors.patchLight}
           />
           {/* Over a form the title can be long, so the doodles move out of its way. */}
-          <G transform={isShort ? 'translate(108 40)' : undefined}>
+          <G transform={isShort ? 'translate(108 40)' : undefined} opacity={isCrowded ? 0 : 1}>
             <Doodles
               items={[
                 ['heart', 214, 30, 0.8, 12],
@@ -231,17 +257,17 @@ export function PanelEdge() {
   );
 }
 
-type UnderlineProps = { isLong?: boolean; color?: string };
+type UnderlineProps = { width: number; color?: string };
 
-/** The pen line under a page's title. */
-export function Underline({ isLong = false, color = colors.pink }: UnderlineProps) {
+/** The pen line under a page's title. `width` is on the board. */
+export function Underline({ width, color = colors.pink }: UnderlineProps) {
   const { at } = useBoard();
-  const width = isLong ? 150 : 92;
+  const end = width - 3;
   return (
-    <View aria-hidden style={styles.underline}>
+    <View aria-hidden>
       <Svg width={at(width)} height={at(9)} viewBox={`0 0 ${width} 9`}>
         <Path
-          d={isLong ? 'M2 5.5C45 1 90 8 147 3.5' : 'M2 5.5C28 1 55 8 89 3.5'}
+          d={`M2 5.5C${0.3 * end} 1 ${0.61 * end} 8 ${end} 3.5`}
           fill="none"
           stroke={color}
           strokeWidth={2.6}
@@ -396,7 +422,6 @@ export function useSvgId(): string {
 const styles = StyleSheet.create({
   scene: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
   edge: { pointerEvents: 'none', marginBottom: -1 },
-  underline: { marginTop: 1 },
   blob: { alignItems: 'center', justifyContent: 'center' },
   barLine: { position: 'absolute', left: 0, top: 0 },
 });

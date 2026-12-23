@@ -50,7 +50,9 @@ export default function Pair() {
   return (
     <FormPage title="Invite">
       <AppText>
-        Create a code and send it to one person, or enter the code they sent you.
+        {invite
+          ? 'Send this code to one person.'
+          : 'Create a code and send it to one person, or enter the code they sent you.'}
       </AppText>
       {/* Creating clears the message, so if there are both, the message is newer. */}
       <Announcement message={message ?? (code.error && ERROR_MESSAGES[code.error])} />

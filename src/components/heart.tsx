@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { ClipPath, Defs, Image, Path } from 'react-native-svg';
 
 import { useSvgId } from '@/components/drawing';
-import { FIXED_TEXT, HAND_LINE, colors, fonts } from '@/components/theme';
+import { FIXED_TEXT, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
 
 const WIDTH = 216;
 const HEIGHT = 199;
@@ -32,6 +32,8 @@ type HeartProps = {
 export function Heart({ width, uri, isDashed = false, text, children }: HeartProps) {
   const clip = useSvgId();
   const scale = width / WIDTH;
+  // The line does not get thicker with the heart, as on the boards.
+  const penWidth = Math.min(scale, useBoard().scale) * 2.1;
   return (
     <View style={{ width, height: heartHeight(width) }}>
       <Svg
@@ -63,7 +65,7 @@ export function Heart({ width, uri, isDashed = false, text, children }: HeartPro
               d={PEN_LINE}
               fill="none"
               stroke={colors.pink}
-              strokeWidth={2.2}
+              strokeWidth={penWidth / scale}
               strokeLinecap="round"
               transform="translate(1 1)"
             />

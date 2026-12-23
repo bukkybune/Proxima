@@ -15,7 +15,6 @@ type ComingPageProps = {
   titleColor: string;
   lineColor: string;
   underline?: string;
-  isLong?: boolean;
   /** `top` is the room for the status bar. */
   renderScene: (top: number) => ReactNode;
 };
@@ -37,7 +36,7 @@ export function ComingPage(props: ComingPageProps) {
           paddingBottom: 24,
         }}>
         <View style={{ minHeight: at(lineTop - 15) }}>
-          <PageTitle title={title} color={titleColor} underline={props.underline} isLong={props.isLong} />
+          <PageTitle title={title} color={titleColor} underline={props.underline} />
         </View>
         <AppText style={[styles.line, { color: lineColor }]}>{line}</AppText>
       </ScrollView>

@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,13 +17,14 @@ import {
   colors,
   fonts,
   useBoard,
+  useTextSize,
 } from '@/components/theme';
-import { AppText, Button, ErrorText, RoundButton, StatusBarOn } from '@/components/ui';
+import { AppText, Button, ErrorText, RoundButton, StatusBarOn, usePressStyle } from '@/components/ui';
 import { isSameEmoji, lengthOf } from '@/lib/text';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useIsStill } from '@/state/reduce-motion';
 import { useSession } from '@/state/session';
-import { useSharing } from '@/state/sharing';
+import { useSharing, type ShownMood } from '@/state/sharing';
 import type { ErrorCode } from '@/types/pairing';
 
 /** Where the light panel starts on the board. */
@@ -34,6 +35,9 @@ const PARTNER_WIDTH = 128;
 /** The empty heart has no picture to stay clear of. */
 const NOBODY_WIDTH = 150;
 const LONG_WORDS = 24;
+/** More letters than this run into the doodles. */
+const ROOM_FOR_WORDS = 14;
+const ERROR_MS = 10_000;
 
 export default function Home() {
   const router = useRouter();
@@ -43,6 +47,8 @@ export default function Home() {
   const { status } = usePairingStatus();
   const { me, them, setMood } = useSharing();
   const isStill = useIsStill();
+  const textSize = useTextSize();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [flight, setFlight] = useState<{ emoji: string; count: number } | null>(null);
   const taps = useRef(0);
@@ -51,10 +57,21 @@ export default function Home() {
   const partner = status?.pair?.partner.display_name ?? null;
   const land = useCallback(() => setFlight(null), []);
 
+  // An old problem should not still be there after a while, or after a look at another screen.
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), ERROR_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
+  useFocusEffect(useCallback(() => () => setError(null), []));
+
   const { top } = insets;
   /** Everything drawn on the board sits below the status bar. */
   const place = (left: number, y: number) =>
     ({ position: 'absolute', left: at(left), top: top + at(y) }) as const;
+
+  const isCrowded = (mood: ShownMood | null) =>
+    lengthOf(mood?.words ?? '') * textSize > ROOM_FOR_WORDS;
 
   async function choose(emoji: string) {
     if (me.mood && isSameEmoji(me.mood.emoji, emoji)) return;
@@ -67,14 +84,28 @@ export default function Home() {
     if (tap === taps.current) setError(failure);
   }
 
+  const pressStyle = usePressStyle(null);
+  const wordsPressStyle = usePressStyle([place(256, 106), styles.mine, { width: at(122) }]);
+
   const openMood = () => router.navigate('/mood');
 
   return (
     <View style={styles.fill}>
       <StatusBarOn background="dark" />
-      <ScrollView bounces={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        ref={scroll}
+        bounces={false}
+        contentContainerStyle={styles.scroll}
+        // Only grows when there is no spare room, and then the message is behind the bar.
+        onContentSizeChange={() => {
+          if (error) scroll.current?.scrollToEnd({ animated: !isStill });
+        }}>
         <View style={{ height: top + at(PANEL_TOP) }}>
-          <HomeScene top={top} />
+          <HomeScene
+            top={top}
+            isCrowdedMine={isCrowded(me.mood)}
+            isCrowdedTheirs={isCrowded(them.mood)}
+          />
           <View style={place(22, 14)}>
             <Title
               me={status?.me.display_name ?? null}
@@ -107,8 +138,9 @@ export default function Home() {
             <Beat>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={sayPicture('Your', me)}
-                onPress={() => router.navigate(me.picture ? '/picture/me' : '/new-picture')}>
+                accessibilityLabel={sayPicture('Your', me, 'Add a picture')}
+                onPress={() => router.navigate(me.picture ? '/picture/me' : '/new-picture')}
+                style={pressStyle}>
                 <Heart
                   width={at(HEART)}
                   uri={me.picture?.uri}
@@ -124,7 +156,8 @@ export default function Home() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={sayPicture(`${partner}'s`, them)}
-                  onPress={() => router.navigate('/picture/them')}>
+                  onPress={() => router.navigate('/picture/them')}
+                  style={pressStyle}>
                   <Heart
                     width={at(HEART)}
                     uri={them.picture?.uri}
@@ -146,7 +179,9 @@ export default function Home() {
               <Button
                 kind="white"
                 title="Invite"
-                onPress={() => router.navigate(isGuest ? '/sign-up' : '/pair')}
+                onPress={() => router.navigate(
+                    isGuest ? { pathname: '/sign-up', params: { from: 'invite' } } : '/pair'
+                  )}
                 style={styles.inviteButton}
               />
             </View>
@@ -163,12 +198,12 @@ export default function Home() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={sayMood('You', me.mood)}
-            accessibilityHint="Changes how you are"
+            accessibilityHint="Change your mood"
             onPress={openMood}
-            style={[place(256, 106), styles.mine, { width: at(122) }]}>
+            style={wordsPressStyle}>
             <Person name="You" words={me.mood?.words ?? null} lines={3} />
           </Pressable>
-          <View accessible style={[place(22, 392), { width: at(partner ? PARTNER_WIDTH : NOBODY_WIDTH) }]}>
+          <View accessible style={[place(22, 397), { width: at(partner ? PARTNER_WIDTH : NOBODY_WIDTH) }]}>
             <Person
               name={partner ?? 'Your person'}
               words={partner ? (them.mood?.words ?? null) : 'whenever you like'}

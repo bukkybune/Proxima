@@ -14,6 +14,13 @@ const LABELS: Record<TabName, string> = {
   notes: 'Notes',
 };
 
+/**
+ * The home bar of an iPhone or of Android gestures fits in the space the board leaves under the
+ * labels. Android's three buttons are taller, and need room of their own.
+ */
+const GESTURE_BAR = 34;
+const BOARD_SPACE = 9;
+
 export function BottomBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
@@ -22,7 +29,7 @@ export function BottomBar({ state, emitter, navigateToTab }: BottomTabBarProps) 
       style={[
         styles.bar,
         {
-          paddingBottom: Math.max(insets.bottom, 9),
+          paddingBottom: insets.bottom > GESTURE_BAR ? insets.bottom : BOARD_SPACE,
           paddingLeft: insets.left + 12,
           paddingRight: insets.right + 12,
         },
@@ -73,7 +80,7 @@ function Tab({ name, isChosen, onPress }: TabProps) {
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', paddingTop: 9, backgroundColor: colors.page },
-  tab: { flex: 1, minHeight: 70, alignItems: 'center' },
+  tab: { flex: 1, minHeight: 70, paddingBottom: 5, alignItems: 'center' },
   chosen: { position: 'absolute', top: 0, transform: [{ rotate: '-4deg' }] },
   icon: { marginTop: 5 },
   label: { marginTop: 6, fontFamily: fonts.hand, fontSize: 18, lineHeight: 22, color: colors.ink },
