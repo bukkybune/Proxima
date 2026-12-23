@@ -133,6 +133,7 @@ export function unpaired(withCode = false): PairingStatus {
     me: { display_name: 'Ada', mood: null, picture: null, has_history: false },
     pair: null,
     invite: withCode ? { code: CODE, expires_at: '2026-12-23T16:00:00.123456+00:00' } : null,
+    goals_version: 'none',
   };
 }
 
@@ -144,6 +145,7 @@ export function paired(): PairingStatus {
       partner: { display_name: 'Tolu', mood: null, picture: null },
     },
     invite: null,
+    goals_version: 'none',
   };
 }
 
