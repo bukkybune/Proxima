@@ -31,6 +31,7 @@ import {
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/;
 const PATH = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg$/;
 const DENIED = '42501';
+const goals_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const failure = (error: DatabaseErrorCode) => ({ ok: false, error });
 
 let db: PGlite;
@@ -198,6 +199,7 @@ describe('set_mood', () => {
         },
         pair: null,
         invite: null,
+        goals_version,
       },
     });
     expect(await getMyStatus(db, ada)).toEqual(result);
@@ -335,6 +337,7 @@ describe('finish_picture', () => {
         },
         pair: null,
         invite: null,
+        goals_version,
       },
     });
   });
@@ -416,11 +419,13 @@ describe('who sees what', () => {
         me: { display_name: 'Ada', ...shown, has_history: true },
         pair: { paired_at, partner: { display_name: 'Tolu', ...nothing } },
         invite: null,
+        goals_version,
       },
       [tolu]: {
         me: { display_name: 'Tolu', ...nothing, has_history: false },
         pair: { paired_at, partner: { display_name: 'Ada', ...shown } },
         invite: null,
+        goals_version,
       },
     };
     for (const id of [ada, tolu]) expect(await getMyStatus(db, id)).toEqual({ ok: true, data: expected[id] });
