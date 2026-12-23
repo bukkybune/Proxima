@@ -452,6 +452,29 @@ describe('who sees what', () => {
     expect([...(await filesSeenBy(zoe)), ...(await filesSeenBy(tolu))]).toEqual([]);
   });
 
+  it.each(['solo', 'paired again'])('leaves behind a file from the last pair when starting again %s', async (when) => {
+    await pairUp(db, ada, tolu);
+    const old = await startPath(db, ada);
+    await upload(db, ada, old);
+    await unpair(db, ada);
+    if (when === 'paired again') await pairUp(db, ada, zoe);
+    const path = await startPath(db, ada);
+    expect(path).not.toBe(old);
+    expect(await startPath(db, ada)).toBe(path);
+    if (when === 'solo') await pairUp(db, ada, zoe);
+    for (const each of [old, path]) {
+      expect(await finishPicture(db, ada, each)).toEqual(failure('picture_not_uploaded'));
+    }
+    await expect(upload(db, ada, old)).rejects.toMatchObject({ code: DENIED });
+    for (const id of [ada, tolu, zoe]) expect(await filesSeenBy(id)).toEqual([]);
+  });
+
+  it('keeps the path when starting again after pairing', async () => {
+    const path = await startPath(db, ada);
+    await pairUp(db, ada, tolu);
+    expect(await startPath(db, ada)).toBe(path);
+  });
+
   it('shares a picture started while solo and finished once paired', async () => {
     const path = await startPath(db, ada);
     await upload(db, ada, path);

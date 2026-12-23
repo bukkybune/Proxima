@@ -232,10 +232,16 @@ begin
     return private.fail('storage_full');
   end if;
 
-  -- An unfinished picture keeps its name, so the next upload overwrites its file.
-  insert into public.picture_uploads (user_id, pair_id)
+  -- An unfinished picture keeps its name, so the next upload overwrites its file. One started in
+  -- a pair that has ended gets a new name, or its old file could reach the next person.
+  insert into public.picture_uploads as slot (user_id, pair_id)
   values (v_me, (select pair_id from public.pair_members where user_id = v_me))
-  on conflict (user_id) do update set pair_id = excluded.pair_id
+  on conflict (user_id) do update
+    set pair_id = excluded.pair_id,
+        picture_id = case
+          when slot.pair_id is null or slot.pair_id = excluded.pair_id then slot.picture_id
+          else excluded.picture_id
+        end
   returning picture_id into v_picture_id;
 
   return jsonb_build_object('ok', true, 'data', jsonb_build_object('path', v_picture_id || '.jpg'));
