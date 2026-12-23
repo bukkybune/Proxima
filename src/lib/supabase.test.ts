@@ -3,9 +3,6 @@ import { AppState, type AppStateStatus } from 'react-native';
 const mockAuth = { startAutoRefresh: jest.fn(), stopAutoRefresh: jest.fn() };
 const mockCreateClient = jest.fn((..._args: unknown[]) => ({ auth: mockAuth }));
 jest.mock('@supabase/supabase-js', () => ({ createClient: mockCreateClient }));
-jest.mock('@react-native-async-storage/async-storage', () =>
-  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock')
-);
 
 const env = { ...process.env };
 
@@ -36,6 +33,7 @@ it('keeps the session and refreshes it only in the foreground', () => {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
+        storage: expect.objectContaining({ getItem: expect.any(Function) }),
       }),
     })
   );
@@ -82,6 +80,16 @@ describe('a request that stalls', () => {
     expect(failure).toHaveBeenCalled();
     const { signal } = jest.mocked(globalThis.fetch).mock.calls[0][1]!;
     expect(signal?.aborted).toBe(true);
+  });
+
+  it('has 60 seconds when it is a picture', async () => {
+    globalThis.fetch = jest.fn(never);
+    const failure = jest.fn();
+    clientFetch()('https://example.supabase.co/storage/v1/object/pictures/a.jpg').catch(failure);
+    await jest.advanceTimersByTimeAsync(59_999);
+    expect(failure).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(failure).toHaveBeenCalled();
   });
 
   it('passes on the status, headers and body otherwise, and leaves no timer', async () => {
