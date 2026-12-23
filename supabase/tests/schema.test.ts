@@ -25,6 +25,7 @@ import {
 const ROLES: Role[] = ['anon', 'authenticated'];
 const TABLES = [
   'forgotten_uploads',
+  'goals',
   'invite_codes',
   'moods',
   'pair_members',
@@ -32,7 +33,11 @@ const TABLES = [
   'picture_uploads',
   'pictures',
   'profiles',
+  'proof_uploads',
+  'proofs',
   'redeem_attempts',
+  'suggestions',
+  'todos',
 ];
 const POLICY_FUNCTIONS = ['can_read_picture', 'can_write_picture'];
 const DENIED = '42501';
@@ -208,24 +213,49 @@ describe('privacy', () => {
     "set_mood(null, '🔥', null)",
     'start_picture()',
     "finish_picture('x.jpg', null)",
+    'get_goals()',
+    "add_goal(null, 'x', null)",
+    "edit_goal(null, 'x')",
+    "change_goal(null, 'show', null)",
+    "add_todo(null, null, 'x', null)",
+    "edit_todo(null, 'x', null)",
+    'remove_todo(null)',
+    "suggest_todo(null, null, 'x', null)",
+    'answer_suggestion(null, true)',
+    'start_proof(null)',
+    "move_todo(null, 'undo', null, null)",
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the seven functions, each set up as the contract says', async () => {
+  it('exposes exactly the eighteen functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
     const setup = { definer: true, config: ['search_path=""'] };
-    expect(rows).toEqual([
-      { name: 'create_invite', volatility: 'v', ...setup },
-      { name: 'finish_picture', volatility: 'v', ...setup },
-      { name: 'get_my_status', volatility: 's', ...setup },
-      { name: 'redeem_invite', volatility: 'v', ...setup },
-      { name: 'set_mood', volatility: 'v', ...setup },
-      { name: 'start_picture', volatility: 'v', ...setup },
-      { name: 'unpair', volatility: 'v', ...setup },
-    ]);
+    const names = [
+      'add_goal',
+      'add_todo',
+      'answer_suggestion',
+      'change_goal',
+      'create_invite',
+      'edit_goal',
+      'edit_todo',
+      'finish_picture',
+      'get_goals',
+      'get_my_status',
+      'move_todo',
+      'redeem_invite',
+      'remove_todo',
+      'set_mood',
+      'start_picture',
+      'start_proof',
+      'suggest_todo',
+      'unpair',
+    ];
+    expect(rows).toEqual(
+      names.map((name) => ({ name, volatility: name.startsWith('get_') ? 's' : 'v', ...setup })),
+    );
   });
 
   describe('things added to public later', () => {
