@@ -1,4 +1,4 @@
-import { authErrorCode, requestErrorCode } from '@/lib/errors';
+import { authErrorCode, isExpiredToken, requestErrorCode, uploadErrorCode } from '@/lib/errors';
 
 describe('authErrorCode', () => {
   it.each([
@@ -34,4 +34,23 @@ it.each([
   [500, 'unexpected'],
 ])('turns request status %p into %s', (status, expected) => {
   expect(requestErrorCode(status)).toBe(expected);
+});
+
+it.each([
+  [{ message: 'Network request failed' }, 'network'],
+  [{ status: 0 }, 'network'],
+  [{ status: 400, message: 'new row violates row-level security policy' }, 'unexpected'],
+  [{ status: 413 }, 'unexpected'],
+])('turns the upload error %j into %s', (error, expected) => {
+  expect(uploadErrorCode(error)).toBe(expected);
+});
+
+it.each([
+  [{ status: 400, message: 'jwt expired' }, true],
+  [{ status: 400, message: '"exp" claim timestamp check failed' }, true],
+  [{ status: 401, message: '' }, true],
+  [{ status: 400, statusCode: '403', message: 'new row violates row-level security' }, false],
+  [{ message: 'Network request failed' }, false],
+])('knows an expired token from %j', (error, expected) => {
+  expect(isExpiredToken(error)).toBe(expected);
 });

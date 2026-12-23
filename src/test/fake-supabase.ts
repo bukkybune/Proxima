@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { File, Paths } from 'expo-file-system';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import type { PairingStatus } from '@/types/pairing';
@@ -11,10 +13,19 @@ export type RpcReply = { data: unknown; error: unknown; status: number };
 let configured = true;
 let savedSession: FakeSession | null = null;
 let authListeners: AuthListener[] = [];
+/** The pictures bucket. */
+export const bucket = {
+  upload: jest.fn<Promise<{ error: unknown }>, [string, Uint8Array, object]>(),
+  createSignedUrl: jest.fn<Promise<{ data: unknown; error: unknown }>, [string, number]>(),
+};
+/** What each signed address answers with. */
+export const download = jest.fn<Promise<Uint8Array>, [string]>();
+
 let appStateListeners: ((state: AppStateStatus) => void)[] = [];
 
 export const supabase = {
-  rpc: jest.fn<Promise<RpcReply>, [string, Record<string, string>?]>(),
+  rpc: jest.fn<Promise<RpcReply>, [string, Record<string, string | null>?]>(),
+  storage: { from: jest.fn() },
   auth: {
     getSession: jest.fn(),
     refreshSession: jest.fn(),
@@ -62,6 +73,24 @@ export function resetFakes({ session = null }: { session?: FakeSession | null } 
     } as ReturnType<typeof AppState.addEventListener>;
   });
 
+  void AsyncStorage.clear();
+  for (const place of [Paths.cache, Paths.document]) {
+    for (const item of place.list()) item.delete();
+  }
+  supabase.storage.from.mockReset().mockReturnValue(bucket);
+  bucket.upload.mockReset().mockResolvedValue({ error: null });
+  bucket.createSignedUrl.mockReset().mockImplementation(async (path) => ({
+    data: { signedUrl: `https://signed.example/${path}` },
+    error: null,
+  }));
+  download.mockReset().mockImplementation(async () => jpeg());
+  jest.spyOn(File, 'downloadFileAsync').mockImplementation(async (url, to) => {
+    const file = to as File;
+    file.create();
+    file.writeSync(await download(url));
+    return file;
+  });
+
   const { auth, rpc } = supabase;
   rpc.mockReset().mockResolvedValue(ok(unpaired()));
   auth.getSession
@@ -84,6 +113,13 @@ export function resetFakes({ session = null }: { session?: FakeSession | null } 
     emitAuth('SIGNED_OUT', null);
     return { error: null };
   });
+}
+
+/** A tiny JPEG whose header says it is this big. */
+export function jpeg(width = 1080, height = 810): Uint8Array<ArrayBuffer> {
+  const size = [height >> 8, height & 255, width >> 8, width & 255];
+  const frame = [0xff, 0xc0, 0x00, 0x0b, 8, ...size, 1, 1, 0x11, 0];
+  return new Uint8Array([0xff, 0xd8, ...frame, 0xff, 0xda, 0x00, 0x02, 0x11, 0xff, 0xd9]);
 }
 
 export const CODE = 'K7M42RXH';
@@ -130,4 +166,8 @@ export function pending<T>() {
 
 export function callsTo(name: string): number {
   return supabase.rpc.mock.calls.filter(([called]) => called === name).length;
+}
+
+export function lastArgs(name: string) {
+  return supabase.rpc.mock.calls.filter(([called]) => called === name).at(-1)?.[1];
 }

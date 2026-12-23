@@ -1,0 +1,40 @@
+import { EMOJI_SOURCE } from '@/types/emoji';
+import type { ErrorCode } from '@/types/pairing';
+import { MAX_WORDS_LENGTH } from '@/types/sharing';
+
+/**
+ * Characters that show nothing: spaces, controls, zero-width, direction-changing, fillers, joiners,
+ * variation selectors, emoji tags, private-use characters and an empty note head. The one list for
+ * names, words and captions. The database cleans them the same way.
+ */
+const INVISIBLE =
+  /[\s\u0000-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ue000-\uf8ff\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d159}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}\u{f0000}-\u{10ffff}]/gu;
+
+export function isBlank(text: string): boolean {
+  return !text.replace(INVISIBLE, '');
+}
+
+/** Characters as Postgres counts them, so an emoji is one. */
+export function lengthOf(text: string): number {
+  return [...text].length;
+}
+
+export type WordsResult = { ok: true; words: string | null } | { ok: false; error: ErrorCode };
+
+/** For a mood's words and for a caption. Nothing visible becomes null. */
+export function readWords(input: string): WordsResult {
+  const words = input.replace(/\s+/g, ' ').trim();
+  if (isBlank(words)) return { ok: true, words: null };
+  if (lengthOf(words) > MAX_WORDS_LENGTH) return { ok: false, error: 'words_too_long' };
+  return { ok: true, words };
+}
+
+/** The last emoji in whatever was typed or pasted, or null if there is none. */
+export function lastEmoji(text: string): string | null {
+  return text.match(new RegExp(EMOJI_SOURCE, 'gu'))?.at(-1) ?? null;
+}
+
+/** Some keyboards add a colour selector and some do not. */
+export function isSameEmoji(a: string, b: string): boolean {
+  return a.replaceAll('\ufe0f', '') === b.replaceAll('\ufe0f', '');
+}

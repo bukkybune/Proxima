@@ -23,7 +23,7 @@ export function inviteMessage(code: string, msLeft: number): string {
   const left = hours < 1 ? 'less than an hour' : hours === 1 ? '1 hour' : `${hours} hours`;
   return (
     'Pair with me on Proxima, an app for two people to stay close. ' +
-    `Sign up, tap "I have a code" and enter ${formatInviteCode(code)}. ` +
+    `Tap Invite, then "I have a code", and enter ${formatInviteCode(code)}. ` +
     `It stops working in ${left}.`
   );
 }
