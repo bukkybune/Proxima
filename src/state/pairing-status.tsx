@@ -1,4 +1,4 @@
-import { useIsFocused } from 'expo-router';
+import { usePathname } from 'expo-router';
 import {
   createContext,
   use,
@@ -13,11 +13,16 @@ import { AppState } from 'react-native';
 
 import {
   createInvite,
+  finishPicture,
   getMyStatus,
   redeemInvite,
+  setMood,
+  startPicture,
   unpair,
   type PairingResponse,
+  type Reply,
 } from '@/lib/pairing';
+import { isForeground, useForeground } from '@/state/foreground';
 import { useSession } from '@/state/session';
 import type { ErrorCode, PairingStatus } from '@/types/pairing';
 
@@ -25,21 +30,26 @@ type Snapshot = {
   status: PairingStatus | null;
   /** Set only when there is no status to show because the first load failed. */
   loadError: ErrorCode | null;
+  /** Chosen on this phone and not answered by the server yet. */
+  pendingMood: NewMood | null;
 };
 
-const EMPTY: Snapshot = { status: null, loadError: null };
+export type NewMood = { clientId: string; emoji: string; words: string | null };
+
+const EMPTY: Snapshot = { status: null, loadError: null, pendingMood: null };
 
 /** After these the last status may be wrong. With `network` the change may have worked. */
 const MAY_BE_OUT_OF_DATE: ErrorCode[] = ['already_paired', 'not_paired', 'network'];
 
 /** One signed-in person's status. A different person gets a new store, so nothing carries over. */
-class PairingStore {
+export class PairingStore {
   private snapshot = EMPTY;
   private listeners = new Set<() => void>();
   private started = false;
   private onSessionEnded = () => {};
   private loading: Promise<void> | null = null;
   private changes: Promise<unknown> = Promise.resolve();
+  private uploads: Promise<unknown> = Promise.resolve();
   private changesPending = 0;
   private changeCount = 0;
   private loadAfterChange = false;
@@ -83,6 +93,50 @@ class PairingStore {
   redeem = (code: string) => this.change(() => redeemInvite(code));
   unpair = () => this.change(unpair);
 
+  /** Shows the mood at once, and takes it back if it could not be saved. */
+  setMood = (mood: NewMood): Promise<ErrorCode | null> => {
+    this.set({ ...this.snapshot, pendingMood: mood });
+    // If several are waiting, only the last is sent.
+    return this.sendMood(mood, () => this.snapshot.pendingMood === mood);
+  };
+
+  /** `isWanted` is asked when the mood's turn comes. If not, nothing is sent. */
+  sendMood = (mood: NewMood, isWanted: () => boolean): Promise<ErrorCode | null> =>
+    this.change(
+      async () => (isWanted() ? setMood(mood.clientId, mood.emoji, mood.words) : null),
+      mood
+    );
+
+  /** Does not hold up polling, because the status stays the same. */
+  startPicture = async (): Promise<Reply<{ path: string }>> => {
+    const reply = await startPicture();
+    if (!reply.ok && reply.error === 'not_signed_in' && this.started) this.onSessionEnded();
+    return reply;
+  };
+
+  /** `onShown` runs before the new status is on screen. */
+  finishPicture = (
+    path: string,
+    caption: string | null,
+    isWanted: () => boolean,
+    onShown: () => Promise<unknown>
+  ): Promise<ErrorCode | null> =>
+    this.change(async () => {
+      if (!isWanted()) return null;
+      const reply = await finishPicture(path, caption);
+      // Without the copy, the picture is downloaded like any other.
+      if (reply.ok && this.started) await onShown().catch(() => {});
+      return reply;
+    });
+
+  uploadInTurn = <Result,>(upload: () => Promise<Result>): Promise<Result> => {
+    const done = this.uploads.then(upload);
+    this.uploads = done.catch(() => {});
+    return done;
+  };
+
+  isRunning = () => this.started;
+
   private async runLoad() {
     const sentAt = this.changeCount;
     const result = await getMyStatus();
@@ -90,8 +144,14 @@ class PairingStore {
     this.apply(result);
   }
 
-  /** Changes run one at a time, so an older answer can never replace a newer one. */
-  private change(request: () => Promise<PairingResponse>): Promise<ErrorCode | null> {
+  /**
+   * Changes run one at a time, so an older answer can never replace a newer one. A request that
+   * returns null was not needed any more. `mood` is shown until its own answer arrives.
+   */
+  private change(
+    request: () => Promise<PairingResponse | null>,
+    mood?: NewMood
+  ): Promise<ErrorCode | null> {
     this.changeCount += 1;
     this.changesPending += 1;
     const done = this.changes.then(async () => {
@@ -99,12 +159,12 @@ class PairingStore {
       if (!this.started) return null;
       const result = await request();
       this.changesPending -= 1;
-      this.apply(result);
-      if (!result.ok && (this.loadAfterChange || MAY_BE_OUT_OF_DATE.includes(result.error))) {
-        void this.loadFresh();
-      }
+      if (result) this.apply(result, mood);
+      const error = result && !result.ok ? result.error : null;
+      const outOfDate = error !== null && MAY_BE_OUT_OF_DATE.includes(error);
+      if (!result?.ok && (this.loadAfterChange || outOfDate)) void this.loadFresh();
       if (this.changesPending === 0) this.loadAfterChange = false;
-      return result.ok ? null : result.error;
+      return error;
     });
     this.changes = done;
     return done;
@@ -116,14 +176,16 @@ class PairingStore {
     await this.load();
   }
 
-  private apply(result: PairingResponse) {
+  private apply(result: PairingResponse, answered?: NewMood) {
     if (!this.started) return;
+    const { status, pendingMood } = this.snapshot;
+    const stillPending = pendingMood === answered ? null : pendingMood;
     if (result.ok) {
-      this.set({ status: result.data, loadError: null });
+      this.set({ status: result.data, loadError: null, pendingMood: stillPending });
     } else if (result.error === 'not_signed_in') {
       this.onSessionEnded();
-    } else if (!this.snapshot.status) {
-      this.set({ status: null, loadError: result.error });
+    } else {
+      this.set({ status, loadError: status ? null : result.error, pendingMood: stillPending });
     }
   }
 
@@ -134,7 +196,7 @@ class PairingStore {
 }
 
 type PairingStatusValue = Snapshot & {
-  refresh: () => Promise<void>;
+  store: PairingStore;
   retry: () => Promise<void>;
   createInvite: () => Promise<ErrorCode | null>;
   redeemInvite: (code: string) => Promise<ErrorCode | null>;
@@ -177,7 +239,7 @@ export function PairingStatusProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       ...snapshot,
-      refresh: store.load,
+      store,
       retry: store.retry,
       createInvite: store.create,
       redeemInvite: store.redeem,
@@ -195,33 +257,26 @@ export function usePairingStatus(): PairingStatusValue {
   return value;
 }
 
-/** For the screens where a partner may redeem the user's own code at any moment. */
-export function useInvitePolling() {
-  const { status } = usePairingStatus();
-  usePolling(status?.invite ? 3_000 : null);
-}
+const SLOW_POLL_MS = 15_000;
+const FAST_POLL_MS = 3_000;
+/** Where someone waits for the other person to enter their code. */
+const WAITING_ROUTES = ['/pair', '/enter-code'];
 
-/** Refreshes on a timer while this screen is showing and the app is open. `null` turns it off. */
-export function usePolling(intervalMs: number | null) {
-  const { refresh } = usePairingStatus();
-  const isFocused = useIsFocused();
-  const [foreground, setForeground] = useState(isForeground);
+/** The app's only timer for the status. Rendered once, near the root. */
+export function StatusPolling() {
+  const { status, store } = usePairingStatus();
+  const pathname = usePathname();
+  const foreground = useForeground();
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) =>
-      setForeground(state === 'active')
-    );
-    return () => subscription.remove();
-  }, []);
+  const isWaiting = Boolean(status?.invite) && WAITING_ROUTES.includes(pathname);
+  const isNeeded = foreground && Boolean(status?.pair || status?.invite);
+  const intervalMs = isWaiting ? FAST_POLL_MS : SLOW_POLL_MS;
 
   useEffect(() => {
-    if (intervalMs === null || !isFocused || !foreground) return;
-    const timer = setInterval(() => void refresh(), intervalMs);
+    if (!isNeeded) return;
+    const timer = setInterval(() => void store.load(), intervalMs);
     return () => clearInterval(timer);
-  }, [intervalMs, isFocused, foreground, refresh]);
-}
+  }, [isNeeded, intervalMs, store]);
 
-/** Android can report no state at all just after launch, when the app is in fact open. */
-function isForeground(): boolean {
-  return AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
+  return null;
 }

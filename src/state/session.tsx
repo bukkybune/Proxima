@@ -18,13 +18,22 @@ export type SessionState =
   /** There is a saved session, but it could not be renewed, usually because the phone is offline. */
   | { phase: 'unavailable'; error: ErrorCode }
   | { phase: 'signedOut' }
-  | { phase: 'signedIn'; userId: string; accessToken: string };
+  | {
+      phase: 'signedIn';
+      userId: string;
+      accessToken: string;
+      /** They signed up or in just now, instead of opening the app with a saved session. */
+      wasGuest: boolean;
+    };
 
 type SessionValue = {
   session: SessionState;
   /** Why the person was signed out, if they did not choose to. */
   notice: ErrorCode | null;
   clearNotice: () => void;
+  /** They tapped "I have a code" before they had an account. */
+  wantsCode: boolean;
+  rememberCode: () => void;
   retry: () => Promise<void>;
   signOut: (reason?: ErrorCode) => Promise<void>;
 };
@@ -33,9 +42,13 @@ const RETRY_MS = 5_000;
 
 const SessionContext = createContext<SessionValue | null>(null);
 
-function fromSession(session: Session | null): SessionState {
+function fromSession(session: Session | null, current?: SessionState): SessionState {
   if (!session) return { phase: 'signedOut' };
-  return { phase: 'signedIn', userId: session.user.id, accessToken: session.access_token };
+  const userId = session.user.id;
+  const wasGuest =
+    current?.phase === 'signedOut' ||
+    (current?.phase === 'signedIn' && current.userId === userId && current.wasGuest);
+  return { phase: 'signedIn', userId, accessToken: session.access_token, wasGuest };
 }
 
 async function readSavedSession(): Promise<SessionState> {
@@ -53,6 +66,7 @@ async function readSavedSession(): Promise<SessionState> {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ phase: 'loading' });
   const [notice, setNotice] = useState<ErrorCode | null>(null);
+  const [wantsCode, setWantsCode] = useState(false);
 
   const read = useCallback(async () => {
     const saved = await readSavedSession();
@@ -67,7 +81,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       // INITIAL_SESSION is null both when signed out and when offline, so `read` handles startup.
-      if (event !== 'INITIAL_SESSION') setSession(fromSession(next));
+      if (event !== 'INITIAL_SESSION') setSession((current) => fromSession(next, current));
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sets state only after an await
     void read();
@@ -93,6 +107,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(
     async (reason?: ErrorCode) => {
       setNotice(reason ?? null);
+      setWantsCode(false);
       try {
         await supabase.auth.signOut({ scope: 'local' });
       } catch {
@@ -109,10 +124,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const clearNotice = useCallback(() => setNotice(null), []);
+  const rememberCode = useCallback(() => setWantsCode(true), []);
 
   const value = useMemo(
-    () => ({ session, notice, clearNotice, retry, signOut }),
-    [session, notice, clearNotice, retry, signOut]
+    () => ({ session, notice, clearNotice, wantsCode, rememberCode, retry, signOut }),
+    [session, notice, clearNotice, wantsCode, rememberCode, retry, signOut]
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;
