@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File, Paths } from 'expo-file-system';
 import { AppState, type AppStateStatus } from 'react-native';
 
+import type { Goal, Goals, GoalsSide, Todo } from '@/types/goals';
 import type { PairingStatus } from '@/types/pairing';
 
 /** Stands in for `@/lib/supabase`: jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase')) */
@@ -23,8 +24,27 @@ export const download = jest.fn<Promise<Uint8Array>, [string]>();
 
 let appStateListeners: ((state: AppStateStatus) => void)[] = [];
 
+type RpcArgs = [string, Record<string, string | null>?];
+/** As the last status said, so that the goals agree with it. */
+let isPaired = false;
+const GOAL_FUNCTIONS = /goal|todo|suggest|proof/;
+
+/** The functions about goals. Apart, so that most tests need not think of them. */
+export const goalsRpc = jest.fn<
+  Promise<RpcReply>,
+  [string, Record<string, string | number | boolean | null>?]
+>();
+
 export const supabase = {
-  rpc: jest.fn<Promise<RpcReply>, [string, Record<string, string | null>?]>(),
+  rpc: new Proxy(jest.fn<Promise<RpcReply>, RpcArgs>(), {
+    apply: async (rpc, self, args: RpcArgs) => {
+      if (GOAL_FUNCTIONS.test(args[0])) return goalsRpc(...args);
+      const reply: RpcReply = await Reflect.apply(rpc, self, args);
+      const status = (reply?.data as { data?: PairingStatus } | null)?.data;
+      if (status?.me) isPaired = Boolean(status.pair);
+      return reply;
+    },
+  }),
   storage: { from: jest.fn() },
   auth: {
     getSession: jest.fn(),
@@ -97,6 +117,9 @@ export function resetFakes({ session = null }: { session?: FakeSession | null } 
 
   const { auth, rpc } = supabase;
   rpc.mockReset().mockResolvedValue(ok(unpaired()));
+  goalsRpc.mockReset().mockImplementation(async () =>
+    okGoals(goals({ theirs: isPaired ? NO_SIDE : null }))
+  );
   auth.getSession
     .mockReset()
     .mockImplementation(async () => ({ data: { session: savedSession }, error: null }));
@@ -147,6 +170,44 @@ export function paired(): PairingStatus {
     invite: null,
     goals_version: 'none',
   };
+}
+
+const NO_SIDE: GoalsSide = { done: 0, total: 0, goals: [] };
+
+/** `none` is the version every status here names, unless a test says otherwise. */
+export function goals(part: Partial<Goals> = {}): Goals {
+  return { version: 'none', mine: NO_SIDE, theirs: null, ...part };
+}
+
+export function sideOf(...all: Goal[]): GoalsSide {
+  const sum = (count: 'done' | 'total') => all.reduce((total, goal) => total + goal[count], 0);
+  return { done: sum('done'), total: sum('total'), goals: all };
+}
+
+const idOf = (kind: string, words: string) => `${kind}-${words.replaceAll(' ', '-')}`;
+
+export function goalOf(title: string, todos: Todo[], part: Partial<Goal> = {}): Goal {
+  const done = todos.filter(({ state }) => state === 'done').length;
+  const id = idOf('goal', title);
+  return { id, title, shared: true, done, total: todos.length, todos, suggestions: [], ...part };
+}
+
+export function todoOf(words: string, part: Partial<Todo> = {}): Todo {
+  return {
+    id: idOf('todo', words),
+    words,
+    day: null,
+    state: 'open',
+    shared: true,
+    said_at: part.state === 'waiting' ? '2026-12-23T16:00:00.123456+00:00' : null,
+    checked_by: null,
+    proof: null,
+    ...part,
+  };
+}
+
+export function okGoals(data: Goals): RpcReply {
+  return { data: { ok: true, data }, error: null, status: 200 };
 }
 
 export function ok(data: PairingStatus): RpcReply {

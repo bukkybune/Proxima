@@ -84,13 +84,14 @@ describe('the pictures being shown', () => {
   it('are tried again at the next status after a failure', async () => {
     resetFakes({ session: fakeSession() });
     says(() => withTheirs());
-    bucket.createSignedUrl.mockResolvedValueOnce({ data: null, error: { status: 400 } });
-    download.mockRejectedValueOnce(new Error('offline'));
+    download.mockRejectedValue(new Error('offline'));
     await show();
     // On its way is not the same as none.
     expect(screen.queryByText('No picture yet')).toBeNull();
+    bucket.createSignedUrl.mockResolvedValueOnce({ data: null, error: { status: 400 } });
     await advance(15_000);
     expect(cacheFiles()).toEqual([]);
+    download.mockImplementation(async () => jpeg());
     await advance(15_000);
     await settle();
     expect(cacheFiles()).toEqual([FILE]);
@@ -180,8 +181,9 @@ describe('the pictures being shown', () => {
     };
     resetFakes({ session: fakeSession() });
     says(mine);
-    download.mockRejectedValueOnce(new Error('offline'));
+    download.mockRejectedValue(new Error('offline'));
     await show();
+    download.mockImplementation(async () => jpeg());
     await advance(15_000);
     await settle();
     expect(cacheFiles()).toEqual([FILE]);

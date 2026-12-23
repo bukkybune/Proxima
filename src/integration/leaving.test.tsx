@@ -21,7 +21,7 @@ import {
 const LONG = 120_000;
 const SESSION = 'sb-proxima-auth-token';
 
-beforeAll(startServer);
+beforeAll(startServer, 60_000);
 afterEach(async () => {
   Object.assign(server, { online: true, intercept: null, confirmEmail: false });
   await cleanup();

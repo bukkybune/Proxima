@@ -2,20 +2,35 @@ import { act, renderRouter, screen } from 'expo-router/testing-library';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
-import { fakeSession, ok, paired, resetFakes, supabase } from '@/test/fake-supabase';
+import {
+  fakeSession,
+  goalOf,
+  goals,
+  goalsRpc,
+  ok,
+  okGoals,
+  paired,
+  resetFakes,
+  sideOf,
+  supabase,
+  todoOf,
+} from '@/test/fake-supabase';
 import { advance, press, settle, skipSignIn } from '@/test/helpers';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
 let change: (isStill: boolean) => void;
 
-async function open(isStill: boolean, url = '/') {
+type GoalsAnswer = Parameters<typeof goalsRpc.mockImplementation>[0];
+
+async function open(isStill: boolean, url = '/', answerGoals?: GoalsAnswer) {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(isStill);
   jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation((name, listener) => {
     if (name === 'reduceMotionChanged') change = listener as typeof change;
     return { remove: jest.fn() } as unknown as ReturnType<typeof AccessibilityInfo.addEventListener>;
   });
   resetFakes({ session: fakeSession() });
+  if (answerGoals) goalsRpc.mockImplementation(answerGoals);
   supabase.rpc.mockImplementation(async (name) => {
     const status = paired();
     const emoji = name === 'set_mood' ? '🔥' : '😊';
@@ -68,4 +83,23 @@ it('stops the endless ones on a screen that is covered', async () => {
   await open(false);
   await press('Write');
   expect(moving('beat')).toBe(0);
+});
+
+it.each([
+  ['drifts along the trail and pops the heart that was just checked off', false],
+  ['keeps the trail still when motion is reduced', true],
+])('%s', async (_name, isStill) => {
+  const repeat = jest.spyOn(Reanimated, 'withRepeat').mockClear();
+  await open(isStill, '/goals', async (name) => {
+    const state = name === 'move_todo' ? 'done' : 'open';
+    return okGoals(
+      goals({ mine: sideOf(goalOf('Read more', [todoOf('10 pages', { shared: false, state })])) })
+    );
+  });
+  expect(screen.getByTestId('flow', { includeHiddenElements: true })).toBeTruthy();
+  expect(repeat.mock.calls.length > 0).toBe(!isStill);
+  expect(moving('pop')).toBe(0);
+  await press('Done: 10 pages');
+  expect(moving('pop')).toBe(isStill ? 0 : 1);
+  expect(screen.getByText('The week is yours')).toBeTruthy();
 });

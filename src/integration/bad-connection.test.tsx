@@ -26,7 +26,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 const LONG = 120_000;
 const STORAGE_KEY = 'sb-proxima-auth-token';
 
-beforeAll(startServer);
+beforeAll(startServer, 60_000);
 afterEach(async () => {
   Object.assign(server, { online: true, intercept: null, clockAheadMs: 0 });
   await cleanup();

@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
+
 import { createClient } from '@supabase/supabase-js';
 import { File } from 'expo-file-system';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { jpeg } from '@/test/fake-supabase';
+import type { Goals, TodoAction } from '@/types/goals';
 import type { PairingResult } from '@/types/pairing';
 import type { StartPictureResult } from '@/types/sharing';
 
@@ -92,11 +95,16 @@ export function otherPhone() {
   });
   const call = async <Result = PairingResult,>(
     name: string,
-    args?: Record<string, string | null>
+    args?: Record<string, string | number | null>
   ): Promise<Result> => {
     const { data, error } = await client.rpc(name, args);
     if (error) throw new Error(error.message);
     return data as Result;
+  };
+  const goals = async (name: string, args?: Record<string, string | number | null>) => {
+    const reply = await call<{ ok: true; data: Goals } | { ok: false; error: string }>(name, args);
+    if (!reply.ok) throw new Error(reply.error);
+    return reply.data;
   };
   const pictures = client.storage.from('pictures');
   return {
@@ -120,6 +128,11 @@ export function otherPhone() {
       if (error) throw error;
       return call('finish_picture', { p_path: path, p_caption });
     },
+    getGoals: () => goals('get_goals'),
+    suggest: (p_goal_id: string, p_words: string) =>
+      goals('suggest_todo', { p_id: randomUUID(), p_goal_id, p_words, p_day: null }),
+    move: (p_id: string, p_action: TodoAction, p_seen: string | null) =>
+      goals('move_todo', { p_id, p_action, p_seen, p_proof_path: null }),
     /** The picture's bytes, or null if this person may not see it. */
     see: async (path: string) => {
       const { data } = await pictures.createSignedUrl(path, 60);
