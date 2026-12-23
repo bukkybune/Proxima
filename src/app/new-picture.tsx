@@ -1,21 +1,18 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
 
 import { Heart, heartHeight } from '@/components/heart';
 import { Beat } from '@/components/motion';
 import { PictureFrame } from '@/components/picture-page';
+import { PictureSources } from '@/components/picture-sources';
 import { useBoard } from '@/components/theme';
 import { Announcement, Button, ErrorText, Field } from '@/components/ui';
-import { deleteDraft, saveDraft } from '@/lib/picture-draft';
-import { pickPicture, type PictureSource } from '@/lib/pictures';
-import type { PictureBytes } from '@/lib/temporary-files';
 import { readWords } from '@/lib/text';
+import { useDraftPicture, type Draft } from '@/state/draft-picture';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
-
-type Draft = { bytes: PictureBytes; uri: string };
 
 const HEART = 270;
 
@@ -25,33 +22,9 @@ export default function NewPicture() {
   const { status } = usePairingStatus();
   const { savePicture } = useSharing();
   const { busy, error, run } = useAction();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const { draft, pick, isHere } = useDraftPicture();
   const [caption, setCaption] = useState('');
   const [isSending, setIsSending] = useState(false);
-
-  const isHere = useRef(true);
-  useEffect(() => {
-    isHere.current = true;
-    return () => {
-      isHere.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (draft) return () => deleteDraft(draft.uri);
-  }, [draft]);
-
-  function pick(source: PictureSource) {
-    void run(async () => {
-      const picked = await pickPicture(source);
-      if (!picked.ok) return picked.error;
-      if (!picked.data || !isHere.current) return null;
-      const uri = await saveDraft(picked.data);
-      if (isHere.current) setDraft({ bytes: picked.data, uri });
-      else deleteDraft(uri);
-      return null;
-    });
-  }
 
   function send(chosen: Draft) {
     void run(async () => {
@@ -110,26 +83,7 @@ export default function NewPicture() {
       ) : (
         <ErrorText code={error} />
       )}
-      <View style={styles.sources}>
-        <Button
-          title="Take a picture"
-          disabled={busy}
-          onPress={() => pick('camera')}
-          style={styles.source}
-        />
-        <Button
-          title="Choose a picture"
-          disabled={busy}
-          onPress={() => pick('library')}
-          style={styles.source}
-        />
-      </View>
+      <PictureSources disabled={busy} onPick={(source) => void run(() => pick(source))} />
     </PictureFrame>
   );
 }
-
-const styles = StyleSheet.create({
-  // Side by side like the board's pink buttons, until large text needs the room.
-  sources: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  source: { flexGrow: 1, flexBasis: 140, paddingHorizontal: 8 },
-});

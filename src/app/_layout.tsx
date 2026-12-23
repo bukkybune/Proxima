@@ -13,6 +13,7 @@ import { colors } from '@/components/theme';
 import { AppText, Button, ErrorText, FullScreen } from '@/components/ui';
 import { isConfigured } from '@/lib/supabase';
 import { useBackToLeave } from '@/state/back-to-leave';
+import { GoalsProvider, useGoals } from '@/state/goals';
 import { PairingStatusProvider, StatusPolling, usePairingStatus } from '@/state/pairing-status';
 import { ReduceMotionProvider } from '@/state/reduce-motion';
 import { SessionProvider, useSession } from '@/state/session';
@@ -44,9 +45,11 @@ export default function RootLayout() {
     <ReduceMotionProvider>
       <SessionProvider>
         <PairingStatusProvider>
-          <SharingProvider>
-            <Navigation isLate={isLate} />
-          </SharingProvider>
+          <GoalsProvider>
+            <SharingProvider>
+              <Navigation isLate={isLate} />
+            </SharingProvider>
+          </GoalsProvider>
         </PairingStatusProvider>
       </SessionProvider>
     </ReduceMotionProvider>
@@ -68,6 +71,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
   const { session, goal, isVisiting, retry: retrySession } = useSession();
   const { status, loadError, retry: retryStatus } = usePairingStatus();
   const { ready, isWaiting } = useSharing();
+  const { isWaiting: areGoalsWaiting } = useGoals();
   usePairedAnnouncement();
 
   const signedIn = session.phase === 'signedIn';
@@ -86,6 +90,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
   // While someone who just signed in waits, the screens stay underneath, so that Home is still
   // behind whatever comes next.
   const isArriving = signedIn && session.wasGuest;
+  useHomeAfterSignIn(isArriving && !goal);
   const isCovered = cover !== null;
   useBackToLeave(isCovered);
   // At launch, Home is not shown on the way to Sign in.
@@ -96,7 +101,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
   // One timer, and one place that knows when the first answer is in.
   const always = (
     <>
-      <StatusPolling isWaiting={isWaiting} />
+      <StatusPolling isWaiting={isWaiting || areGoalsWaiting} />
       {hasOpened || isLate ? <HideSplash /> : null}
     </>
   );
@@ -140,6 +145,11 @@ function Navigation({ isLate }: { isLate: boolean }) {
           </Stack.Protected>
           <Stack.Protected guard={status !== null} redirectTo="(tabs)">
             <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+            <Stack.Screen name="goal-list" options={{ title: 'Goals' }} />
+            <Stack.Screen name="edit-goal" options={{ title: 'Goal' }} />
+            <Stack.Screen name="edit-todo" options={{ title: 'To-do' }} />
+            <Stack.Screen name="did-it" options={{ title: 'I did it' }} />
+            <Stack.Screen name="todo" options={{ title: 'To-do' }} />
           </Stack.Protected>
           <Stack.Protected guard={isPaired} redirectTo="(tabs)">
             <Stack.Screen name="picture/them" options={{ title: 'Picture' }} />
@@ -167,6 +177,14 @@ function useVisit(userId: string | null): number {
   const visit = current.userId === null ? current.visit : current.visit + 1;
   setCurrent({ userId, visit });
   return visit;
+}
+
+/** Someone who signs in from another tab starts on Home too. Done while the screens are covered. */
+function useHomeAfterSignIn(isNeeded: boolean) {
+  const router = useRouter();
+  useEffect(() => {
+    if (isNeeded) router.dismissTo('/home');
+  }, [isNeeded, router]);
 }
 
 /**
