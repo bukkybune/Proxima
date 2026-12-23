@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "proxima",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "com.bukkybune.proxima",
       "supportsTablet": false
@@ -23,8 +23,27 @@
     },
     "plugins": [
       "expo-router",
-      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 200 }]
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "backgroundColor": "#FDF1F4"
+        }
+      ],
+      ["expo-secure-store", { "faceIDPermission": false }],
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take a picture to show in your heart.",
+          "photosPermission": "Choose a picture to show in your heart.",
+          "microphonePermission": false
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": true }
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
