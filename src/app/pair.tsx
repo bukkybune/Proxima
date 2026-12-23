@@ -1,23 +1,21 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Share } from 'react-native';
+import { Alert, Share, StyleSheet } from 'react-native';
 
-import { Announcement, AppText, Button, Screen } from '@/components/ui';
+import { FormPage } from '@/components/page';
+import { fonts } from '@/components/theme';
+import { Announcement, AppText, Button } from '@/components/ui';
 import { formatDateTime, parseTimestamp } from '@/lib/dates';
 import { formatInviteCode, inviteMessage } from '@/lib/invite-code';
-import { useInvitePolling, usePairingStatus } from '@/state/pairing-status';
-import { useSession } from '@/state/session';
+import { usePairingStatus } from '@/state/pairing-status';
 import { useAction } from '@/state/use-action';
 import { ERROR_MESSAGES, type PairingStatus } from '@/types/pairing';
 
 export default function Pair() {
   const router = useRouter();
-  const { signOut } = useSession();
   const { status, createInvite } = usePairingStatus();
   const code = useAction();
-  const leaving = useAction();
   const [message, setMessage] = useState<string | null>(null);
-  useInvitePolling();
 
   const invite = status?.invite ?? null;
   // Follows the code itself, so it is also right when the reply to a create was lost.
@@ -50,8 +48,7 @@ export default function Pair() {
   }
 
   return (
-    <Screen>
-      <AppText>{`Hi ${status.me.display_name}`}</AppText>
+    <FormPage title="Invite">
       <AppText>
         Create a code and send it to one person, or enter the code they sent you.
       </AppText>
@@ -59,22 +56,26 @@ export default function Pair() {
       <Announcement message={message ?? (code.error && ERROR_MESSAGES[code.error])} />
       {invite ? (
         <>
-          <AppText selectable accessibilityLabel={`Your code: ${invite.code.split('').join(' ')}`}>
+          <AppText
+            selectable
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            accessibilityLabel={`Your code: ${invite.code.split('').join(' ')}`}
+            style={styles.code}>
             {formatInviteCode(invite.code)}
           </AppText>
           <AppText>{`Works until ${formatDateTime(invite.expires_at)}`}</AppText>
-          <Button title="Share" disabled={code.busy} onPress={() => share(invite)} />
+          <Button kind="main" title="Share" disabled={code.busy} onPress={() => share(invite)} />
           <Button title="Make a new code" disabled={code.busy} onPress={askToReplace} />
         </>
       ) : (
-        <Button title="Create a code" disabled={code.busy} onPress={create} />
+        <Button kind="main" title="Create a code" disabled={code.busy} onPress={create} />
       )}
       <Button title="I have a code" onPress={() => router.navigate('/enter-code')} />
-      <Button
-        title="Sign out"
-        disabled={leaving.busy}
-        onPress={() => void leaving.run(() => signOut().then(() => null))}
-      />
-    </Screen>
+    </FormPage>
   );
 }
+
+const styles = StyleSheet.create({
+  code: { fontFamily: fonts.hand, fontSize: 44, lineHeight: 60 },
+});

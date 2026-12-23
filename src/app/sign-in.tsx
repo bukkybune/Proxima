@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
-import { Button, ErrorText, Field, Screen, type FieldRef } from '@/components/ui';
+import { FormPage } from '@/components/page';
+import { Button, ErrorText, Field, type FieldRef } from '@/components/ui';
 import { ResendEmail } from '@/components/resend-email';
 import { signIn } from '@/lib/auth';
 import { useSession } from '@/state/session';
@@ -29,7 +30,7 @@ function SignInForm({ initialEmail }: { initialEmail: string }) {
   }
 
   return (
-    <Screen>
+    <FormPage title="Sign in">
       <Field
         label="Email"
         value={email}
@@ -58,15 +59,15 @@ function SignInForm({ initialEmail }: { initialEmail: string }) {
       />
       <ErrorText code={error ?? notice} />
       {error === 'email_not_confirmed' ? <ResendEmail email={triedEmail} /> : null}
-      <Button title="Sign in" disabled={busy} onPress={submit} />
+      <Button kind="main" title="Sign in" disabled={busy} onPress={submit} />
       <Button
-        role="link"
+        kind="link"
         title="Create an account"
         onPress={() => {
           clearNotice();
           router.navigate('/sign-up');
         }}
       />
-    </Screen>
+    </FormPage>
   );
 }
