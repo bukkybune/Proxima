@@ -157,6 +157,59 @@ describe('the pictures being shown', () => {
     expect(cacheFiles()).toEqual([]);
   });
 
+  it('are tried again after a download that hangs', async () => {
+    resetFakes({ session: fakeSession() });
+    says(() => withTheirs());
+    download.mockReturnValueOnce(new Promise(() => {}));
+    await show();
+    await advance(59_000);
+    expect(download).toHaveBeenCalledTimes(1);
+    const { signal } = jest.mocked(File.downloadFileAsync).mock.calls.at(-1)![2]!;
+    await advance(16_000);
+    await settle();
+    expect(signal?.aborted).toBe(true);
+    expect(cacheFiles()).toEqual([FILE]);
+  });
+
+  it('are asked for until their own is there, when solo, and then no more', async () => {
+    const mine = () => {
+      const status = unpaired();
+      status.me.picture = picture(PATH);
+      return status;
+    };
+    resetFakes({ session: fakeSession() });
+    says(mine);
+    download.mockRejectedValueOnce(new Error('offline'));
+    await show();
+    await advance(15_000);
+    await settle();
+    expect(cacheFiles()).toEqual([FILE]);
+    await advance(60_000);
+    expect(callsTo('get_my_status')).toBe(2);
+  });
+
+  it('do not keep a solo phone asking when their own is refused', async () => {
+    resetFakes({ session: fakeSession() });
+    says(() => {
+      const status = unpaired();
+      status.me.picture = picture(PATH);
+      return status;
+    });
+    download.mockResolvedValue(new Uint8Array([1, 2, 3]));
+    await show();
+    await advance(60_000);
+    expect(callsTo('get_my_status')).toBe(1);
+  });
+
+  it('are downloaded again when the app was closed while writing one', async () => {
+    await open();
+    await cleanup();
+    new File(`file:///mock/cache/${FILE}`).create({ overwrite: true });
+    await show();
+    expect(new File(`file:///mock/cache/${FILE}`).size).toBeGreaterThan(0);
+    expect(download).toHaveBeenCalledTimes(2);
+  });
+
   it('are shown big, with the caption and who sent it', async () => {
     await open();
     await press("Tolu's picture");
@@ -173,8 +226,47 @@ describe('the pictures being shown', () => {
     expect(screen.getByText('No picture yet')).toBeTruthy();
     expect(screen.getByLabelText('Send a picture')).toBeTruthy();
     await testRouter.back('/home');
-    await press('Your picture, none yet');
+    await press('Your picture, Add a picture');
     expect(screen).toHavePathname('/new-picture');
+  });
+});
+
+describe('temporary pictures', () => {
+  function leave() {
+    for (const name of ['left-over.jpg', 'ImagePicker/photo.jpg', 'ImageManipulator/small.jpg']) {
+      new File(Paths.cache, name).create({ intermediates: true });
+    }
+  }
+
+  it('are cleared at launch', async () => {
+    resetFakes();
+    leave();
+    await show();
+    expect(cacheFiles()).toEqual([]);
+  });
+
+  it('are cleared on sign-out, with the one being sent', async () => {
+    resetFakes({ session: fakeSession() });
+    await show();
+    await press('Your picture, Add a picture');
+    await press('Choose a picture');
+    expect(cacheFiles()).toHaveLength(1);
+    leave();
+    await act(async () => emitAuth('SIGNED_OUT', null));
+    await settle();
+    expect(cacheFiles()).toEqual([]);
+  });
+
+  it('never leave half a file under its real name', async () => {
+    resetFakes();
+    await show();
+    await press('Your picture, Add a picture');
+    await press('Choose a picture');
+    const write = jest.spyOn(File.prototype, 'write').mockRejectedValue(new Error('full'));
+    await press('Save');
+    write.mockRestore();
+    expect(screen.getByText(ERROR_MESSAGES.unexpected)).toBeTruthy();
+    expect(guestFiles()).toEqual([]);
   });
 });
 
@@ -203,7 +295,7 @@ describe('sending a picture', () => {
     resetFakes({ session: fakeSession() });
     answer(() => status);
     await show();
-    await press('Your picture, none yet');
+    await press('Your picture, Add a picture');
   }
 
   it('uploads, finishes, and goes home, without downloading its own', async () => {
@@ -271,7 +363,7 @@ describe('sending a picture', () => {
     bucket.upload.mockReturnValueOnce(slow.promise);
     await press('Send');
     await press('Back');
-    await press('Your picture, none yet');
+    await press('Your picture, Add a picture');
     await press('Choose a picture');
     await press('Send');
     expect(bucket.upload).toHaveBeenCalledTimes(1);
@@ -367,7 +459,7 @@ describe('what a guest made', () => {
     serve();
     await show();
     await press('On it');
-    await press('Your picture, none yet, On it');
+    await press('Your picture, Add a picture, On it');
     await press('Choose a picture');
     await type('Add a few words', 'my supervisor');
     await press('Save');
@@ -426,7 +518,7 @@ describe('what a guest made', () => {
     broken = { [name]: [failed(0)] };
     await signIn();
     expect((await savedEntry()).owner).toBe('user-a');
-    await advance(30_000);
+    await advance(15_000);
     await settle();
     expect(account.me).toMatchObject({ mood: { emoji: '🔥' }, picture: { path: PATH } });
     expect(await savedEntry()).toBeNull();
@@ -493,7 +585,7 @@ describe('what a guest made', () => {
     // Until it is sent, the heart shows it from the phone.
     expect(screen.getByLabelText('You, On it')).toBeTruthy();
     await press('Sleepy');
-    await advance(30_000);
+    await advance(15_000);
     expect(account.me.mood).toMatchObject({ emoji: '😴' });
     expect(callsTo('set_mood')).toBe(2);
     expect(account.me.picture).toMatchObject({ path: PATH });
@@ -546,6 +638,105 @@ describe('what a guest made', () => {
     await show();
     expect(await savedEntry()).toBeNull();
     expect(screen.getByText('Add a picture')).toBeTruthy();
+  });
+
+  describe('while a sign-up waits to be confirmed', () => {
+    /** Signs up with confirmation on, which leaves them a guest. */
+    async function signUp(email = ' Ada@Example.com ') {
+      await testRouter.push('/sign-up');
+      await type('Your name', 'Ada');
+      await type('Email', email);
+      await type('Password (at least 8 characters)', 'password');
+      await press('Create account');
+      expect(screen).toHavePathname('/check-email');
+      await testRouter.dismissAll();
+      await settle();
+      expect(screen).toHavePathname('/home');
+    }
+    const signInWith = async (email: string, userId: string) => {
+      await act(async () => emitAuth('SIGNED_IN', fakeSession(userId, undefined, email)));
+      await settle();
+    };
+    const signOut = async () => {
+      await act(async () => emitAuth('SIGNED_OUT', null));
+      await settle();
+    };
+    const isEmptyHome = () => screen.queryByText('Add a picture') !== null;
+
+    it('goes on showing, and moves into the account with that email', async () => {
+      await signUp();
+      expect((await savedEntry()).email).toBe('ada@example.com');
+      expect(isEmptyHome()).toBe(false);
+      await reopen();
+      expect(isEmptyHome()).toBe(false);
+      await signInWith('ADA@example.com', 'user-a');
+      expect(account.me).toMatchObject({ mood: { emoji: '🔥' }, picture: { path: PATH } });
+      expect(await savedEntry()).toBeNull();
+    });
+
+    it('is not moved, shown or deleted for anyone else, then moves for the right person', async () => {
+      await signUp();
+      await signInWith('bisi@example.com', 'user-b');
+      expect(callsTo('set_mood') + callsTo('start_picture')).toBe(0);
+      expect(isEmptyHome()).toBe(true);
+      // What they choose themselves does not touch it.
+      await press('Sleepy');
+      expect((await savedEntry()).mood.emoji).toBe('🔥');
+      expect(guestFiles()).toHaveLength(1);
+
+      await signOut();
+      expect(isEmptyHome()).toBe(true);
+      expect(screen.queryByLabelText('You, On it')).toBeNull();
+      await reopen();
+      expect(isEmptyHome()).toBe(true);
+
+      account = unpaired();
+      await signInWith('ada@example.com', 'user-a');
+      expect(account.me).toMatchObject({ mood: { emoji: '🔥' }, picture: { path: PATH } });
+      expect(guestFiles()).toEqual([]);
+    });
+
+    it('follows a newer sign-up', async () => {
+      await signUp('typo@example.com');
+      await signUp('ada@example.com');
+      await signInWith('ada@example.com', 'user-a');
+      expect(account.me.mood).toMatchObject({ emoji: '🔥' });
+    });
+
+    it('does not follow the sign-up of someone it is hidden from', async () => {
+      await signUp();
+      await signInWith('bisi@example.com', 'user-b');
+      await signOut();
+      await signUp('chi@example.com');
+      expect((await savedEntry()).email).toBe('ada@example.com');
+      account = unpaired();
+      await signInWith('chi@example.com', 'user-c');
+      expect(account.me.mood).toBeNull();
+    });
+
+    it('makes way for what the next guest makes', async () => {
+      await signUp();
+      await signInWith('bisi@example.com', 'user-b');
+      await signOut();
+      await press('Sleepy');
+      expect(await savedEntry()).toMatchObject({
+        email: null,
+        hidden: false,
+        mood: { emoji: '😴' },
+        picture: null,
+      });
+      expect(guestFiles()).toEqual([]);
+    });
+
+    it('is read from before emails were saved', async () => {
+      const { email: _email, hidden: _hidden, ...older } = await savedEntry();
+      await cleanup();
+      await AsyncStorage.setItem(ENTRY, JSON.stringify(older));
+      await show();
+      expect(isEmptyHome()).toBe(false);
+      await signIn();
+      expect(await savedEntry()).toBeNull();
+    });
   });
 
   it('counts as nothing when it cannot be read', async () => {

@@ -1,6 +1,7 @@
 import { AuthRetryableFetchError } from '@supabase/supabase-js';
 import { act, renderRouter, screen, testRouter } from 'expo-router/testing-library';
-import { AccessibilityInfo } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
+import { AccessibilityInfo, BackHandler } from 'react-native';
 
 import {
   callsTo,
@@ -18,10 +19,14 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { advance, press, settle } from '@/test/helpers';
+import { advance, press, settle, type } from '@/test/helpers';
 import { ERROR_MESSAGES } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(async () => true),
+  hide: jest.fn(),
+}));
 
 const open = async (initialUrl = '/') => {
   await renderRouter('./src/app', { initialUrl });
@@ -280,4 +285,113 @@ it('signs out and says why when the server no longer knows the user', async () =
   expect(screen.getByText(ERROR_MESSAGES.not_signed_in)).toBeTruthy();
   await press('Back');
   expect(screen).toHavePathname('/home');
+});
+
+describe('the next person on this phone', () => {
+  beforeEach(() => resetFakes({ session: fakeSession() }));
+
+  const leave: [string, () => Promise<void>][] = [
+    ['the server signs them out', async () => {
+      supabase.rpc.mockResolvedValue(refused('not_signed_in'));
+      await act(async () => emitAppState('background'));
+      await act(async () => emitAppState('active'));
+    }],
+    ['their session ends', () => act(async () => emitAuth('SIGNED_OUT', null))],
+    ['someone else signs in', () => act(async () => emitAuth('SIGNED_IN', fakeSession('user-b')))],
+  ];
+
+  it.each(leave)('sees no words left on /mood after %s', async (_how, go) => {
+    await open();
+    await press('Write');
+    await type('A few words', 'private words');
+    await go();
+    await settle();
+    supabase.rpc.mockResolvedValue(ok(unpaired()));
+    await act(async () => emitAuth('SIGNED_IN', fakeSession('user-b')));
+    await settle();
+    // Whatever is on top, going back never finds the old screen.
+    while (testRouter.canGoBack()) await press('Back');
+    expect(screen).toHavePathname('/home');
+    expect(screen.queryByDisplayValue('private words')).toBeNull();
+    await press('Write');
+    expect(screen.getByLabelText('A few words')).toHaveDisplayValue('');
+  });
+
+  it.each(leave)('sees no picture left on /new-picture after %s', async (_how, go) => {
+    await open();
+    await press('Your picture, Add a picture');
+    await press('Choose a picture');
+    await type('Add a few words', 'private words');
+    await go();
+    await settle();
+    supabase.rpc.mockResolvedValue(ok(unpaired()));
+    await act(async () => emitAuth('SIGNED_IN', fakeSession('user-b')));
+    await settle();
+    while (testRouter.canGoBack()) await press('Back');
+    await press('Your picture, Add a picture');
+    expect(screen.queryByLabelText('Save')).toBeNull();
+    expect(screen.queryByDisplayValue('private words')).toBeNull();
+  });
+});
+
+it('closes the app, and moves nothing, on Android Back while a sign-in waits', async () => {
+  const handlers: ((event: never) => boolean | null | undefined)[] = [];
+  jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+    handlers.push(handler as (typeof handlers)[number]);
+    return { remove: () => handlers.splice(handlers.indexOf(handler as never), 1) } as unknown as ReturnType<
+      typeof BackHandler.addEventListener
+    >;
+  });
+  const exit = jest.spyOn(BackHandler, 'exitApp').mockImplementation(() => true);
+  await open();
+  await press('Invite');
+  const reply = pending<RpcReply>();
+  supabase.rpc.mockReturnValue(reply.promise);
+  await act(async () => emitAuth('SIGNED_IN', fakeSession()));
+  expect(screen.getByText('Loading')).toBeTruthy();
+  await act(async () => {
+    for (const handler of [...handlers].reverse()) if (handler(undefined as never)) break;
+  });
+  expect(exit).toHaveBeenCalledTimes(1);
+  await act(async () => reply.resolve(ok(unpaired())));
+  await settle();
+  expect(screen).toHavePathname('/pair');
+});
+
+describe('the splash screen', () => {
+  const hide = jest.mocked(SplashScreen.hide);
+  beforeEach(() => {
+    resetFakes({ session: fakeSession() });
+    hide.mockClear();
+  });
+
+  it('stays until the first status', async () => {
+    const reply = pending<RpcReply>();
+    supabase.rpc.mockReturnValue(reply.promise);
+    await open();
+    expect(hide).not.toHaveBeenCalled();
+    await act(async () => reply.resolve(ok(unpaired())));
+    expect(hide).toHaveBeenCalled();
+  });
+
+  it('goes when the first load fails', async () => {
+    supabase.rpc.mockResolvedValue(failed(0));
+    await open();
+    expect(hide).toHaveBeenCalled();
+  });
+
+  it('goes at once for a guest', async () => {
+    resetFakes();
+    await open();
+    expect(hide).toHaveBeenCalled();
+  });
+
+  it('goes after 5 seconds, whatever happens', async () => {
+    supabase.rpc.mockReturnValue(pending<RpcReply>().promise);
+    await open();
+    await advance(4_900);
+    expect(hide).not.toHaveBeenCalled();
+    await advance(200);
+    expect(hide).toHaveBeenCalled();
+  });
 });
