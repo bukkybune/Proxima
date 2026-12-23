@@ -19,7 +19,7 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { advance, press, settle, type } from '@/test/helpers';
+import { advance, press, settle, skipSignIn, type } from '@/test/helpers';
 import { ERROR_MESSAGES } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -28,9 +28,13 @@ jest.mock('expo-splash-screen', () => ({
   hide: jest.fn(),
 }));
 
-const open = async (initialUrl = '/') => {
+const launch = async (initialUrl = '/') => {
   await renderRouter('./src/app', { initialUrl });
   await settle();
+};
+const open = async (initialUrl = '/') => {
+  await launch(initialUrl);
+  await skipSignIn(initialUrl);
 };
 
 beforeEach(() => resetFakes());
@@ -138,14 +142,18 @@ describe.each([
     if (status) supabase.rpc.mockResolvedValue(ok(status));
   });
 
-  it('lands on /home, without a code or a sign-in first', async () => {
-    await open();
+  it(status ? 'lands on /home, without a code first' : 'lands on /sign-in', async () => {
+    await launch();
+    if (!status) {
+      expect(screen).toHavePathname('/sign-in');
+      await press('Back');
+    }
     expect(screen).toHavePathname('/home');
     expect(testRouter.canGoBack()).toBe(false);
   });
 
   it.each(allowed)('may open %s', async (url) => {
-    await open(url);
+    await open(url === '/home' ? '/' : url);
     expect(screen).toHavePathname(url.split('?')[0]);
   });
 
@@ -160,6 +168,31 @@ describe('signing in as a guest', () => {
     await act(async () => emitAuth('SIGNED_IN', session));
     await settle();
   };
+
+  it('goes to /home when solo, unless they asked to pair', async () => {
+    await launch();
+    await signIn();
+    expect(screen).toHavePathname('/home');
+    expect(testRouter.canGoBack()).toBe(false);
+    expect(screen.getByLabelText('Invite')).toBeTruthy();
+  });
+
+  it('goes to /home after making an account from Sign in', async () => {
+    await launch();
+    await press('Create an account');
+    expect(screen.queryByText('Create an account to invite someone.')).toBeNull();
+    await signIn();
+    expect(screen).toHavePathname('/home');
+  });
+
+  it('forgets Invite when they go back and just sign in', async () => {
+    await open();
+    await press('Invite');
+    await press('Back');
+    await press('Sign in');
+    await signIn();
+    expect(screen).toHavePathname('/home');
+  });
 
   it('goes on to /pair when solo, with Home behind it', async () => {
     await open();
@@ -298,7 +331,7 @@ it('clears the status, and ignores a late answer, when the user changes', async 
 it('signs out and says why when the server no longer knows the user', async () => {
   resetFakes({ session: fakeSession() });
   supabase.rpc.mockResolvedValue(refused('not_signed_in'));
-  await open();
+  await launch();
   expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
   expect(screen).toHavePathname('/sign-in');
   expect(screen.getByText(ERROR_MESSAGES.not_signed_in)).toBeTruthy();

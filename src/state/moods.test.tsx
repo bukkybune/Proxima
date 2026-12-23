@@ -14,7 +14,7 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { advance, press, settle, type } from '@/test/helpers';
+import { advance, press, settle, skipSignIn, type } from '@/test/helpers';
 import { ERROR_MESSAGES, type PairingStatus } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -32,6 +32,7 @@ async function open(status: PairingStatus | null, url = '/') {
   if (status) supabase.rpc.mockResolvedValue(ok(status));
   await renderRouter('./src/app', { initialUrl: url });
   await settle();
+  await skipSignIn(url);
 }
 
 const isChosen = (name: string) =>

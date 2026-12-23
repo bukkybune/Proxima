@@ -31,14 +31,16 @@ export type SessionState =
       email: string | null;
     };
 
+export type Goal = 'pair' | 'enter-code';
+
 type SessionValue = {
   session: SessionState;
   /** Why the person was signed out, if they did not choose to. */
   notice: ErrorCode | null;
   clearNotice: () => void;
-  /** They tapped "I have a code" before they had an account. */
-  wantsCode: boolean;
-  rememberCode: () => void;
+  /** What they tapped before they had an account. After signing in they go there, or else Home. */
+  goal: Goal | null;
+  setGoal: (goal: Goal | null) => void;
   retry: () => Promise<void>;
   signOut: (reason?: ErrorCode) => Promise<void>;
 };
@@ -72,7 +74,7 @@ async function readSavedSession(): Promise<SessionState> {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ phase: 'loading' });
   const [notice, setNotice] = useState<ErrorCode | null>(null);
-  const [wantsCode, setWantsCode] = useState(false);
+  const [goal, setGoal] = useState<Goal | null>(null);
 
   const read = useCallback(async () => {
     const saved = await readSavedSession();
@@ -88,7 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       // INITIAL_SESSION is null both when signed out and when offline, so `read` handles startup.
       if (event === 'INITIAL_SESSION') return;
-      if (!next) setWantsCode(false);
+      if (!next) setGoal(null);
       setSession((current) => fromSession(next, current));
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sets state only after an await
@@ -119,7 +121,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(
     async (reason?: ErrorCode) => {
       setNotice(reason ?? null);
-      setWantsCode(false);
+      setGoal(null);
       const isGone = await supabase.auth.signOut({ scope: 'local' }).then(
         ({ error }) => !error,
         () => false
@@ -138,11 +140,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const clearNotice = useCallback(() => setNotice(null), []);
-  const rememberCode = useCallback(() => setWantsCode(true), []);
 
   const value = useMemo(
-    () => ({ session, notice, clearNotice, wantsCode, rememberCode, retry, signOut }),
-    [session, notice, clearNotice, wantsCode, rememberCode, retry, signOut]
+    () => ({ session, notice, clearNotice, goal, setGoal, retry, signOut }),
+    [session, notice, clearNotice, goal, retry, signOut]
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;

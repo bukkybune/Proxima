@@ -3,7 +3,7 @@ import { AccessibilityInfo, StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { fakeSession, ok, paired, resetFakes, supabase } from '@/test/fake-supabase';
-import { advance, press, settle } from '@/test/helpers';
+import { advance, press, settle, skipSignIn } from '@/test/helpers';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
@@ -24,6 +24,7 @@ async function open(isStill: boolean, url = '/') {
   });
   await renderRouter('./src/app', { initialUrl: url });
   await settle();
+  await skipSignIn(url);
 }
 
 /** How many parts with this test id are animated right now. */

@@ -73,7 +73,6 @@ it('never runs a queued redeem as the next person who signs in', async () => {
   await press('Settings');
   await press('Sign out');
   await signInOnScreen('bisi2@example.com');
-  await press('Back');
   expect(screen.getByText('Hi Bisi')).toBeTruthy();
   release();
   await settle();
