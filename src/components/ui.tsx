@@ -1,9 +1,8 @@
-import { useTheme } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
+import { StatusBar } from 'expo-status-bar';
+import { useIsFocused } from 'expo-router';
 import { useEffect, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   AccessibilityInfo,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -11,54 +10,37 @@ import {
   Text,
   TextInput,
   View,
+  type PressableStateCallbackType,
+  type StyleProp,
   type TextInputProps,
   type TextProps,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Blob, RoundIcon } from '@/components/drawing';
+import { FIXED_TEXT, GAP, MIN_TAP, colors, corners, fonts } from '@/components/theme';
+import { useIsStill } from '@/state/reduce-motion';
 import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
 
-/** Text in the system theme's own colour, so it can be read in light and dark. */
 export function AppText({ style, ...props }: TextProps) {
-  const { colors } = useTheme();
-  return <Text {...props} style={[styles.text, { color: colors.text }, style]} />;
+  return <Text {...props} style={[styles.text, style]} />;
 }
 
-/** A route's body. Scrolls, and shrinks above the keyboard. */
-export function Screen({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const headerHeight = useHeaderHeight();
-  return (
-    <KeyboardAvoidingView
-      style={styles.fill}
-      behavior="padding"
-      keyboardVerticalOffset={headerHeight}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.content,
-          {
-            paddingBottom: insets.bottom + SPACE,
-            paddingLeft: insets.left + SPACE,
-            paddingRight: insets.right + SPACE,
-          },
-        ]}>
-        {children}
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
+/** The clock and battery, readable on whatever the showing screen has behind them. */
+export function StatusBarOn({ background }: { background: 'dark' | 'light' }) {
+  const isFocused = useIsFocused();
+  return isFocused ? <StatusBar style={background === 'dark' ? 'light' : 'dark'} /> : null;
 }
 
-/** For the states the root layout draws itself, where there is no header. */
+/** For the states the root layout draws itself, before there is any screen. */
 export function FullScreen({ children }: { children: ReactNode }) {
-  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
-      style={{ backgroundColor: colors.background }}
+      style={styles.page}
       contentContainerStyle={[
-        styles.content,
-        styles.centered,
+        styles.fullScreen,
         {
           paddingTop: insets.top + SPACE,
           paddingBottom: insets.bottom + SPACE,
@@ -66,67 +48,121 @@ export function FullScreen({ children }: { children: ReactNode }) {
           paddingRight: insets.right + SPACE,
         },
       ]}>
+      <StatusBar style="dark" />
       {children}
     </ScrollView>
   );
 }
 
-export type FieldRef = ComponentRef<typeof TextInput>;
-
-type FieldProps = Omit<TextInputProps, 'style'> & { label: string; ref?: Ref<FieldRef> };
-
-export function Field({ label, ref, ...props }: FieldProps) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.field}>
-      {/* The input carries the same label, so a screen reader would say it twice. */}
-      <AppText importantForAccessibility="no">{label}</AppText>
-      <TextInput
-        ref={ref}
-        accessibilityLabel={label}
-        {...props}
-        style={[styles.input, { color: colors.text, borderColor: colors.text }]}
-      />
-    </View>
-  );
+/** Shrinks under the finger. With motion reduced it fades instead. */
+export function usePressStyle(style: StyleProp<ViewStyle>, disabled = false) {
+  const isStill = useIsStill();
+  return ({ pressed }: PressableStateCallbackType): StyleProp<ViewStyle> => [
+    style,
+    pressed && (isStill ? styles.pressedStill : styles.pressed),
+    disabled && styles.disabled,
+  ];
 }
 
 type ButtonProps = {
   title: string;
   onPress: () => void;
   disabled?: boolean;
-  role?: 'button' | 'link';
+  /** `main` once per screen at most. `small` and `white` sit next to or on top of something. */
+  kind?: 'main' | 'soft' | 'small' | 'white' | 'link';
+  style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ title, onPress, disabled = false, role = 'button' }: ButtonProps) {
-  const { colors } = useTheme();
+export function Button({ title, onPress, disabled = false, kind = 'soft', style }: ButtonProps) {
+  const isLink = kind === 'link';
+  const pressStyle = usePressStyle([styles.button, styles[kind], style], disabled);
   return (
     <Pressable
-      accessibilityRole={role}
+      accessibilityRole={isLink ? 'link' : 'button'}
       accessibilityLabel={title}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        role === 'button' && { borderWidth: 1, borderColor: colors.text },
-        (pressed || disabled) && styles.faded,
-      ]}>
-      <AppText style={role === 'link' ? styles.link : styles.buttonText}>{title}</AppText>
+      style={pressStyle}>
+      <AppText
+        style={[
+          styles.buttonText,
+          (kind === 'main' || kind === 'small') && styles.onInk,
+          kind === 'main' && styles.mainText,
+          isLink && styles.linkText,
+        ]}>
+        {title}
+      </AppText>
     </Pressable>
   );
 }
 
+type RoundButtonProps = {
+  icon: 'gear' | 'back';
+  label: string;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+};
+
+export const ROUND_BUTTON = 46;
+
+export function RoundButton({ icon, label, onPress, style }: RoundButtonProps) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={usePressStyle(style)}>
+      <Blob width={ROUND_BUTTON} color={colors.glass}>
+        <RoundIcon name={icon} />
+      </Blob>
+    </Pressable>
+  );
+}
+
+export type FieldRef = ComponentRef<typeof TextInput>;
+
+type FieldProps = Omit<TextInputProps, 'style'> & {
+  label: string;
+  ref?: Ref<FieldRef>;
+  isEmoji?: boolean;
+};
+
+export function Field({ label, ref, isEmoji = false, ...props }: FieldProps) {
+  return (
+    <View style={styles.field}>
+      {/* The input carries the same label, so a screen reader would say it twice. */}
+      <AppText importantForAccessibility="no" style={styles.label}>
+        {label}
+      </AppText>
+      <TextInput
+        ref={ref}
+        accessibilityLabel={label}
+        selectionColor={colors.onion}
+        maxFontSizeMultiplier={isEmoji ? FIXED_TEXT.maxFontSizeMultiplier : undefined}
+        {...props}
+        style={[styles.input, isEmoji && styles.emojiInput]}
+      />
+    </View>
+  );
+}
+
+type AnnouncementProps = { message: string | null; style?: TextProps['style'] };
+
 /** A message that appears after an action. Read out by TalkBack and VoiceOver. */
-export function Announcement({ message }: { message: string | null }) {
+export function Announcement({ message, style }: AnnouncementProps) {
   useEffect(() => {
     // Live regions only exist on Android.
     if (message && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
   }, [message]);
 
   return (
-    <View accessibilityLiveRegion="assertive">
-      {message ? <AppText accessibilityRole="alert">{message}</AppText> : null}
+    <View accessibilityLiveRegion="assertive" style={message ? null : styles.silent}>
+      {message ? (
+        <AppText accessibilityRole="alert" style={[styles.message, style]}>
+          {message}
+        </AppText>
+      ) : null}
     </View>
   );
 }
@@ -135,23 +171,58 @@ export function ErrorText({ code }: { code: ErrorCode | null }) {
   return <Announcement message={code ? ERROR_MESSAGES[code] : null} />;
 }
 
-const SPACE = 16;
+const SPACE = 20;
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  content: { flexGrow: 1, paddingTop: SPACE, gap: SPACE },
-  centered: { justifyContent: 'center' },
-  text: { fontSize: 16 },
-  field: { gap: 4 },
-  input: { minHeight: 48, borderWidth: 1, paddingHorizontal: 12, fontSize: 16 },
+  page: { backgroundColor: colors.page },
+  fullScreen: { flexGrow: 1, justifyContent: 'center', gap: GAP },
+  text: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: colors.ink },
+  // Always there, because Android only reads changes. Empty, it takes up no room.
+  silent: { marginTop: -GAP },
+  message: { fontFamily: fonts.semiBold },
+  pressed: { transform: [{ scale: 0.92 }] },
+  pressedStill: { opacity: 0.7 },
+  disabled: { opacity: 0.5 },
   button: {
-    minHeight: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    minHeight: 58,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
+    ...corners(19, 16, 21, 17),
   },
-  buttonText: { textAlign: 'center' },
-  link: { textAlign: 'center', textDecorationLine: 'underline' },
-  faded: { opacity: 0.5 },
+  main: { backgroundColor: colors.ink },
+  soft: { backgroundColor: colors.pink },
+  small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },
+  white: { minHeight: 46, backgroundColor: colors.white, ...corners(14, 11, 15, 12) },
+  link: { minHeight: MIN_TAP },
+  buttonText: { fontFamily: fonts.semiBold, textAlign: 'center' },
+  mainText: { fontSize: 17 },
+  onInk: { color: colors.white },
+  linkText: { textDecorationLine: 'underline' },
+  field: { gap: 6 },
+  label: { fontFamily: fonts.semiBold },
+  input: {
+    minHeight: 52,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: colors.onion,
+    backgroundColor: colors.white,
+    fontFamily: fonts.regular,
+    fontSize: 17,
+    color: colors.ink,
+    ...corners(14, 11, 15, 12),
+  },
+  emojiInput: {
+    alignSelf: 'flex-start',
+    width: 84,
+    minHeight: 60,
+    paddingVertical: 6,
+    // Emoji are not in Figtree, and Android cuts them off in a tight line.
+    fontFamily: undefined,
+    fontSize: 30,
+    lineHeight: 40,
+    textAlign: 'center',
+  },
 });
