@@ -118,7 +118,7 @@ function Delete({ note, onDone }: { note: Note; onDone: () => void }) {
 
   return (
     <View style={styles.delete}>
-      <Button kind="tag" title="Delete" icon="bin" disabled={busy} onPress={ask} />
+      <Button kind="brightTag" title="Delete" icon="bin" disabled={busy} onPress={ask} />
       <Announcement message={error ? ERROR_MESSAGES[error] : null} style={styles.onOnion} />
     </View>
   );
@@ -176,8 +176,8 @@ function ClosedEnvelope({ envelope }: { envelope: EnvelopeEntry }) {
 }
 
 const IN_ENVELOPE = 238;
-/** What stays in the envelope has nothing written on it. */
-const TUCKED = 40;
+/** What stays in the envelope has nothing written on it, and reaches below the lowest point of its edge. */
+const TUCKED = 104;
 
 /** One whose day has come. It opens at a tap, and the note stays there until they leave the page. */
 function SealedNote({ note, isOpen }: { note: Note; isOpen: boolean }) {

@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import {
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+  type TextInputProps,
+} from 'react-native';
 
 import { QuoteMark } from '@/components/drawing';
 import { FORM, IS_TYPING_STRAIGHT, LINE, Paper, PaperLabel, WRITING, useRules } from '@/components/paper';
@@ -26,6 +33,7 @@ const WHO = 'who said it? (you can skip it)';
 export function NoteField(props: NoteFieldProps) {
   const { label, words, onChangeWords, isQuote, saidBy, onChangeSaidBy } = props;
   const { at } = useBoard();
+  const { fontScale } = useWindowDimensions();
   const { rules, onLayout } = useRules(3);
   const [isFocused, setIsFocused] = useState(false);
   const left = MAX_NOTE_LENGTH - lengthOf(words.trim());
@@ -43,24 +51,27 @@ export function NoteField(props: NoteFieldProps) {
             <QuoteMark width={at(54)} />
           </View>
         ) : null}
-        <TextInput
-          {...HAND}
-          accessibilityLabel={label}
-          autoFocus
-          multiline
-          scrollEnabled={false}
-          // A note is one stretch of words, so Return only puts the keyboard away.
-          submitBehavior="blurAndSubmit"
-          returnKeyType="done"
-          value={words}
-          onChangeText={onChangeWords}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          style={[
-            styles.writing,
-            { minHeight: at(3 * LINE), fontSize: at(WRITING), lineHeight: at(LINE) },
-          ]}
-        />
+        {/* In a box of its own, so that the mark stays behind the words. */}
+        <View>
+          <TextInput
+            {...HAND}
+            accessibilityLabel={label}
+            autoFocus
+            multiline
+            scrollEnabled={false}
+            // A note is one stretch of words, so Return only puts the keyboard away.
+            submitBehavior="blurAndSubmit"
+            returnKeyType="done"
+            value={words}
+            onChangeText={onChangeWords}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            style={[
+              styles.writing,
+              { minHeight: at(3 * LINE) * fontScale, fontSize: at(WRITING), lineHeight: at(LINE) },
+            ]}
+          />
+        </View>
       </View>
       {left <= NEAR_LIMIT ? (
         <Text

@@ -305,7 +305,8 @@ function Page({ refreshControl, error, children }: PageProps) {
   );
 }
 
-const BLANK = { width: 214, height: 116 };
+/** On the board. Most of it is in the envelope. */
+const BLANK = { width: 214, height: 180, tucked: 104 };
 
 /** An open envelope with an empty sheet in it. */
 function Empty({ text, children }: { text: string; children: ReactNode }) {
@@ -313,14 +314,14 @@ function Empty({ text, children }: { text: string; children: ReactNode }) {
   const progress = useSharedValue(1);
   const { width: w, height: h } = BLANK;
   return (
-    <View style={[styles.empty, { paddingHorizontal: at(20), paddingTop: at(26) }]}>
+    <View style={[styles.empty, { paddingHorizontal: at(20), paddingTop: at(26), paddingBottom: at(22) }]}>
       <View aria-hidden>
-        <OpenEnvelope progress={progress} tucked={44} paperHeight={h}>
+        <OpenEnvelope progress={progress} tucked={BLANK.tucked} paperHeight={h}>
           <View style={{ width: at(w), height: at(h), transform: [{ rotate: '-2deg' }] }}>
             <Svg width={at(w)} height={at(h)} viewBox={`0 0 ${w} ${h}`} style={styles.blank}>
               <Path d={paperPath(w, h)} fill={colors.white} />
             </Svg>
-            <View style={{ paddingTop: at(16) }}>
+            <View style={{ alignItems: 'center', paddingTop: at(22) }}>
               <SealHeart width={at(48)} />
             </View>
           </View>
