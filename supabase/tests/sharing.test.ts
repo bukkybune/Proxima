@@ -468,12 +468,12 @@ describe('who sees what', () => {
     expect(await sees(tolu)).toEqual({ mine: ['tolu', 'tolu'], theirs: ['ada', 'ada'] });
   });
 
-  it('replaces the shown picture, and hides the file before it', async () => {
+  it('replaces the shown picture, and keeps the one before it for both', async () => {
     await pairUp(db, ada, tolu);
-    await share(ada, 'one');
+    const one = await share(ada, 'one');
     const two = await share(ada, 'two');
     expect((await sees(tolu)).theirs).toEqual(['two', 'two']);
-    expect(await filesSeenBy(tolu)).toEqual([two]);
+    expect(await filesSeenBy(tolu)).toEqual([one, two].sort());
   });
 
   it('hides everything after an unpair, and gives each person their own', async () => {
@@ -557,7 +557,9 @@ describe('who sees what', () => {
       expect(await finishPicture(db, ada, each)).toEqual(failure('picture_not_uploaded'));
     }
     await expect(upload(db, ada, old)).rejects.toMatchObject({ code: DENIED });
-    for (const id of [ada, tolu, zoe]) expect(await filesSeenBy(id)).toEqual([]);
+    for (const id of [tolu, zoe]) expect(await filesSeenBy(id)).toEqual([]);
+    // Its owner can, or Storage would not let them remove it.
+    expect(await filesSeenBy(ada)).toEqual([old]);
   });
 
   it('keeps the path when starting again after pairing', async () => {
@@ -734,9 +736,9 @@ describe('the pictures bucket', () => {
     expect(await bucket()).toEqual(expected);
   });
 
-  it('has exactly three policies, for signed-in people only', async () => {
+  it('has exactly four policies, for signed-in people only', async () => {
     const { rows } = await db.query(`
       select cmd, roles::text as roles from pg_policies where schemaname = 'storage' order by cmd`);
-    expect(rows).toEqual(['INSERT', 'SELECT', 'UPDATE'].map((cmd) => ({ cmd, roles: '{authenticated}' })));
+    expect(rows).toEqual(['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((cmd) => ({ cmd, roles: '{authenticated}' })));
   });
 });

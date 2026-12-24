@@ -567,10 +567,12 @@ describe('proofs', () => {
     await didIt(ada, todo, path);
     const attempts = [() => upload(db, ada, path), () => upload(db, tolu, path)];
     for (const attempt of attempts) await expect(attempt()).rejects.toMatchObject({ code: DENIED });
+    const remove = 'delete from storage.objects returning name';
+    for (const id of [ada, tolu]) {
+      expect(await runAsStorage(db, 'authenticated', id, 'storage.object.delete_many', remove)).toEqual([]);
+    }
     goalsOf(await moveTodo(db, ada, todo, 'take_back'));
     for (const attempt of attempts) await expect(attempt()).rejects.toMatchObject({ code: DENIED });
-    const remove = 'delete from storage.objects returning name';
-    expect(await runAsStorage(db, 'authenticated', ada, 'storage.object.upload', remove)).toEqual([]);
     expect(await count(db, 'public.proofs where size_bytes = 5')).toBe(1);
   });
 
@@ -866,9 +868,15 @@ describe('limits', () => {
     const { todo } = await shownTodo();
     await add('pictures', 120, 1_048_576, '2 days');
     await add('proofs', 129, 1_048_576, '2 days');
+    // Taken back, so they count only while their files are there.
+    expect((await startPicture(db, ada)).ok).toBe(true);
+    const store = `insert into storage.objects (bucket_id, name)
+      select 'pictures', picture_id || '.jpg' from public.proofs on conflict do nothing`;
+    await db.exec(store);
     expect((await startPicture(db, ada)).ok).toBe(true);
     expect((await startProof(db, ada, todo)).ok).toBe(true);
     await add('proofs', 1, 1, '2 days');
+    await db.exec(store);
     expect(await startPicture(db, ada)).toEqual(failure('storage_full'));
     expect(await startProof(db, ada, todo)).toEqual(failure('storage_full'));
   });
@@ -1164,7 +1172,7 @@ describe('the migration on a database in use', () => {
         return all;
       };
       const before = [await snapshot(), await statuses()];
-      const sql = migrations.slice(2).map((file) => read(join(folder, file))).join('\n');
+      const sql = migrations.slice(2, 4).map((file) => read(join(folder, file))).join('\n');
       await expect(old.exec(`${sql}\nselect 1 / 0;`)).rejects.toMatchObject({ code: '22012' });
       expect(await count(old, "pg_class where relname = 'goals'")).toBe(0);
       expect([await snapshot(), await statuses()]).toEqual(before);
