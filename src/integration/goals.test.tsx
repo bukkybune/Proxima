@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen } from 'expo-router/testing-library';
+import { act, cleanup, screen } from 'expo-router/testing-library';
 import { Alert, Image } from 'react-native';
 
 import { ERROR_MESSAGES } from '@/types/pairing';
@@ -49,7 +49,17 @@ function loseReplyTo(name: string) {
   };
 }
 
-/** Ada on this phone, on Goals with one goal, and Tolu on another. */
+/** From Goals, by someone without lists. Ends on the new goal. */
+async function addGoal(title: string) {
+  await press('Add something');
+  await press('A goal');
+  await type('I want to', title);
+  await press('This year');
+  await press('Save');
+  expect(screen).toHavePathname('/goals/goal');
+}
+
+/** Ada on this phone, on her only goal, and Tolu on another. */
 async function pairUp(count: number) {
   const tolu = otherPhone();
   await tolu.signUp('Tolu', `tolu-${count}@example.com`);
@@ -59,10 +69,7 @@ async function pairUp(count: number) {
   await tolu.redeemInvite(codeOnScreen());
   await advance(3_000);
   await press('Goals');
-  await fireEvent.press(screen.getAllByLabelText('Add a goal')[0]);
-  await settle();
-  await type('What do you want to get done?', 'Get a job');
-  await press('Save');
+  await addGoal('Get a job');
   return tolu;
 }
 
@@ -75,28 +82,36 @@ async function pressAndConfirm(name: string) {
   await settle();
 }
 
-it('goes from a goal alone to one that two people share, and back', async () => {
+it('goes from lists made alone to goals that two people share, and back', async () => {
   const tolu = otherPhone();
   await tolu.signUp('Tolu', 'tolu@example.com');
   await openApp();
   await signUpOnScreen('Ada', 'ada@example.com');
   await press('Back');
 
-  // Alone.
+  // Alone: a list, a goal in it, and something loose.
   await press('Goals');
-  // There is one at the top and one in the middle.
-  await fireEvent.press(screen.getAllByLabelText('Add a goal')[0]);
-  await settle();
-  await type('What do you want to get done?', 'Get a job');
+  await press('New list: Long term');
   await press('Save');
-  await press('Add a to-do');
-  await type('One small thing', 'Fix my resume');
+  expect(screen).toHavePathname('/goals/list');
+  await press('add a goal');
+  await type('I want to', 'Get a job');
+  await press('Save');
+  expect(screen.getByText('from Long term')).toBeTruthy();
+  await press('add a to-do');
+  await type('one small thing', 'Fix my resume');
   await press('Friday');
   await press('Save');
-  expect(screen.getByLabelText('Fix my resume, to do, by Friday')).toBeTruthy();
   await press('Done: Fix my resume');
   expect(screen.getByText('The week is yours')).toBeTruthy();
   await press('Undo: Fix my resume');
+  await press('Goals');
+  await advance(1_000);
+  expect(screen.getByLabelText('Long term, 0 of 1 goals reached')).toBeTruthy();
+  await press('add a to-do');
+  await type('one small thing', 'Old secret');
+  await press('Save');
+  expect(screen.getByLabelText('Done: Old secret')).toBeTruthy();
 
   // Paired, and nothing seen until Ada shows it.
   await press('Home');
@@ -104,42 +119,77 @@ it('goes from a goal alone to one that two people share, and back', async () => 
   await press('Create a code');
   await tolu.redeemInvite(codeOnScreen());
   await advance(3_000);
-  expect((await tolu.getGoals()).theirs?.goals).toEqual([]);
+  const theirs = async () => (await tolu.getGoals()).theirs!;
+  expect(await theirs()).toMatchObject({ total: 0, lists: [], goals: [], loose: { todos: [] } });
   await press('Goals');
-  expect(screen.getByText('Only you see this goal')).toBeTruthy();
+  expect(screen.getByText('only you see this')).toBeTruthy();
+  await press('Long term, 0 of 1 goals reached');
+  await press('Get a job, 0 of 1 this week, only you see this');
   await pressAndConfirm('Show');
   expect(screen.queryByText('Only you see this goal')).toBeNull();
-  const shown = (await tolu.getGoals()).theirs!.goals[0];
-  expect(shown).toMatchObject({ title: 'Get a job', todos: [{ words: 'Fix my resume' }] });
+  expect(await theirs()).toMatchObject({
+    lists: [{ name: 'Long term' }],
+    goals: [{ title: 'Get a job', todos: [{ words: 'Fix my resume' }] }],
+    loose: { todos: [] },
+  });
 
-  // A suggestion.
-  await tolu.suggest(shown.id, 'Ask for a referral');
+  // A loose one for both, a suggestion, and done with a picture that only they can open.
+  await press('Goals');
+  await advance(1_000);
+  await press('Add something');
+  await press('A to-do');
+  expect(screen.getByText('Tolu will see this.')).toBeTruthy();
+  await type('one small thing', 'Call grandma');
+  await press('Save');
+  expect((await theirs()).loose.todos).toMatchObject([{ words: 'Call grandma', state: 'open' }]);
+  await tolu.suggest((await theirs()).goals[0].id, 'Ask for a referral');
   await advance(15_000);
-  expect(screen.getByText('Tolu suggested')).toBeTruthy();
+  expect(screen.getByText('Tolu suggested for Get a job')).toBeTruthy();
   await press('Add: Ask for a referral');
-  expect(screen.getByText('2 to go and the week is yours')).toBeTruthy();
-
-  // Done, with a picture that only the two of them can open.
-  await press('I did it: Fix my resume');
+  await press('I did it: Call grandma');
   await press('Choose a picture');
   await press('Tell Tolu');
   expect(screen).toHavePathname('/goals');
-  expect(screen.getByLabelText('Fix my resume, waiting for Tolu')).toBeTruthy();
-  const [waiting] = (await tolu.getGoals()).theirs!.goals[0].todos;
+  const [waiting] = (await theirs()).loose.todos;
   expect(waiting).toMatchObject({ state: 'waiting', proof: expect.any(String) });
   expect(await tolu.see(waiting.proof!)).not.toBeNull();
   await tolu.move(waiting.id, 'check_off', waiting.said_at);
   await advance(15_000);
-  expect(screen.getByLabelText('Fix my resume, Tolu checked it')).toBeTruthy();
+  expect(screen.getByLabelText('Call grandma, Tolu checked it')).toBeTruthy();
+
+  // Moving a shown one keeps it shown. Moving a private one into a shown goal keeps it private.
+  const wordsIn = async () => (await theirs()).goals[0].todos.map(({ words }) => words);
+  await press('Old secret, only you see this');
+  await press('Get a job');
+  expect(screen.getByText('Only you see this.')).toBeTruthy();
+  await press('Save');
+  expect(await wordsIn()).toEqual(['Fix my resume', 'Ask for a referral']);
+  await press('Long term, 0 of 1 goals reached');
+  await press('Get a job, 0 of 3 this week');
+  await press('Fix my resume, to do, by Friday');
+  await press('no, just this week');
+  await press('Save');
+  expect(await wordsIn()).toEqual(['Ask for a referral']);
+  expect((await theirs()).loose.todos).toMatchObject([
+    { words: 'Call grandma' },
+    { words: 'Fix my resume' },
+  ]);
+
+  // Reached.
+  await press('I reached this goal');
+  expect(screen.getByLabelText('You got there!')).toBeTruthy();
+  expect(await theirs()).toMatchObject({ goals: [], reached: [{ title: 'Get a job' }] });
 
   // Apart again.
   await tolu.unpair();
   const alone = await tolu.getGoals();
   expect(alone.theirs).toBeNull();
-  expect(JSON.stringify(alone)).not.toContain('Get a job');
+  expect(JSON.stringify(alone)).not.toMatch(/Get a job|Call grandma|Long term/);
   expect(await tolu.see(waiting.proof!)).toBeNull();
   await advance(15_000);
-  expect(screen.getByText('Get a job')).toBeTruthy();
+  await press('Back');
+  expect(screen.getByLabelText('Get a job, you got there!')).toBeTruthy();
+  await press('Back');
   expect(screen.queryByLabelText('You')).toBeNull();
   expect(screen.queryByText(/Tolu/)).toBeNull();
   expect(screen.queryByText(ERROR_MESSAGES.unexpected)).toBeNull();
@@ -148,10 +198,10 @@ it('goes from a goal alone to one that two people share, and back', async () => 
 it('keeps the newest words when the reply to an earlier try was lost', async () => {
   const tolu = await pairUp(1);
   const back = loseReplyTo('add_todo');
-  await press('Add a to-do');
-  await type('One small thing', 'call Bob');
+  await press('add a to-do');
+  await type('one small thing', 'call Bob');
   await press('Save');
-  await type('One small thing', 'call Alice');
+  await type('one small thing', 'call Alice');
   await press('Save');
   back();
   const words = async () => (await tolu.getGoals()).theirs!.goals[0].todos.map((todo) => todo.words);
@@ -159,12 +209,16 @@ it('keeps the newest words when the reply to an earlier try was lost', async () 
 
   await tolu.addGoal('Save money');
   await advance(16_000);
+  await press('Goals');
+  await advance(1_000);
   await press('Tolu');
+  await press('This year, 0 of 1 goals reached');
+  await press('Save money, no to-dos this week');
   await press('Suggest');
   const backAgain = loseReplyTo('suggest_todo');
-  await type('One small thing', 'idea one');
+  await type('one small thing', 'idea one');
   await press('Suggest');
-  await type('One small thing', 'idea two');
+  await type('one small thing', 'idea two');
   await press('Suggest');
   backAgain();
   expect(screen.getByText('Suggested.')).toBeTruthy();
@@ -174,8 +228,8 @@ it('keeps the newest words when the reply to an earlier try was lost', async () 
 
 it('never leaves a removed picture with the other person', async () => {
   const tolu = await pairUp(2);
-  await press('Add a to-do');
-  await type('One small thing', 'Fix my resume');
+  await press('add a to-do');
+  await type('one small thing', 'Fix my resume');
   await press('Save');
   await press('I did it: Fix my resume');
   await press('Choose a picture');
@@ -186,7 +240,7 @@ it('never leaves a removed picture with the other person', async () => {
   await press('Remove the picture');
   await press('Tell Tolu');
   back();
-  expect(screen).toHavePathname('/goals');
+  expect(screen).toHavePathname('/goals/goal');
   expect((await tolu.getGoals()).theirs!.goals[0].todos[0]).toMatchObject({ state: 'waiting', proof: null });
 }, 120_000);
 
@@ -195,12 +249,9 @@ it('shows a new week to someone solo', async () => {
   await signUpOnScreen('Ada', 'ada-3@example.com');
   await press('Back');
   await press('Goals');
-  await fireEvent.press(screen.getAllByLabelText('Add a goal')[0]);
-  await settle();
-  await type('What do you want to get done?', 'Read more');
-  await press('Save');
-  await press('Add a to-do');
-  await type('One small thing', '10 pages');
+  await addGoal('Read more');
+  await press('add a to-do');
+  await type('one small thing', '10 pages');
   await press('Save');
   await press('Done: 10 pages');
   await server.db.query("update public.todos set done_at = done_at - interval '7 days'");
