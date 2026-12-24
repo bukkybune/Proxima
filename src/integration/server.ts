@@ -56,6 +56,8 @@ export class TestServer {
   async answer(path: string, init: RequestInit): Promise<Response> {
     if (path.startsWith('/storage/v1/object/pictures/')) return this.upload(path.slice(28), init);
     const body = init.body ? JSON.parse(String(init.body)) : {};
+    if (path === '/storage/v1/object/pictures') return this.remove(body, init);
+    if (path === '/storage/v1/object/sign/pictures') return this.signSeveral(body, init);
     if (path.startsWith('/storage/v1/object/sign/pictures/')) {
       return init.method === 'POST' ? this.sign(path.slice(33), body, init) : this.download(path);
     }
@@ -164,6 +166,36 @@ export class TestServer {
     const address = `/object/sign/pictures/${name}?token=${randomUUID()}`;
     this.signed.set(address, { name, expiresAt: this.now() + expiresIn * 1000 });
     return json(200, { signedURL: address });
+  }
+
+  private async signSeveral(
+    { expiresIn, paths }: { expiresIn: number; paths: string[] },
+    init: RequestInit
+  ) {
+    const links = [];
+    for (const path of paths) {
+      const reply = await this.sign(path, { expiresIn }, init);
+      const { signedURL = null, message = null } = await reply.json();
+      links.push({ path, signedURL, error: message });
+    }
+    return json(200, links);
+  }
+
+  /** Answers with the files that really went. The others are left out, without an error. */
+  private async remove({ prefixes }: { prefixes: string[] }, init: RequestInit) {
+    const gone = await this.query<{ name: string }>(
+      this.tokenOf(init),
+      "delete from storage.objects where bucket_id = 'pictures' and name = any($1) returning name",
+      [prefixes],
+      'storage.object.delete_many'
+    );
+    for (const { name } of gone) this.files.delete(name);
+    return json(200, gone);
+  }
+
+  /** What is still in the bucket. */
+  get fileNames(): string[] {
+    return [...this.files.keys()];
   }
 
   private download(path: string) {

@@ -124,7 +124,7 @@ const SOLO_ONLY = ['/pair', '/enter-code'];
 const GOAL_SCREENS = ['/edit-list', '/edit-goal'];
 
 describe.each([
-  ['a guest', null, [...EVERYONES, ...GUESTS_ONLY], [...SOLO_ONLY, ...GOAL_SCREENS, '/edit-todo', '/did-it', '/todo', '/settings', '/picture/them']],
+  ['a guest', null, [...EVERYONES, ...GUESTS_ONLY], [...SOLO_ONLY, ...GOAL_SCREENS, '/edit-todo', '/did-it', '/todo', '/memory', '/settings', '/picture/them']],
   [
     'someone solo',
     unpaired(),

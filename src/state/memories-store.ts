@@ -172,7 +172,7 @@ export class MemoriesStore {
       this.handlers.onSessionEnded();
     } else if (!this.snapshot.entries) {
       this.set({ loadError: reply.error });
-    } else if (before === this.snapshot.next) {
+    } else if (before !== null && before === this.snapshot.next) {
       this.set({ moreError: reply.error });
     }
   }
