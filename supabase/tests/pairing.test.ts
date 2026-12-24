@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { PGlite } from '@electric-sql/pglite';
 
-import type { PairingErrorCode } from '../../src/types/pairing';
+import { NEEDED_DATABASE_LEVEL, type PairingErrorCode } from '../../src/types/pairing';
 import {
   count,
   createInvite,
@@ -19,6 +19,7 @@ import {
 const CODE = /^[2-9FHKLMRWXY]{8}$/;
 const NOBODYS_CODE = '22222222';
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/;
+const level = NEEDED_DATABASE_LEVEL;
 const goals_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const failure = (error: PairingErrorCode) => ({ ok: false, error });
 const partner = (display_name: string) => ({ display_name, mood: null, picture: null });
@@ -73,7 +74,7 @@ describe('get_my_status', () => {
   it('has the exact shape when there is nothing to show', async () => {
     expect(await getMyStatus(db, ada)).toEqual({
       ok: true,
-      data: { me: me('Ada'), pair: null, invite: null, goals_version },
+      data: { me: me('Ada'), pair: null, invite: null, level, goals_version },
     });
   });
 
@@ -85,6 +86,7 @@ describe('get_my_status', () => {
         me: me('Ada'),
         pair: null,
         invite: { code, expires_at: expect.stringMatching(ISO_TIME) },
+        level,
         goals_version,
       },
     });
@@ -107,6 +109,7 @@ describe('create_invite', () => {
         me: me('Ada'),
         pair: null,
         invite: { code: expect.stringMatching(CODE), expires_at: expect.stringMatching(ISO_TIME) },
+        level,
         goals_version,
       },
     });
@@ -174,6 +177,7 @@ describe('redeem_invite', () => {
         me: me('Tolu'),
         pair: { paired_at: expect.stringMatching(ISO_TIME), partner: partner('Ada') },
         invite: null,
+        level,
         goals_version,
       },
     });
@@ -184,6 +188,7 @@ describe('redeem_invite', () => {
         me: me('Ada'),
         pair: { paired_at: dataOf(result).pair!.paired_at, partner: partner('Tolu') },
         invite: null,
+        level,
         goals_version,
       },
     });
@@ -336,7 +341,7 @@ describe('unpair', () => {
     await pairUp(db, zoe, yemi);
     expect(await unpair(db, ada)).toEqual({
       ok: true,
-      data: { me: me('Ada'), pair: null, invite: null, goals_version },
+      data: { me: me('Ada'), pair: null, invite: null, level, goals_version },
     });
     expect(dataOf(await getMyStatus(db, tolu)).pair).toBeNull();
     expect(await unpair(db, tolu)).toEqual(failure('not_paired'));

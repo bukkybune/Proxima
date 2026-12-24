@@ -27,6 +27,7 @@ const TABLES = [
   'forgotten_uploads',
   'goals',
   'invite_codes',
+  'lists',
   'moods',
   'pair_members',
   'pairs',
@@ -227,33 +228,49 @@ describe('privacy', () => {
     'answer_suggestion(null, true)',
     'start_proof(null)',
     "move_todo(null, 'undo', null, null)",
+    "add_list(null, 'x')",
+    "edit_list(null, 'x')",
+    'remove_list(null)',
+    "add_list_goal(null, null, 'x', null)",
+    "save_goal(null, 'x', null)",
+    "add_week_todo(null, 'x', null, null)",
+    "save_todo(null, 'x', null, null)",
+    "suggest_week_todo(null, 'x', null, null)",
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the eighteen functions, each set up as the contract says', async () => {
+  it('exposes exactly the twenty-six functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
     const setup = { definer: true, config: ['search_path=""'] };
     const names = [
       'add_goal',
+      'add_list',
+      'add_list_goal',
       'add_todo',
+      'add_week_todo',
       'answer_suggestion',
       'change_goal',
       'create_invite',
       'edit_goal',
+      'edit_list',
       'edit_todo',
       'finish_picture',
       'get_goals',
       'get_my_status',
       'move_todo',
       'redeem_invite',
+      'remove_list',
       'remove_todo',
+      'save_goal',
+      'save_todo',
       'set_mood',
       'start_picture',
       'start_proof',
       'suggest_todo',
+      'suggest_week_todo',
       'unpair',
     ];
     expect(rows).toEqual(
