@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { Tape, type TapeProps } from '@/components/paper';
 import { FIXED_TEXT, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
+import { pictureShape } from '@/lib/picture-files';
 
 type TapedPictureProps = {
   /** Without one it is still on its way, or was refused. */
@@ -35,7 +36,9 @@ export function TapedPicture({
 }: TapedPictureProps) {
   const { at } = useBoard();
   const isWhole = height === undefined;
-  const shape = useShape(isWhole ? uri : null);
+  const known = useShape(uri, isWhole);
+  const shape = known ?? USUAL_SHAPE;
+  const isFitted = isWhole && known === null;
   // A tall picture gets narrower paper, so that all of it fits on the screen.
   const inside = Math.min(width - 2 * EDGE, isWhole ? TALLEST * shape : Infinity);
   const size = { width: at(inside), height: at(height ?? inside / shape) };
@@ -52,11 +55,11 @@ export function TapedPicture({
         <Image
           testID="taped-picture"
           source={{ uri }}
-          resizeMode="cover"
+          resizeMode={isFitted ? 'contain' : 'cover'}
           // Decoded at the size it is shown, or many of them would fill a small phone's memory.
           resizeMethod="resize"
           fadeDuration={0}
-          style={[styles.picture, size]}
+          style={[styles.picture, isFitted && styles.fitted, size]}
         />
       ) : (
         <View style={[styles.picture, styles.empty, size]}>{children}</View>
@@ -91,24 +94,13 @@ const USUAL_SHAPE = 4 / 3;
 /** On the board, for a whole picture. */
 const TALLEST = 340;
 
-/** Width over height. */
-function useShape(uri: string | null | undefined): number {
-  const [shape, setShape] = useState(USUAL_SHAPE);
-  useEffect(() => {
-    if (!uri) return;
-    let isHere = true;
-    Image.getSize(
-      uri,
-      (width, height) => {
-        if (isHere && width > 0 && height > 0) setShape(width / height);
-      },
-      () => {}
-    );
-    return () => {
-      isHere = false;
-    };
-  }, [uri]);
-  return shape;
+/** Width over height. Null when the paper was here first: it keeps its size, and the picture fits in. */
+function useShape(uri: string | null | undefined, isWhole: boolean): number | null {
+  const [isPaperFirst] = useState(!uri);
+  return useMemo(
+    () => (isWhole && uri && !isPaperFirst ? pictureShape(uri) : null),
+    [isPaperFirst, isWhole, uri]
+  );
 }
 
 const styles = StyleSheet.create({
@@ -122,6 +114,7 @@ const styles = StyleSheet.create({
     }),
   },
   picture: { borderRadius: 2, backgroundColor: colors.pink },
+  fitted: { backgroundColor: colors.white },
   empty: { alignItems: 'center', justifyContent: 'center' },
   caption: { marginTop: 4, fontFamily: fonts.hand, color: colors.ink },
   note: { fontFamily: fonts.hand },

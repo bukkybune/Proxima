@@ -1,19 +1,27 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import {
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+  type RefreshControlProps,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EmptyHeart, MEMORIES_SCENE, MemoriesScene } from '@/components/drawing';
+import { ClosingDoodles, EmptyHeart, MEMORIES_SCENE, MemoriesScene } from '@/components/drawing';
 import { MemoryPiece } from '@/components/memory-pieces';
 import { PageTitle } from '@/components/page';
 import { TapedPicture } from '@/components/taped-picture';
 import { GAP, HAND_LINE, colors, fonts, useBoard, useTextSize } from '@/components/theme';
 import { AppText, Button, StatusBarOn } from '@/components/ui';
-import { dayOf } from '@/lib/dates';
 import { memoryRows, type MemoryRow } from '@/lib/memory-rows';
 import { useFreshMemories, useMemories } from '@/state/memories';
+import { NearRows } from '@/state/near-rows';
 import { useSession } from '@/state/session';
 import { useSharing } from '@/state/sharing';
+import { useToday } from '@/state/today';
 import type { Memory } from '@/types/memories';
 import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
 
@@ -42,13 +50,14 @@ function GuestMemories() {
 
 function SignedInMemories() {
   const router = useRouter();
-  const { entries, loadError, store } = useMemories();
+  const { entries, loadError, pullError, store } = useMemories();
+  const refreshControl = usePull();
   useFreshMemories();
 
   if (entries && entries.length > 0) return <Scrapbook entries={entries} />;
   if (entries) {
     return (
-      <Page>
+      <Page refreshControl={refreshControl} error={pullError}>
         <Empty text="Your pictures and moods will gather here.">
           <Button
             kind="main"
@@ -72,13 +81,39 @@ function SignedInMemories() {
   );
 }
 
-function LoadFailed({ error, onRetry }: { error: ErrorCode; onRetry: () => void }) {
+/** For the list and for the empty page. */
+function usePull() {
+  const { top } = useSafeAreaInsets();
+  const { store } = useMemories();
+  const { pictures } = useSharing();
+  const [isPulled, setIsPulled] = useState(false);
+
+  async function pull() {
+    setIsPulled(true);
+    pictures.retry();
+    await store.pull();
+    setIsPulled(false);
+  }
+
+  return (
+    <RefreshControl
+      refreshing={isPulled}
+      onRefresh={() => void pull()}
+      progressViewOffset={top}
+      colors={[colors.onion]}
+      tintColor={colors.onion}
+    />
+  );
+}
+
+/** Without a retry, they can simply do again what they did. */
+function LoadFailed({ error, onRetry }: { error: ErrorCode; onRetry?: () => void }) {
   return (
     <View style={styles.message}>
       <AppText accessibilityRole="alert" style={styles.line}>
         {ERROR_MESSAGES[error]}
       </AppText>
-      <Button title="Try again" onPress={onRetry} />
+      {onRetry ? <Button title="Try again" onPress={onRetry} /> : null}
     </View>
   );
 }
@@ -97,26 +132,25 @@ function SlowLoading() {
 
 /** Text this much larger leaves no room for things beside each other. */
 const NARROW_FROM = 1.3;
-/** How many screens above and below the one showing are kept ready. */
-const SCREENS_READY = 1.5;
+/** How many screens above and below the one showing are kept ready, as paper without pictures. */
+const SCREENS_READY = 5;
+const VISIBLE = { itemVisiblePercentThreshold: 1, minimumViewTime: 0 };
 
 function Scrapbook({ entries }: { entries: Memory[] }) {
-  const { top } = useSafeAreaInsets();
   const { at } = useBoard();
   const isNarrow = useTextSize() >= NARROW_FROM;
-  const { store, moreError } = useMemories();
-  const { pictures } = useSharing();
-  const [isPulled, setIsPulled] = useState(false);
+  const { store, moreError, pullError } = useMemories();
+  const refreshControl = usePull();
   const [scene, setScene] = useState(0);
-  const today = dayOf();
+  const [near] = useState(() => new NearRows());
+  const today = useToday();
   const rows = useMemo(() => memoryRows(entries, today, isNarrow), [entries, isNarrow, today]);
-
-  async function pull() {
-    setIsPulled(true);
-    pictures.retry();
-    await store.startOver();
-    setIsPulled(false);
-  }
+  useLayoutEffect(() => near.setRows(rows.map(({ key }) => key)), [near, rows]);
+  const onVisible = useCallback(
+    ({ viewableItems }: { viewableItems: { key: string }[] }) =>
+      near.setVisible(viewableItems.map(({ key }) => key)),
+    [near]
+  );
 
   return (
     <View style={styles.page}>
@@ -124,33 +158,30 @@ function Scrapbook({ entries }: { entries: Memory[] }) {
       <FlatList
         testID="memories"
         data={rows}
-        renderItem={({ item }: { item: MemoryRow }) => <MemoryPiece row={item} />}
-        // Pictures are heavy: only those on and near the screen are there at all.
+        renderItem={({ item }: { item: MemoryRow }) => <MemoryPiece row={item} near={near} />}
+        viewabilityConfig={VISIBLE}
+        onViewableItemsChanged={onVisible}
         windowSize={2 * SCREENS_READY + 1}
         initialNumToRender={6}
-        maxToRenderPerBatch={3}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={16}
         // The background is taller than the title that it hangs on.
         removeClippedSubviews={false}
-        scrollEventThrottle={100}
+        scrollEventThrottle={50}
         onScroll={({ nativeEvent }) =>
           setScene(Math.max(0, Math.floor(nativeEvent.contentOffset.y / at(MEMORIES_SCENE))))
         }
-        onEndReachedThreshold={SCREENS_READY}
+        onEndReachedThreshold={2}
         onEndReached={() => void store.loadMore()}
-        refreshControl={
-          <RefreshControl
-            refreshing={isPulled}
-            onRefresh={() => void pull()}
-            progressViewOffset={top}
-            colors={[colors.onion]}
-            tintColor={colors.onion}
-          />
-        }
-        ListHeaderComponent={<Header scene={scene} />}
+        refreshControl={refreshControl}
+        ListHeaderComponent={<Header scene={scene} error={pullError} />}
         ListFooterComponent={
-          moreError ? (
-            <LoadFailed error={moreError} onRetry={() => void store.loadMore()} />
-          ) : undefined
+          <>
+            {moreError ? (
+              <LoadFailed error={moreError} onRetry={() => void store.loadMore()} />
+            ) : null}
+            <ClosingDoodles />
+          </>
         }
         contentContainerStyle={styles.scroll}
       />
@@ -158,29 +189,44 @@ function Scrapbook({ entries }: { entries: Memory[] }) {
   );
 }
 
+type HeaderProps = { scene?: number; error?: ErrorCode | null };
+
 /** The title, and behind everything the drawing that repeats down the page. */
-function Header({ scene = 0, isCalm }: { scene?: number; isCalm?: boolean }) {
+function Header({ scene = 0, error }: HeaderProps) {
   const { top } = useSafeAreaInsets();
   const { at } = useBoard();
   // The one showing, and those a quick scroll could reach before the next look.
-  const scenes = isCalm ? [0] : [scene - 1, scene, scene + 1, scene + 2].filter((one) => one >= 0);
+  const scenes = [scene - 1, scene, scene + 1, scene + 2].filter((one) => one >= 0);
   return (
-    <View style={{ paddingTop: top + at(15), paddingLeft: at(22), paddingBottom: at(12) }}>
+    <View style={{ paddingTop: top + at(15), paddingBottom: at(12) }}>
       {scenes.map((one) => (
-        <MemoriesScene key={one} isCalm={isCalm} top={top + one * at(MEMORIES_SCENE)} />
+        <MemoriesScene key={one} hasHeart={one === 0} top={top + one * at(MEMORIES_SCENE)} />
       ))}
-      <PageTitle title="Memories" color={colors.ink} underline={colors.onion} />
+      <View style={{ paddingLeft: at(22) }}>
+        <PageTitle title="Memories" color={colors.ink} underline={colors.onion} />
+      </View>
+      {error ? <LoadFailed error={error} /> : null}
     </View>
   );
 }
 
+type PageProps = {
+  refreshControl?: ReactElement<RefreshControlProps>;
+  error?: ErrorCode | null;
+  children: ReactNode;
+};
+
 /** The same page, when there is no list on it. */
-function Page({ children }: { children: ReactNode }) {
+function Page({ refreshControl, error, children }: PageProps) {
   return (
     <View style={styles.page}>
       <StatusBarOn background="light" />
-      <ScrollView bounces={false} contentContainerStyle={styles.scroll}>
-        <Header isCalm />
+      <ScrollView
+        testID="page"
+        bounces={Boolean(refreshControl)}
+        refreshControl={refreshControl}
+        contentContainerStyle={styles.scroll}>
+        <Header error={error} />
         {children}
       </ScrollView>
     </View>
@@ -201,6 +247,7 @@ function Empty({ text, children }: { text: string; children: ReactNode }) {
       </TapedPicture>
       <AppText style={[styles.line, styles.center, { maxWidth: at(300), paddingTop: at(16) }]}>{text}</AppText>
       <View style={styles.actions}>{children}</View>
+      <ClosingDoodles />
     </View>
   );
 }
