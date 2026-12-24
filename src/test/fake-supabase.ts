@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import type { Goal, Goals, GoalsSide, List, Todo } from '@/types/goals';
+import type { MemoriesPage, Memory } from '@/types/memories';
 import { NEEDED_DATABASE_LEVEL, type PairingStatus } from '@/types/pairing';
 
 /** Stands in for `@/lib/supabase`: jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase')) */
@@ -18,6 +19,8 @@ let authListeners: AuthListener[] = [];
 export const bucket = {
   upload: jest.fn<Promise<{ error: unknown }>, [string, Uint8Array, object]>(),
   createSignedUrl: jest.fn<Promise<{ data: unknown; error: unknown }>, [string, number]>(),
+  createSignedUrls: jest.fn<Promise<{ data: unknown; error: unknown }>, [string[], number]>(),
+  remove: jest.fn<Promise<{ data: unknown; error: unknown }>, [string[]]>(),
 };
 /** What each signed address answers with. */
 export const download = jest.fn<Promise<Uint8Array>, [string]>();
@@ -35,10 +38,14 @@ export const goalsRpc = jest.fn<
   [string, Record<string, string | number | boolean | null>?]
 >();
 
+/** The functions about memories. Apart for the same reason. */
+export const memoriesRpc = jest.fn<Promise<RpcReply>, RpcArgs>();
+
 export const supabase = {
   rpc: new Proxy(jest.fn<Promise<RpcReply>, RpcArgs>(), {
     apply: async (rpc, self, args: RpcArgs) => {
       if (GOAL_FUNCTIONS.test(args[0])) return goalsRpc(...args);
+      if (/memor/.test(args[0])) return memoriesRpc(...args);
       const reply: RpcReply = await Reflect.apply(rpc, self, args);
       const status = (reply?.data as { data?: PairingStatus } | null)?.data;
       if (status?.me) isPaired = Boolean(status.pair);
@@ -107,6 +114,15 @@ export function resetFakes({ session = null }: { session?: FakeSession | null } 
     data: { signedUrl: `https://signed.example/${path}` },
     error: null,
   }));
+  bucket.createSignedUrls.mockReset().mockImplementation(async (paths) => ({
+    data: paths.map((path) => ({
+      path,
+      signedUrl: `https://signed.example/${path}`,
+      error: null,
+    })),
+    error: null,
+  }));
+  bucket.remove.mockReset().mockResolvedValue({ data: [], error: null });
   download.mockReset().mockImplementation(async () => jpeg());
   jest.spyOn(File, 'downloadFileAsync').mockImplementation(async (url, to) => {
     const file = to as File;
@@ -120,6 +136,7 @@ export function resetFakes({ session = null }: { session?: FakeSession | null } 
   goalsRpc.mockReset().mockImplementation(async () =>
     okGoals(goals({ theirs: isPaired ? NO_SIDE : null }))
   );
+  memoriesRpc.mockReset().mockImplementation(async () => ok(memoriesPage([])));
   auth.getSession
     .mockReset()
     .mockImplementation(async () => ({ data: { session: savedSession }, error: null }));
@@ -148,6 +165,11 @@ export function jpeg(width = 1080, height = 810): Uint8Array<ArrayBuffer> {
   const frame = [0xff, 0xc0, 0x00, 0x0b, 8, ...size, 1, 1, 0x11, 0];
   return new Uint8Array([0xff, 0xd8, ...frame, 0xff, 0xda, 0x00, 0x02, 0x11, 0xff, 0xd9]);
 }
+
+export const memoriesPage = (
+  entries: Memory[],
+  rest: Partial<MemoriesPage> = {}
+): MemoriesPage => ({ entries, next: null, remove: [], gone: [], ...rest });
 
 export const CODE = 'K7M42RXH';
 
@@ -231,7 +253,7 @@ export function okGoals(data: Goals): RpcReply {
   return { data: { ok: true, data }, error: null, status: 200 };
 }
 
-export function ok(data: PairingStatus): RpcReply {
+export function ok(data: PairingStatus | MemoriesPage | { remove: string[] }): RpcReply {
   return { data: { ok: true, data }, error: null, status: 200 };
 }
 

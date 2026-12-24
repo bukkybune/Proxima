@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -19,6 +19,7 @@ const HEART = 270;
 
 export default function NewPicture() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const { at } = useBoard();
   const { status } = usePairingStatus();
   const { savePicture } = useSharing();
@@ -37,7 +38,7 @@ export default function NewPicture() {
         caption: read.words,
         isWanted: () => isHere.current,
       }).finally(() => setIsSending(false));
-      if (!failure && isHere.current) router.dismissTo('/home');
+      if (!failure && isHere.current) router.dismissTo(from === 'memories' ? '/memories' : '/home');
       return failure;
     });
   }

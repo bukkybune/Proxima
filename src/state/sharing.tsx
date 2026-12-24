@@ -43,6 +43,8 @@ type SharingValue = {
   sendProof: (proof: OutgoingProof) => Promise<ErrorCode | null>;
   /** Where a proof is on this phone. Null was refused, undefined is on its way. */
   findProof: (path: string) => string | null | undefined;
+  /** For pictures that are not in a heart or among the goals. */
+  pictures: PictureStore;
   /** After a sign-up that has to be confirmed: only that account may have what is on this phone. */
   waitForEmail: (email: string) => Promise<void>;
 };
@@ -85,7 +87,11 @@ export function SharingProvider({ children }: { children: ReactNode }) {
       side ? [side.loose, ...side.goals, ...side.reached] : []
     );
     const proofs = sides.flatMap(({ todos }) => todos.map(({ proof }) => proof));
-    pictures.sync([...hearts, ...proofs].filter((path) => typeof path === 'string'), goals !== null);
+    pictures.sync(
+      [...hearts, ...proofs].filter((path) => typeof path === 'string'),
+      goals !== null,
+      status.pair?.paired_at ?? null
+    );
   }, [goals, pictures, status]);
 
   // Signing out, chosen or not, leaves nothing for the next person to see.
@@ -176,6 +182,7 @@ export function SharingProvider({ children }: { children: ReactNode }) {
       sendProof: async (proof) =>
         userId ? sendProof(store, goalsStore, pictures, userId, proof) : 'not_signed_in',
       findProof: (path) => uris[path],
+      pictures,
       waitForEmail: (address) => guest.setEmail(tidyEmail(address)).catch(() => {}),
     };
   }, [entry, goalsStore, guest, isMoveWaiting, pendingMood, pictures, ready, status, store, uris, userId]);

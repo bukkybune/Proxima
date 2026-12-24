@@ -24,3 +24,34 @@ export function timeAgo(iso: string, now = Date.now()): string {
   if (passed < 24 * HOUR_MS) return `${Math.floor(passed / HOUR_MS)} hr ago`;
   return formatDate(iso);
 }
+
+const twoDigits = (part: number) => String(part).padStart(2, '0');
+
+/** The phone's own day, as `2026-12-24`, so that days can be compared as they are. */
+export function dayOf(time = Date.now()): string {
+  const date = new Date(time);
+  return [date.getFullYear(), twoDigits(date.getMonth() + 1), twoDigits(date.getDate())].join('-');
+}
+
+/** Days since the first of all. Not thrown off by a day that has 23 or 25 hours. */
+export const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / (24 * HOUR_MS);
+
+export const dayAfter = (day: string): string =>
+  new Date((dayNumber(day) + 1) * 24 * HOUR_MS).toISOString().slice(0, 10);
+
+/** "December 21", with the year if it is not this one. */
+export function formatDay(day: string, today: string): string {
+  const isThisYear = day.slice(0, 4) === today.slice(0, 4);
+  return new Date(dayNumber(day) * 24 * HOUR_MS).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'long',
+    day: 'numeric',
+    year: isThisYear ? undefined : 'numeric',
+  });
+}
+
+export function dayLabel(day: string, today: string): string {
+  const ago = dayNumber(today) - dayNumber(day);
+  if (ago === 0) return 'today';
+  return ago === 1 ? 'yesterday' : formatDay(day, today);
+}

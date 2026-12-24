@@ -34,7 +34,10 @@ const ENTRY = 'proxima.guest.v1';
 function list(folder: Directory): string[] {
   return folder.list().flatMap((item) => ('list' in item ? list(item) : [item.uri]));
 }
-const cacheFiles = () => list(Paths.cache).map((uri) => uri.replace('file:///mock/cache/', ''));
+const cacheFiles = () =>
+  list(Paths.cache)
+    .filter((uri) => uri.endsWith('.jpg'))
+    .map((uri) => uri.replace('file:///mock/cache/', ''));
 const guestFiles = () => list(Paths.document);
 const savedEntry = async () => JSON.parse((await AsyncStorage.getItem(ENTRY)) ?? 'null');
 
@@ -126,11 +129,11 @@ describe('the pictures being shown', () => {
     expect(bucket.createSignedUrl).not.toHaveBeenCalled();
   });
 
-  it('are replaced, and deleted after an unpair', async () => {
+  it('are kept for Memories when a new one comes, and deleted after an unpair', async () => {
     await open();
     says(() => withTheirs('bbbb.jpg'));
     await advance(15_000);
-    expect(cacheFiles()).toEqual(['pictures/user-a/bbbb.jpg']);
+    expect(cacheFiles().sort()).toEqual([FILE, 'pictures/user-a/bbbb.jpg']);
     says(() => unpaired());
     await advance(15_000);
     expect(cacheFiles()).toEqual([]);
