@@ -5,8 +5,8 @@ import { useGoals } from '@/state/goals';
 import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
 
 type Reason = 'gone' | 'changed';
-/** What a change leads to when it works, and what Goals says then. */
-type Outcome = { reason: Reason; note?: string };
+/** What a change leads to when it works. */
+type Outcome = { reason: Reason };
 
 /** After these the change may have worked, and only its reply was lost. */
 const MAY_HAVE_WORKED: ErrorCode[] = ['network', 'unexpected'];
@@ -27,9 +27,11 @@ export function useStillThere(isThere: boolean, reason: Reason | null = 'gone') 
   useEffect(() => {
     if (!isLoaded || isThere || isChanging || hasClosed.current) return;
     hasClosed.current = true;
-    if (reason && own.current?.reason === reason) setNote(own.current.note ?? null, true);
-    else if (reason) setNote(ERROR_MESSAGES[reason], true);
-    router.dismissTo('/goals');
+    const isOwn = reason !== null && own.current?.reason === reason;
+    if (reason && !isOwn) setNote(ERROR_MESSAGES[reason], true);
+    // As they wanted it, so it closes like any other time, unless what is behind it went too.
+    if ((reason === null || (isOwn && reason === 'changed')) && router.canGoBack()) router.back();
+    else router.dismissTo('/goals');
   }, [isChanging, isLoaded, isThere, reason, router, setNote]);
 
   /** `change` gives an error, or null when it worked. Then the screen closes itself. */

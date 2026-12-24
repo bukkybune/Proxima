@@ -30,7 +30,8 @@ describe('authErrorCode', () => {
 it.each([
   [0, 'network'],
   [401, 'not_signed_in'],
-  [404, 'unexpected'],
+  // No such function: the tests run as in development.
+  [404, 'update_database'],
   [500, 'unexpected'],
 ])('turns request status %p into %s', (status, expected) => {
   expect(requestErrorCode(status)).toBe(expected);
