@@ -175,6 +175,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     alignSelf: 'center',
     // So that the day and the time are on two lines.
-    maxWidth: 290,
+    maxWidth: 260,
   },
 });
