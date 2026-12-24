@@ -8,7 +8,7 @@ It builds on [contract.md](contract.md) and [moods-and-pictures.md](moods-and-pi
 
 This file describes how everything works **after slice 4**. "New" marks what slice 4 adds or changes in the database.
 
-**Not here yet, with no button or line in its place:** nudges, notifications, countdowns, the "both up" sign, check-in times, repeating to-dos, hiding a goal again, showing a private loose to-do, sharing a list as a whole, reordering.
+**Not here yet, with no button or line in its place:** nudges, notifications, check-in times, repeating to-dos, hiding a goal again, showing a private loose to-do, sharing a list as a whole, reordering.
 
 ## 1. The rules
 

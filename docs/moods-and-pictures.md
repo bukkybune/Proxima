@@ -4,7 +4,7 @@ Second slice, live. **Its migration has been run: never edit it.** [memories.md]
 
 It builds on [contract.md](contract.md), which still covers accounts, pairing, errors, navigation, screens and polling. Types: `src/types/sharing.ts` and `src/types/emoji.ts`. If something here is wrong or missing, raise it with the architect.
 
-**Not in this slice, with nothing fake in its place:** distance, goals, to-dos, nudges, countdowns, the "both up" sign, widget, notifications, a list of memories, deleting a mood or picture, changing a name.
+**Not here, with nothing fake in its place:** nudges, widget, notifications, changing a name.
 
 ## 1. Data model
 
@@ -330,7 +330,7 @@ The approved boards are `/home/claude/design/*.dc.html`: coordinates, colors, SV
 
 As `HomeFun`, with these changes:
 
-- **Left out:** `2.4 mi`, the to-do row and the goals row. The dashed line stays.
+- **The distance, the countdown and "you're both up"** are in home-extras.md. The dashed line always stays.
 - **The light panel** keeps its wave and holds one row, in the to-do row's place and style: "How are you?" / "Any emoji and a few words", button "Write", to `/mood`. Errors from a quick mood show under it.
 - **Own heart with no picture:** white frame, pink inside, "Add a picture" in Patrick Hand. **The other person's:** the same, saying "No picture yet".
 - **No mood:** no badge. **No words:** just the name. The person's own words take up to 3 lines, the other person's 4.

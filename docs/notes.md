@@ -27,7 +27,7 @@ It builds on [contract.md](contract.md) and [moods-and-pictures.md](moods-and-pi
 
 ## 2. Data model
 
-One new migration, `supabase/migrations/20261227000000_notes.sql`, database level 6. The five before it **have been run live: never edit them**. Pasted whole, all or nothing. It changes no existing value.
+`supabase/migrations/20261227000000_notes.sql`, database level 6, and `20261228000000_sealed_times.sql`, level 7. **Both have been run live: never edit them**, like those before. Pasted whole, all or nothing. It changes no existing value.
 
 ```sql
 -- pair_id is the pair a note was written in. No foreign key on purpose, as in public.moods. Notes
