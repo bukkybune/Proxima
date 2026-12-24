@@ -213,7 +213,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 1. Lock the caller's profile `for no key update`. No row: `not_signed_in`.
 2. Lock the goal, to-do or suggestion, then read its state **after** the wait, in a new statement. Always in the order profile, goal, to-do.
 3. **`gone`** means missing, someone else's, finished, or not shown to the caller. All look the same, so nobody can test ids.
-4. **A retry of something that worked** returns the goals and changes nothing. `p_id` is made on the phone; a null one gets a random id. An existing row with that id that belongs to the caller is a success; one that belongs to anyone else is `gone`, also when it appears at the same moment. A to-do and a suggestion never share an id, except a suggestion and the to-do it became: any other clash is `gone`.
+4. **A retry of something that worked** returns the goals and changes nothing. `p_id` is made on the phone; a null one gets a random id. An existing row with that id that belongs to the caller is a success; one that belongs to anyone else is `gone`, also when it appears at the same moment. A to-do and a suggestion never share an id, except a suggestion and the to-do it became: any other clash is `gone`. The one exception is `suggest_todo`, below.
 5. Words go through `private.clean_text`, with the 4,000 byte check first. Empty: `text_missing`. Over 60 characters: `text_too_long`. A day outside 1 to 7 is saved as null.
 
 ### Goals
@@ -250,7 +250,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 
 ### Suggestions
 
-- **`suggest_todo`:** on the other person's shown, active goal. Lock that goal `for key share`, so that removing it at the same moment gives `gone` and not a raised error. Do the same in `add_todo`. First delete the caller's suggestions from other pairs, and those answered over 24 hours ago. The same id again, while unanswered, updates the words and day; with the same words and day that is simply a retry.
+- **`suggest_todo`:** on the other person's shown, active goal. Lock that goal `for key share`, so that removing it at the same moment gives `gone` and not a raised error. Do the same in `add_todo`. First delete the caller's suggestions from other pairs, and those answered over 24 hours ago. The same id again, while unanswered, updates the words and day; with the same words and day that is simply a retry. Changing one that was already answered, is on a finished goal, or belongs to an ended pair gives `gone`, and so does the same id with another goal.
 - **`answer_suggestion`:** own active goal and the current pair only. Yes adds a to-do **with the suggestion's id**, `pair_id` and `from_pair_id` set to the pair. Both answers set `answered_at`. Only the same answer again is a retry; the other one is `gone`. The other person is not told about a No.
 
 ### Limits
