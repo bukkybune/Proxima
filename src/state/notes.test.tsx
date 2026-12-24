@@ -618,6 +618,20 @@ describe('sealing', () => {
     expect(isOff('Later month')).toBe(true);
   });
 
+  it('takes the last minutes of the last day, also with a leap day in between', async () => {
+    jest.setSystemTime(new Date(2027, 11, 24, 0, 1));
+    await open('/write-note?seal=1');
+    for (let i = 0; i < 12; i += 1) await press('Later month');
+    await press('December 24, 2028');
+    await press('AM');
+    await step('Hour up');
+    await step('Hour up');
+    await step('Minutes down');
+    expect(shown()).toEqual(['11', '55', 'PM']);
+    expect(alertText()).toBeNull();
+    expect(label('Seal it')).toBeTruthy();
+  });
+
   it('starts today in a few minutes, and keeps a time that was set', async () => {
     await open('/write-note?seal=1');
     await press('December 24');

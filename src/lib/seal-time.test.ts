@@ -1,7 +1,6 @@
 import {
   firstTime,
   hourAfter,
-  isTooFar,
   minutesAfter,
   momentOf,
   otherHalf,
@@ -107,11 +106,5 @@ describe('the moment', () => {
   it('is what this phone shows', () => {
     const shown = new Date(momentOf('2027-02-14', at(15, 5)));
     expect([shown.getDate(), shown.getHours(), shown.getMinutes()]).toEqual([14, 15, 5]);
-  });
-
-  it('can be at most 366 days ahead', () => {
-    const now = Date.parse('2027-03-01T12:00:00Z');
-    expect(isTooFar(Date.parse('2028-03-01T12:00:00Z'), now)).toBe(false);
-    expect(isTooFar(Date.parse('2028-03-01T12:05:00Z'), now)).toBe(true);
   });
 });
