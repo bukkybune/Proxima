@@ -18,13 +18,11 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { settle, skipSignIn } from '@/test/helpers';
+import { press, settle, skipSignIn } from '@/test/helpers';
 import type { Goals, GoalsSide, Todo } from '@/types/goals';
 import type { PairingStatus } from '@/types/pairing';
 
 export const PATH = 'proof.jpg';
-export const JOB = '/goals/goal?id=goal-Get-a-job&of=me';
-export const MONEY = '/goals/goal?id=goal-Save-money&of=them';
 export const LIST_PAGE = `/goals/list?id=${LIST.id}&of=me`;
 
 /** What the server has now. A test changes it between calls. */
@@ -95,4 +93,10 @@ export async function open(url = '/goals', isGuest = false) {
   await renderRouter('./src/app', { initialUrl: url });
   await settle();
   if (isGuest) await skipSignIn(url);
+}
+
+/** Tolu's side of Goals. */
+export async function openTheirs() {
+  await open();
+  await press('Tolu');
 }

@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, testRouter } from 'expo-router/testing-library';
-import { BackHandler } from 'react-native';
+import { AccessibilityInfo, Alert, BackHandler } from 'react-native';
 
 import {
   LIST,
@@ -13,7 +13,6 @@ import {
   type RpcReply,
 } from '@/test/fake-supabase';
 import {
-  JOB,
   LIST_PAGE,
   PATH,
   becomeSolo,
@@ -23,6 +22,7 @@ import {
   looseOf,
   money,
   open,
+  openTheirs,
   sent,
   server,
   startGoals,
@@ -35,6 +35,13 @@ jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
 beforeEach(startGoals);
 
+/** The words of the to-dos on the trail, from the top. */
+const rowsShown = () =>
+  screen.queryAllByTestId(/^row-/).map(({ props }) => String(props.testID).slice('row-'.length));
+
+const many = (count: number, name: string, part: Partial<Todo> = {}) =>
+  Array.from({ length: count }, (_, i) => todoOf(`${name} ${i + 1}`, part));
+
 /** Holds an answer back, so that what the app made up can be put in it. */
 function hold(name: string) {
   const reply = pending<RpcReply>();
@@ -45,7 +52,7 @@ function hold(name: string) {
   };
 }
 
-describe('just this week', () => {
+describe('the to-dos', () => {
   type Row = [string, Partial<Todo>, string, string | null, string | null, string];
   const byThem = { state: 'done', checked_by: 'them' } as const;
   const alone = { state: 'done', checked_by: 'me', shared: false } as const;
@@ -105,14 +112,73 @@ describe('just this week', () => {
     expect(screen).toHavePathname('/todo');
   });
 
-  it('asks for something small when there is nothing', async () => {
+  it('are all on one trail: done, waiting, open, whatever they are for', async () => {
+    const reached = goalOf('Move out', [todoOf('Pack', { state: 'done', checked_by: 'me' })]);
+    const loose = looseOf(todoOf('Call'), todoOf('Sing', { state: 'done' })).loose;
+    changeGoals({ mine: { ...sideOf(job()), loose, reached: [reached], done: 3, total: 6 } });
     await open();
-    expect(screen.getByText('Something small for this week?')).toBeTruthy();
+    expect(screen.getByText('my to-dos')).toBeTruthy();
+    const words = ['Sing', 'Fix my resume', 'Pack', 'Send it', 'Call', 'Message a recruiter'];
+    expect(rowsShown()).toEqual(words);
+    expect(screen.getByText('3 to go and the week is yours')).toBeTruthy();
+    // Nothing can be changed under a reached goal.
+    expect(screen.queryByLabelText('Undo: Pack')).toBeNull();
+    const line = screen.getByText('by Friday, for Get a job');
+    expect(line.props.numberOfLines).toBe(2);
+    await press('Tolu');
+    expect(screen.getByText("Tolu's to-dos")).toBeTruthy();
+    expect(screen.getByText('by Sunday, for Save money')).toBeTruthy();
+  });
+
+  it('do not bury the lists, and hide what is done first', async () => {
+    const done = many(3, 'Done', { state: 'done', checked_by: 'me', shared: false });
+    changeGoals({ mine: looseOf(...done, ...many(6, 'Open', { shared: false })) });
+    await open();
+    const open6 = many(6, 'Open').map(({ words }) => words);
+    expect(rowsShown()).toEqual(open6);
+    // One that is checked off now stays, with its undo.
+    const [first, ...rest] = many(6, 'Open', { shared: false });
+    const checked = { ...first, state: 'done', checked_by: 'me' } as const;
+    changeGoals({ mine: looseOf(...done, checked, ...rest) });
+    await press('Done: Open 1');
+    expect(screen.getByLabelText('Undo: Open 1')).toBeTruthy();
+    await press('see all 9');
+    expect(rowsShown()).toHaveLength(9);
+    expect(screen.queryByLabelText(/^see all/)).toBeNull();
+    // The Goals tab starts over.
+    await press('Goals');
+    expect(rowsShown()).toHaveLength(6);
+  });
+
+  it('are all there up to eight', async () => {
+    changeGoals({ mine: looseOf(...many(8, 'Open')) });
+    await open();
+    expect(rowsShown()).toHaveLength(8);
+    expect(screen.queryByLabelText(/^see all/)).toBeNull();
+  });
+
+  it('never hide one that waits for this person', async () => {
+    const waiting = many(7, 'Waiting', { state: 'waiting' });
+    changeGoals({ theirs: looseOf(...waiting, ...many(4, 'Open')) });
+    await openTheirs();
+    expect(rowsShown()).toEqual(waiting.map(({ words }) => words));
+    // One of the hidden ones is said to be done.
+    const [first, ...rest] = many(4, 'Open');
+    changeGoals({ theirs: looseOf(...waiting, { ...first, state: 'waiting' }, ...rest) });
+    await advance(15_000);
+    expect(screen.getByLabelText('Check off: Open 1')).toBeTruthy();
+    expect(screen.getByLabelText('see all 11')).toBeTruthy();
+  });
+
+  it('asks for something small when there is nothing', async () => {
+    changeGoals({ mine: sideOf(), theirs: sideOf() });
+    await open();
+    expect(screen.getByText('Something small to start with?')).toBeTruthy();
     await press('add a to-do');
     expect(screen).toHavePathname('/edit-todo');
     await press('Back');
     await press('Tolu');
-    expect(screen.getByText('Nothing here this week')).toBeTruthy();
+    expect(screen.getByText('Nothing here yet.')).toBeTruthy();
     expect(screen.queryByLabelText('add a to-do')).toBeNull();
   });
 });
@@ -129,7 +195,7 @@ describe('the lists', () => {
     expect(screen.getByText('no goals yet')).toBeTruthy();
     await press('My goals, 1 of 2 goals reached');
     expect(screen).toHavePathname('/goals/list');
-    expect(screen.getByLabelText('Get a job, 1 of 3 this week')).toBeTruthy();
+    expect(screen.getByLabelText('Get a job')).toBeTruthy();
     expect(screen.getByLabelText('Read 12 books, you got there!')).toBeTruthy();
   });
 
@@ -163,22 +229,46 @@ describe('the lists', () => {
     expect(screen).toHavePathname('/goals');
   });
 
-  it('check a goal off from its heart, and take it back', async () => {
+  it('check a goal off from its heart, announce it, and take it back', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const goal = goalOf('Get a job', [todoOf('Send it', { state: 'done' })]);
+    changeGoals({ mine: sideOf(goal) });
     await open(LIST_PAGE);
-    changeGoals({ mine: { ...sideOf(), reached: [job()] } });
+    changeGoals({ mine: { ...sideOf(), reached: [goal] } });
+    // Nothing would be put away, so there is no question.
     await press('I reached it: Get a job');
     expect(lastSent('change_goal')).toMatchObject({ p_id: 'goal-Get-a-job', p_action: 'finish' });
+    expect(announce).toHaveBeenCalledWith('You reached Get a job!');
     expect(screen.getByText('you got there!')).toBeTruthy();
-    changeGoals({ mine: sideOf(job()) });
+    server.replies.change_goal = [refused('too_many_todos')];
+    await press('Not reached yet: Get a job');
+    expect(screen.getByText(ERROR_MESSAGES.too_many_todos)).toBeTruthy();
+    changeGoals({ mine: sideOf(goal) });
     await press('Not reached yet: Get a job');
     expect(lastSent('change_goal')).toMatchObject({ p_action: 'reopen' });
     expect(screen.queryByText('you got there!')).toBeNull();
   });
 
+  it.each([
+    [job(), 'Its 2 unfinished to-dos will be put away.'],
+    [goalOf('Get a job', [todoOf('Send it')]), 'Its unfinished to-do will be put away.'],
+  ])('ask before to-dos are put away', async (goal, message) => {
+    changeGoals({ mine: sideOf(goal) });
+    await open(LIST_PAGE);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await press('I reached it: Get a job');
+    expect(alert).toHaveBeenCalled();
+    expect(sent('change_goal')).toEqual([]);
+    const { question, buttons } = await pressAndConfirm('I reached it: Get a job');
+    expect(question).toBe(`You reached Get a job! ${message}`);
+    expect(buttons).toEqual(['Not yet', 'Yes']);
+    expect(lastSent('change_goal')).toMatchObject({ p_action: 'finish' });
+  });
+
   it('say which goal only its owner sees', async () => {
     changeGoals({ mine: sideOf(goalOf('Read more', [], { shared: false })) });
     await open(LIST_PAGE);
-    expect(screen.getByText('no to-dos this week, only you see this')).toBeTruthy();
+    expect(screen.getByText('only you see this')).toBeTruthy();
   });
 
   it('of the other person are only to read', async () => {
@@ -190,8 +280,9 @@ describe('the lists', () => {
     await press('My goals, 1 of 2 goals reached');
     expect(screen.getByText('Tolu got there!')).toBeTruthy();
     expect(screen.queryByLabelText(/^(I reached it|Not reached|add a goal|Rename)/)).toBeNull();
-    await press('Save money, 1 of 3 this week');
-    expect(screen).toHavePathname('/goals/goal');
+    // Someone else's goal is only to look at.
+    expect(screen.getByLabelText('Save money')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save money' })).toBeNull();
   });
 
   it('say so when the other person has none, who can still be sent an idea', async () => {
@@ -209,14 +300,15 @@ describe('the lists', () => {
     expect(screen.getByText('Suggested.')).toBeTruthy();
   });
 
-  it('lead back one page at a time, and the Goals tab leads all the way', async () => {
+  it('lead back to Goals, and so does the Goals tab', async () => {
     await open();
     const goIn = async () => {
       await press('My goals, 0 of 1 goals reached');
-      await press('Get a job, 1 of 3 this week');
-      expect(screen).toHavePathname('/goals/goal');
+      expect(screen).toHavePathname('/goals/list');
     };
     await goIn();
+    await press('Get a job');
+    expect(screen).toHavePathname('/edit-goal');
     await press('Back');
     expect(screen).toHavePathname('/goals/list');
     await press('Back');
@@ -232,13 +324,19 @@ describe('the lists', () => {
     expect(screen).toHavePathname('/goals');
   });
 
-  it.each([[JOB], [LIST_PAGE]])('are left from %s when it disappears', async (url) => {
-    await open(url);
+  it('are left when the open one disappears', async () => {
+    await open(LIST_PAGE);
     changeGoals({ mine: NO_SIDE });
     await advance(15_000);
     await settle();
     expect(screen).toHavePathname('/goals');
     expect(screen.getByText(ERROR_MESSAGES.gone)).toBeTruthy();
+  });
+
+  it('took the place of the page a goal had, whose links lead to Goals', async () => {
+    await open('/goals/goal?id=goal-Get-a-job&of=me');
+    expect(screen).toHavePathname('/goals');
+    expect(screen.getByText('my to-dos')).toBeTruthy();
   });
 });
 
@@ -363,7 +461,7 @@ describe('the form of a list', () => {
 describe('the form of a goal', () => {
   const later = { id: 'later', name: 'Later' };
 
-  it('says who will see it, saves it in the chosen list, and opens it', async () => {
+  it('says who will see it, saves it in the chosen list, and opens that', async () => {
     changeGoals({ mine: { ...sideOf(job()), lists: [LIST, later] } });
     await open();
     await press('Add something');
@@ -392,11 +490,9 @@ describe('the form of a goal', () => {
     const goal = { ...goalOf('Read more', []), id: args.p_id as string, list_id: 'later' };
     changeGoals({ mine: { ...sideOf(job(), goal), lists: [LIST, later] } });
     await answer();
-    expect(screen).toHavePathname('/goals/goal');
-    expect(screen.getByText('from Later')).toBeTruthy();
-    await press('Back');
     expect(screen).toHavePathname('/goals/list');
     expect(screen.getByText('Later')).toBeTruthy();
+    expect(screen.getByText('Read more')).toBeTruthy();
     await press('Back');
     expect(screen).toHavePathname('/goals');
   });
@@ -436,13 +532,14 @@ describe('the form of a goal', () => {
     expect(lastSent('add_list_goal')).toEqual(first);
     changeGoals({ mine: { ...sideOf(job(), goal), lists: [LIST, list] } });
     await answerGoal();
-    expect(screen).toHavePathname('/goals/goal');
-    expect(screen.getByText('from Summer')).toBeTruthy();
+    expect(screen).toHavePathname('/goals/list');
+    expect(screen.getByText('Summer')).toBeTruthy();
+    expect(screen.getByText('Swim')).toBeTruthy();
   });
 
   it('moves a shown goal, and says that they will see the name of the list', async () => {
     changeGoals({ mine: { ...sideOf(job()), lists: [LIST, later] } });
-    await open(JOB);
+    await open(LIST_PAGE);
     await press('Get a job');
     expect(screen).toHavePathname('/edit-goal');
     expect(screen.queryByText("Tolu will see this list's name.")).toBeNull();
@@ -455,8 +552,7 @@ describe('the form of a goal', () => {
       p_title: 'Get a job',
       p_list_id: 'later',
     });
-    expect(screen.getByText('from Later')).toBeTruthy();
-    await press('Back');
+    expect(screen).toHavePathname('/goals/list');
     expect(screen.getByText('Later')).toBeTruthy();
   });
 
@@ -465,15 +561,38 @@ describe('the form of a goal', () => {
     changeGoals({ mine: { ...sideOf(goal), lists: [LIST, later] } });
     await open('/edit-goal?id=goal-Read-more');
     await press('Later');
-    expect(screen.queryByText(/Tolu/)).toBeNull();
+    expect(screen.queryByText(/^Tolu/)).toBeNull();
+  });
+
+  it('shows a private goal after asking, with the pair it asked about', async () => {
+    changeGoals({ mine: sideOf(goalOf('Get a job', [], { shared: false })) });
+    await open('/edit-goal?id=goal-Get-a-job');
+    expect(screen.getByText('Only you see this goal.')).toBeTruthy();
+    server.replies.change_goal = [refused('gone')];
+    const { question, buttons } = await pressAndConfirm('Show it to Tolu?');
+    expect(question).toBe(
+      "Show Get a job to Tolu? They'll also see its to-dos and the name of its list. You can't hide it again."
+    );
+    expect(buttons).toEqual(['Cancel', 'Show']);
+    expect(screen.getByText(ERROR_MESSAGES.gone)).toBeTruthy();
+    changeGoals({ mine: sideOf(goalOf('Get a job', [])) });
+    await pressAndConfirm('Show it to Tolu?');
+    expect(lastSent('change_goal')).toEqual({
+      p_id: 'goal-Get-a-job',
+      p_action: 'show',
+      p_paired_at: server.status.pair!.paired_at,
+    });
+    expect(screen).toHavePathname('/edit-goal');
+    expect(screen.queryByText('Only you see this goal.')).toBeNull();
+    expect(screen.queryByLabelText('Show it to Tolu?')).toBeNull();
   });
 
   it('removes after asking, but not a reached one', async () => {
-    await open(JOB);
+    await open(LIST_PAGE);
     await press('Get a job');
     changeGoals({ mine: sideOf() });
     const { question } = await pressAndConfirm('Remove');
-    expect(question).toBe("Remove Get a job? This can't be undone.");
+    expect(question).toBe("Remove Get a job? Its 3 to-dos go with it. This can't be undone.");
     expect(lastSent('change_goal')).toMatchObject({ p_action: 'remove' });
     expect(screen).toHavePathname('/goals/list');
     expect(screen.queryByText(ERROR_MESSAGES.gone)).toBeNull();
@@ -491,20 +610,29 @@ describe('the form of a to-do', () => {
   const secret = goalOf('Read more', [], { shared: false });
 
   it.each([
-    ['a new to-do', '/edit-todo?goal=goal-Get-a-job', 'Save', 'add_week_todo'],
-    ['a suggestion', '/edit-todo?of=them&goal=goal-Save-money', 'Suggest', 'suggest_week_todo'],
-  ])('keeps the words of %s when its goal goes', async (_name, url, button, name) => {
+    ['a new to-do', '/edit-todo', 'Get a job', 'Save', 'add_week_todo'],
+    ['a suggestion', '/edit-todo?of=them', 'Save money', 'Suggest', 'suggest_week_todo'],
+  ])('keeps the words of %s when its goal goes', async (_name, url, goal, button, name) => {
+    const other = goalOf('Other', []);
+    changeGoals({ mine: sideOf(job(), other), theirs: sideOf(money(), other) });
     await open();
     await testRouter.push(url);
     await type('one small thing', 'A long careful idea');
-    changeGoals({ mine: { ...sideOf(), reached: [job()] }, theirs: { ...sideOf(), reached: [money()] } });
+    await press(goal);
+    changeGoals({ mine: sideOf(other), theirs: sideOf(other) });
     await advance(15_000);
     expect(screen).toHavePathname('/edit-todo');
     expect(screen.getByText(ERROR_MESSAGES.gone)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'no, just this week', selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'no', selected: true })).toBeTruthy();
     await press(button);
     expect(lastSent(name)).toMatchObject({ p_words: 'A long careful idea' });
     expect(screen).toHavePathname('/goals');
+  });
+
+  it('does not ask about goals when there are none', async () => {
+    changeGoals({ mine: NO_SIDE });
+    await open('/edit-todo');
+    expect(screen.queryByText(/is it for a goal/)).toBeNull();
   });
 
   it('closes a suggestion when the pair ends', async () => {
@@ -517,16 +645,16 @@ describe('the form of a to-do', () => {
     expect(screen.getByText(ERROR_MESSAGES.gone)).toBeTruthy();
   });
 
-  it('goes into this week or a goal, and says who will see it', async () => {
+  it('is for no goal unless they choose one, and says who will see it', async () => {
     changeGoals({ mine: sideOf(job(), secret) });
     await open('/edit-todo');
-    expect(screen.getByRole('button', { name: 'no, just this week', selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'no', selected: true })).toBeTruthy();
     expect(screen.getByText('Tolu will see this.')).toBeTruthy();
     await press('Read more');
     expect(screen.getByText('Only you see this.')).toBeTruthy();
     await press('Get a job');
     expect(screen.getByText('Tolu will see this.')).toBeTruthy();
-    await press('no, just this week');
+    await press('no');
     await type('one small thing', 'Call');
     await press('Saturday');
     await press('Save');
@@ -543,7 +671,7 @@ describe('the form of a to-do', () => {
     expect(screen.getByRole('button', { name: 'Get a job', selected: true })).toBeTruthy();
     await press('Read more');
     expect(screen.getByText("Tolu won't see this any more.")).toBeTruthy();
-    await press('no, just this week');
+    await press('no');
     expect(screen.getByText('Tolu will see this.')).toBeTruthy();
     await press('Save');
     expect(lastSent('save_todo')).toEqual({
@@ -562,16 +690,17 @@ describe('the form of a to-do', () => {
     expect(screen.getByText('Only you see this.')).toBeTruthy();
   });
 
-  it('suggests with a new id for each place, and the same one again', async () => {
-    await open('/edit-todo?of=them&goal=goal-Save-money');
+  it('suggests with a new id for each goal, and the same one again', async () => {
+    await open('/edit-todo?of=them');
+    await press('Save money');
     expect(screen.queryByText(/see this/)).toBeNull();
     await type('one small thing', 'Go for a walk');
     server.replies.suggest_todo = [refused('too_many_suggestions'), refused('daily_limit')];
     await press('Suggest');
-    await press('no, just this week');
+    await press('no');
     await press('Save money');
     await press('Suggest');
-    await press('no, just this week');
+    await press('no');
     await press('Suggest');
     const [first, second] = sent('suggest_todo').map(([, args]) => args?.p_id);
     expect(second).toBe(first);

@@ -4,6 +4,7 @@ It builds on [contract.md](contract.md) and [moods-and-pictures.md](moods-and-pi
 
 - **Live (slice 3):** goals, weekly to-dos, suggestions, proof pictures. Migration `20261224000000_goals.sql`, already run: **never edit it**.
 - **Now (slice 4):** lists of goals, to-dos without a goal, goals that can be checked off and un-checked, and the paper look for every form. Migration `20261225000000_lists.sql`.
+- **What people see is simpler than the data (Bukky, December 24):** a goal is only something to check off, and there is one list of to-dos. The database still keeps a to-do under a goal. Section 6 is what counts for the screens.
 
 This file describes how everything works **after slice 4**. "New" marks what slice 4 adds or changes in the database.
 
@@ -11,7 +12,7 @@ This file describes how everything works **after slice 4**. "New" marks what sli
 
 ## 1. The rules
 
-**What there is.** A person has lists. A list holds goals. A goal has to-dos. A to-do can also stand alone, under "just this week": a **loose** to-do. Every goal is in exactly one list.
+**What there is.** A person has lists, and a list holds goals. Every goal is in exactly one list. A person also has to-dos, all in one place. A to-do may say which goal it is for. In the data it then belongs to that goal; without one it is a **loose** to-do.
 
 **Who checks off a to-do.** If the other person can see it, they check it off, after its owner says "I did it". If nobody else can see it, its owner does. That covers solo, paired, in a goal and loose.
 
@@ -274,7 +275,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 
 - **`add_todo`:** own goal that is not reached. `pair_id` is the current pair if the goal is shown to it, otherwise null. **`add_week_todo`:** loose, with `pair_id` from `p_paired_at`.
 - Every insert into `todos` sets `user_id`, the owner, also in `answer_suggestion`.
-- **`save_todo`:** own and open only, otherwise `changed`. Saves words, day and place together. `p_goal_id` null is "just this week"; otherwise an own goal that is not reached, locked `for key share`. If the place is another one, check only the new place's own limit (10 or 20), then:
+- **`save_todo`:** own and open only, otherwise `changed`. Saves words, day and place together. `p_goal_id` null is for no goal; otherwise an own goal that is not reached, locked `for key share`. If the place is another one, check only the new place's own limit (10 or 20), then:
 
 ```sql
 -- Seen after the move only by someone who saw it before, and only if they see its new place.
@@ -358,26 +359,31 @@ update public.todos set goal_id = p_goal_id, said_at = null,
 
 Boards in `/home/claude/design/lists/`: `ListsNotes`, `ListOpen`, `GoalOpen`, `TodoEdit`, `GoalNew`. From `GoalsLists` only the plus menu. In `/home/claude/design/`: `GoalsPlus` for the proof picture on the trail, `HomePlus` for Home. Coordinates, colors and paths are exact there. The paper look for all forms is in moods-and-pictures.md, section 7.
 
-**Goals is now a small stack inside its tab:** `/goals`, `/goals/list?id=&of=` and `/goals/goal?id=&of=`, with `of` being `me` or `them`. The bottom bar stays, as on the boards. Pressing the Goals tab goes back to `/goals`. `/goal-list` is gone; add `/edit-list`.
+`GoalOpen` is no longer a page: only its trail, now on `/goals`, is still used.
+
+**Goals is a small stack inside its tab:** `/goals` and `/goals/list?id=&of=`, with `of` being `me` or `them`. The bottom bar stays, as on the boards. Pressing the Goals tab goes back to `/goals`. `/goals/goal` only leads old links to `/goals`.
 
 ### `/goals`
 
 - **Header:** as `ListsNotes`. Paired: the "You" and "{partner}" buttons. Solo: without them, and that much shorter. The side starts over when the pair changes.
 - **Plus,** own side only: opens the menu "A to-do", "A goal", "A list", to `/edit-todo`, `/edit-goal`, `/edit-list`. A tap anywhere else closes it, also on the Goals tab, and so does Android's Back.
-- **The pink card**, when a suggestion waits, above everything: "{partner} suggested", with "for {goal}" if it has one / the words, and "by Friday" if it has a day. "Add", "No". One at a time: first those for "just this week", then goal by goal, oldest first in each. The data has no time to compare between them. The buttons ignore taps in their first half second, so a second tap never answers the next one.
+- **The pink card**, when a suggestion waits, above everything: "{partner} suggested", with "for {goal}" if it has one / the words, and "by Friday" if it has a day. "Add", "No". One at a time: first those without a goal, then goal by goal, oldest first in each. The data has no time to compare between them. The buttons ignore taps in their first half second, so a second tap never answers the next one.
 
-**"just this week"**, a heart trail like the one in a goal, with the flag and its line at the end (Bukky, December 24). One row for each loose to-do, done, waiting, open. An own open one has the button "I did it", or "Done" when private; its heart does the same:
+**"my to-dos"**, or "{partner}'s to-dos": every to-do of that side on one heart trail with the flag at its end. Loose ones, those of goals, and those done this week under reached goals. In order: done, waiting, open; within each, loose ones first, then goal by goal, as the server gives them. An own open one has the button "I did it", or "Done" when private; its heart does the same:
 
 | Row | Heart | Second line | A tap on the heart |
 | --- | --- | --- | --- |
-| Own, open, shared | outline | "by Friday", or nothing | to `/did-it` |
-| Own, open, private | outline | the same, and "only you see this" while paired | checks it off |
+| Own, open, shared | outline | "by Friday" and "for {goal}", whichever it has | to `/did-it` |
+| Own, open, private | outline | the same, with "only you see this" before the goal while paired, also when only its goal is private | checks it off |
 | Own, waiting | dashed | "waiting for {partner}" | to `/todo` |
-| Theirs, open | outline | "by Friday", or nothing | nothing: not a button |
-| Theirs, waiting | dashed | "{partner} says it's done", with the button "Check off" and the taped proof below, as on the trail | to `/todo` |
-| Done | filled | "{partner} checked it", "you checked it" or "checked off" | the person who checked it takes that back, any time this week |
+| Theirs, open | outline | as own | nothing: not a button |
+| Theirs, waiting | dashed | "{partner} says it's done", with the button "Check off" and the taped proof below | to `/todo` |
+| Done | filled | "{partner} checked it", "you checked it" or "checked off", and "only you see this" if so | the person who checked it takes that back, any time this week, unless its goal is reached |
 
-A tap on the words opens `/edit-todo` for an own open one, otherwise `/todo`, except someone else's open one. Empty, own side: "Something small for this week?" and the button "add a to-do". Empty, their side: "Nothing here this week".
+- The second line of an open one takes at most two lines, then ends in "…". The goal comes last, so that is what is cut.
+- **Beside the flag**, from the side's own `done` and `total`. Own: "{n} to go and the week is yours", then "The week is yours". Theirs: "{partner} is getting started", "on the way" (also with none done but one waiting), "halfway there", "almost there", "did it all".
+- **Over 8:** 6 show, and under the flag the button "see all 14" opens the rest in place. Done ones are folded away before open ones. One that waits for the person looking always shows. What was on the screen stays when it is checked off, and a new one shows. The Goals tab, or changing sides, starts over.
+- A tap on the words opens `/edit-todo` for an own open one, otherwise `/todo`, except someone else's open one. Empty, own side: "Something small to start with?" and the button "add a to-do". Empty, their side: "Nothing here yet."
 
 **"my lists"**, or "{partner}'s lists": the taped notes two by two, white and light pink in turn. The name takes up to 2 lines, then ends in "…". Hearts in rows of 5, or "no goals yet". A screen reader hears "{name}, 1 of 3 goals reached". Last, on the own side and while there are under 10, the dashed note "+ new list".
 
@@ -387,21 +393,12 @@ A tap on the words opens `/edit-todo` for an own open one, otherwise `/todo`, ex
 
 ### `/goals/list`
 
-As `ListOpen`. A goal's second line is "3 of 5 this week", "no to-dos this week", or "you got there!" when reached ("{partner} got there!" on their side). While paired, an own goal that is not shown adds "only you see this".
+As `ListOpen`, without the counts. Under a goal only "you got there!" when reached ("{partner} got there!" on their side), and "only you see this" for an own one that is not shown while paired. Otherwise nothing.
 
-- **An own heart** checks the goal off, or takes it back, at once and without asking. The words strike through and the heart pops. The other person's hearts are not buttons.
-- A tap on the row opens the goal.
+- **An own heart** checks the goal off, or takes it back. The words strike through, the heart pops, and "You reached {goal}!" is announced. The other person's hearts are not buttons.
+- **If the goal still has open or waiting to-dos, it asks first:** "You reached {goal}! Its 2 unfinished to-dos will be put away." with "Not yet" and "Yes". They would disappear from "my to-dos" without a word. Taking it back brings them back, without a question.
+- A tap on an own goal opens `/edit-goal?id=`. Someone else's is not a button.
 - Own side: "add a goal" at the end, to `/edit-goal` with this list chosen, and under it the small link "Rename or remove this list", to `/edit-list?id=`. Empty: "What do you want to get done?" on the paper.
-
-### `/goals/goal`
-
-As `GoalOpen`: the title, "from {list}", the count, "add a to-do" on the own side, the trail, and "I reached this goal". **The trail, its rows, its buttons, the line beside the flag and the taped proof stay as built**, with one change: "Undo" is there all week for whoever checked it off, by tapping the heart, as on `/goals`.
-
-- **"I reached this goal"** becomes "You got there!", filled. A tap takes it back. Announce "You reached {goal}!". No question first, because it can be undone. Own side only; on theirs a reached goal says "{partner} got there!" in its place.
-- **Reached:** the trail shows what was done this week and the flag, with no "add a to-do". Beside the flag, when nothing was done this week: "All put away".
-- **The title** on the own side opens `/edit-goal?id=`, and has the small pen-drawn arrow.
-- **The pink card** above the button, first that fits. Own: a suggestion for this goal; or, if it is not shown while paired, "Only you see this goal" / "Show it to {partner}?" / "Show". Theirs, not reached: "Got an idea for {partner}?".
-- "Show" first asks "Show {goal} to {partner}? They'll see its to-dos and the name of its list. You can't hide it again." with "Cancel" and "Show".
 
 ### Forms
 
@@ -410,9 +407,9 @@ On top of the tabs, without the bottom bar. Solo and paired, not guests. New for
 | Route | Contents |
 | --- | --- |
 | `/edit-list`, or `?id=`, `?name=` | "New list" or "Edit list". On the paper: "a list called". "Save". An existing empty one: "Remove". One with goals: "To remove this list, move or remove its goals first." and no button. A new list opens after saving. |
-| `/edit-goal?list=`, or `?id=` | As `GoalNew`. "New goal" or "Edit goal". On the paper: "I want to". "which list?" with a chip for each list, and "start a new list", which opens a second paper "a list called". With no lists, that paper is there from the start, with `FIRST_LISTS` as chips. New while paired: "{partner} will see this goal and the name of its list." An existing shown goal, when another list is chosen: "{partner} will see this list's name." "Save". An existing one that is not reached: "Remove". A new goal opens after saving. |
-| `/edit-todo?goal=`, or `?id=` | As `TodoEdit`. "New to-do" or "Edit to-do". On the paper: "one small thing". "by which day? (you can skip it)" with seven hearts, a second tap clears it. "part of a goal?" with "no, just this week" and a chip for each own goal that is not reached. "Save". An existing one: "Remove". |
-| The same, with `of=them` | "Suggest a to-do". The chips are their goals that are not reached, and "no, just this week". "Suggest". After it, say and announce "Suggested." |
+| `/edit-goal?list=`, or `?id=` | As `GoalNew`. "New goal" or "Edit goal". On the paper: "I want to". "which list?" with a chip for each list, and "start a new list", which opens a second paper "a list called". With no lists, that paper is there from the start, with `FIRST_LISTS` as chips. New while paired: "{partner} will see this goal and the name of its list." An existing shown goal, when another list is chosen: "{partner} will see this list's name." "Save". A private one while paired and not reached: "Only you see this goal." and "Show it to {partner}?", which asks "Show {goal} to {partner}? They'll also see its to-dos and the name of its list. You can't hide it again." with "Cancel" and "Show". An existing one that is not reached: "Remove". After saving a new or moved goal its list opens. |
+| `/edit-todo`, or `?id=` | As `TodoEdit`. "New to-do" or "Edit to-do". On the paper: "one small thing". "by which day? (you can skip it)" with seven hearts, a second tap clears it. "is it for a goal? (you can skip it)" with "no", which a new one starts on, and a chip for each own goal that is not reached. Without such goals the question is left out. "Save". An existing one: "Remove". |
+| The same, with `of=them` | "Suggest a to-do". The chips are "no" and their goals that are not reached. "Suggest". After it, say and announce "Suggested." |
 | `/did-it?id=` | "I did it". The words on the paper, "Add a picture if you like", "Take a picture", "Choose a picture", the picked one taped, "Remove the picture", and "Tell {partner}". While it goes: "Sending". |
 | `/todo?id=` | The words on the paper, and the proof large and whole, taped. Theirs, waiting: "{partner} says it's done", "Check off", "Not yet". Own, waiting: "waiting for {partner}", "It's not done yet". Own, done: "Remove". |
 
@@ -423,7 +420,7 @@ On top of the tabs, without the bottom bar. Solo and paired, not guests. New for
 - Existing and private, wherever it goes: "Only you see this."
 - Existing and shown, to a goal that is not shown: "{partner} won't see this any more."
 
-"Remove" asks "Remove {name}? This can't be undone." with "Cancel" and "Remove". After saving, answering or removing, go back, **but only if that form is still the open screen**. If what a screen is about disappears, go back to `/goals` and show the `gone` message. **If only the goal chosen for a to-do or suggestion disappears, the form stays with its words,** "no, just this week" is chosen, and the same message shows.
+"Remove" asks "Remove {name}? This can't be undone.", for a goal with to-dos "Remove {goal}? Its 2 to-dos go with it. This can't be undone.", with "Cancel" and "Remove". After saving, answering or removing, go back, **but only if that form is still the open screen**. If what a screen is about disappears, go back to `/goals` and show the `gone` message. **If only the goal chosen for a to-do or suggestion disappears, the form stays with its words,** "no" is chosen, and the same message shows.
 
 ### Home
 
@@ -446,7 +443,7 @@ Two rows, as built. The first, "{partner} says it's done", now also finds loose 
 
 On a real Postgres, by hand: `save_todo` against `check_off` on one to-do, adding to a list against removing it, `suggest_week_todo` against `unpair`. No deadlock and no raised error.
 
-**App.** Each row and line above; the menu; first names filled in and nothing created; a new list with a goal when the second call fails; who-will-see lines; a heart in a list taken back; Back from a goal to its list to Goals; the Goals tab; guest, solo, paired and their side; every form in the paper look with large text and with the keyboard open; screen reader names for day hearts and chips; `update_database` in development and `not_ready` otherwise, for a missing level, a low one, a 404 and a wrong shape, and going on by itself after. One integration test against the real migration: a list, a goal and a loose to-do made alone, pairing, nothing seen, Show, a loose to-do for both, "I did it", check off, moving, reaching, unpairing.
+**App.** Each row and line above; the menu; first names filled in and nothing created; a new list with a goal when the second call fails; who-will-see lines; a heart in a list taken back; Back from a list to Goals; the order of the to-dos, "see all", and reaching a goal with to-dos left; the Goals tab; guest, solo, paired and their side; every form in the paper look with large text and with the keyboard open; screen reader names for day hearts and chips; `update_database` in development and `not_ready` otherwise, for a missing level, a low one, a 404 and a wrong shape, and going on by itself after. One integration test against the real migration: a list, a goal and a loose to-do made alone, pairing, nothing seen, Show, a loose to-do for both, "I did it", check off, moving, reaching, unpairing.
 
 ## 8. Order of work
 
