@@ -1,6 +1,6 @@
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 
-import { requestErrorCode } from '@/lib/errors';
+import { outdatedErrorCode, requestErrorCode } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
 
@@ -38,7 +38,11 @@ function readResult<Data>(
   isData: (value: unknown) => value is Data
 ): Reply<Data> {
   if (isObject(value)) {
-    if (value.ok === true && isData(value.data)) return { ok: true, data: value.data };
+    if (value.ok === true) {
+      return isData(value.data)
+        ? { ok: true, data: value.data }
+        : { ok: false, error: outdatedErrorCode() };
+    }
     if (value.ok === false && isErrorCode(value.error)) return { ok: false, error: value.error };
   }
   return { ok: false, error: 'unexpected' };

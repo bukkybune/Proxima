@@ -27,7 +27,7 @@ let appStateListeners: ((state: AppStateStatus) => void)[] = [];
 type RpcArgs = [string, Record<string, string | null>?];
 /** As the last status said, so that the goals agree with it. */
 let isPaired = false;
-const GOAL_FUNCTIONS = /goal|todo|suggest|proof/;
+const GOAL_FUNCTIONS = /goal|todo|list|suggest|proof/;
 
 /** The functions about goals. Apart, so that most tests need not think of them. */
 export const goalsRpc = jest.fn<

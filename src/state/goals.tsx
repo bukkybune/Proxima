@@ -13,11 +13,16 @@ import {
 import { GoalsStore } from '@/state/goals-store';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSession } from '@/state/session';
-import type { Goal, Goals, Todo } from '@/types/goals';
+import type { Goal, Goals, GoalsSide, List, Todo } from '@/types/goals';
 import type { ErrorCode } from '@/types/pairing';
 
 export type Side = 'me' | 'them';
-export type Found = { side: Side; goal: Goal };
+/** What a screen says once, after another one closed. */
+type Note = {
+  text: string;
+  /** For Goals itself: a screen inside it that is about to close must not take it away. */
+  isForGoals: boolean;
+};
 
 type GoalsValue = {
   /** `theirs` is only ever about the person they are paired with now. */
@@ -29,17 +34,15 @@ type GoalsValue = {
   /** What Goals shows. Kept while the app is open. */
   side: Side;
   setSide: (side: Side) => void;
-  /** The goal showing on that side: the one they chose, or else the first. */
-  findShown: (side: Side) => Goal | null;
-  choose: (side: Side, goalId: string) => void;
-  /** What Goals says once, after another screen closed. */
-  note: string | null;
-  setNote: (note: string | null) => void;
+  note: Note | null;
+  setNote: (text: string | null, isForGoals?: boolean) => void;
+  /** When a screen that shows it goes out of view. */
+  clearNote: (isGoals: boolean) => void;
 };
 
-type View = { pairedAt: string | null; side: Side; chosen: Record<Side, string | null>; note: string | null };
+type View = { pairedAt: string | null; side: Side; note: Note | null };
 
-const FIRST_VIEW: View = { pairedAt: null, side: 'me', chosen: { me: null, them: null }, note: null };
+const FIRST_VIEW: View = { pairedAt: null, side: 'me', note: null };
 
 const GoalsContext = createContext<GoalsValue | null>(null);
 
@@ -95,41 +98,34 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
   }, [pairedAt, snapshot.goals, snapshot.pairedAt]);
 
   const setSide = useCallback((side: Side) => setView((now) => ({ ...now, side })), []);
-  const setNote = useCallback((note: string | null) => setView((now) => ({ ...now, note })), []);
-  const choose = useCallback(
-    (side: Side, goalId: string) =>
-      setView((now) => ({ ...now, side, chosen: { ...now.chosen, [side]: goalId } })),
+  const setNote = useCallback(
+    (text: string | null, isForGoals = false) =>
+      setView((now) => ({ ...now, note: text === null ? null : { text, isForGoals } })),
     []
   );
 
-  const value = useMemo((): GoalsValue => {
-    const { chosen, note } = view;
-    return {
+  const clearNote = useCallback(
+    (isGoals: boolean) =>
+      setView((now) =>
+        now.note && (isGoals || !now.note.isForGoals) ? { ...now, note: null } : now
+      ),
+    []
+  );
+
+  const value = useMemo(
+    (): GoalsValue => ({
       goals,
       loadError: snapshot.loadError,
       isWaiting: snapshot.isUncertain || snapshot.loadError !== null,
       store,
       side: pairedAt === null ? 'me' : view.side,
       setSide,
-      findShown: (side) => {
-        const shown = goalsOf(goals, side);
-        return shown.find(({ id }) => id === chosen[side]) ?? shown[0] ?? null;
-      },
-      choose,
-      note,
+      note: view.note,
       setNote,
-    };
-  }, [
-    choose,
-    goals,
-    pairedAt,
-    setNote,
-    setSide,
-    snapshot.isUncertain,
-    snapshot.loadError,
-    store,
-    view,
-  ]);
+      clearNote,
+    }),
+    [clearNote, goals, pairedAt, setNote, setSide, snapshot.isUncertain, snapshot.loadError, store, view]
+  );
 
   return <GoalsContext value={value}>{children}</GoalsContext>;
 }
@@ -140,26 +136,46 @@ export function useGoals(): GoalsValue {
   return value;
 }
 
-export function goalsOf(goals: Goals | null, side: Side): Goal[] {
-  return (side === 'me' ? goals?.mine : goals?.theirs)?.goals ?? [];
+export function sideOf(goals: Goals | null, side: Side): GoalsSide | null {
+  return (side === 'me' ? goals?.mine : goals?.theirs) ?? null;
 }
 
 const SIDES: Side[] = ['me', 'them'];
 
-export function findGoal(goals: Goals | null, id: string): Found | null {
+export type FoundGoal = { side: Side; goal: Goal; isReached: boolean };
+
+export function findGoal(goals: Goals | null, id: string): FoundGoal | null {
   for (const side of SIDES) {
-    const goal = goalsOf(goals, side).find((one) => one.id === id);
-    if (goal) return { side, goal };
+    const { goals: open = [], reached = [] } = sideOf(goals, side) ?? {};
+    const goal = [...open, ...reached].find((one) => one.id === id);
+    if (goal) return { side, goal, isReached: reached.includes(goal) };
   }
   return null;
 }
 
-export function findTodo(goals: Goals | null, id: string): (Found & { todo: Todo }) | null {
+/** `goal` is null for a to-do that is only for this week. */
+export type FoundTodo = { side: Side; goal: Goal | null; todo: Todo };
+
+export function findTodo(goals: Goals | null, id: string): FoundTodo | null {
   for (const side of SIDES) {
-    for (const goal of goalsOf(goals, side)) {
+    const all = sideOf(goals, side);
+    if (!all) continue;
+    const loose = all.loose.todos.find((one) => one.id === id);
+    if (loose) return { side, goal: null, todo: loose };
+    for (const goal of [...all.goals, ...all.reached]) {
       const todo = goal.todos.find((one) => one.id === id);
       if (todo) return { side, goal, todo };
     }
   }
   return null;
+}
+
+export function findList(goals: Goals | null, side: Side, id: string): List | null {
+  return sideOf(goals, side)?.lists.find((one) => one.id === id) ?? null;
+}
+
+/** In a list: those still to reach, then the reached ones. */
+export function goalsIn(side: GoalsSide, listId: string) {
+  const isHere = (goal: Goal) => goal.list_id === listId;
+  return { open: side.goals.filter(isHere), reached: side.reached.filter(isHere) };
 }

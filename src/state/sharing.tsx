@@ -81,7 +81,9 @@ export function SharingProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!status) return;
     const hearts = [status.me.picture, status.pair?.partner.picture].map((picture) => picture?.path);
-    const sides = [goals?.mine, goals?.theirs].flatMap((side) => side?.goals ?? []);
+    const sides = [goals?.mine, goals?.theirs].flatMap((side) =>
+      side ? [side.loose, ...side.goals, ...side.reached] : []
+    );
     const proofs = sides.flatMap(({ todos }) => todos.map(({ proof }) => proof));
     pictures.sync([...hearts, ...proofs].filter((path) => typeof path === 'string'), goals !== null);
   }, [goals, pictures, status]);

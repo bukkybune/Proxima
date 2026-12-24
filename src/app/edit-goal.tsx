@@ -1,114 +1,177 @@
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
 
+import { Chip, Chips, Question } from '@/components/chips';
 import { FormPage, useGoBack } from '@/components/page';
-import { AppText, Button, ErrorText, Field } from '@/components/ui';
-import { readGoalText } from '@/lib/text';
-import { findGoal, useGoals } from '@/state/goals';
+import { PaperField } from '@/components/paper';
+import { AppText, Button, ErrorText } from '@/components/ui';
+import { confirmRemove } from '@/lib/confirm';
+import { readGoalText, readListName } from '@/lib/text';
+import { findGoal, findList, useGoals } from '@/state/goals';
+import { useOpenGoal } from '@/state/open-goal';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useStillThere } from '@/state/still-there';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
+import { FIRST_LISTS } from '@/types/goals';
+import type { ErrorCode } from '@/types/pairing';
 
 export default function EditGoal() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, list } = useLocalSearchParams<{ id?: string; list?: string }>();
   const { goals } = useGoals();
-  // Wait for the title, so that the field does not start empty.
-  if (id && !goals) return <FormPage title="Edit goal" fallback="/goals">{null}</FormPage>;
-  return <GoalForm key={id ?? 'new'} id={id} />;
+  // Wait for the title and the lists, so that the form does not start empty.
+  if (!goals) return <FormPage title="Goal" fallback="/goals">{null}</FormPage>;
+  return <GoalForm key={id ?? 'new'} id={id} inList={list} />;
 }
 
-function GoalForm({ id }: { id?: string }) {
-  const router = useRouter();
+function GoalForm({ id, inList }: { id?: string; inList?: string }) {
   const goBack = useGoBack('/goals');
+  const { openGoal, openList } = useOpenGoal();
   const { status } = usePairingStatus();
-  const { goals, store, choose, setNote } = useGoals();
+  const { goals, store } = useGoals();
   const { busy, error, run } = useAction();
   const visit = useVisit();
+
   const found = id ? findGoal(goals, id) : null;
   const goal = found?.side === 'me' ? found.goal : null;
   const closing = useStillThere(!id || goal !== null);
-  // Made once, so trying again after a lost reply cannot add it twice.
+  const lists = goals?.mine.lists ?? [];
+
+  // Made once, so trying again after a lost reply cannot add anything twice.
   const [newId] = useState(randomUUID);
+  const [newListId] = useState(randomUUID);
   const [title, setTitle] = useState(goal?.title ?? '');
+  const [listId, setListId] = useState(
+    () => goal?.list_id ?? lists.find((one) => one.id === inList)?.id ?? lists[0]?.id ?? null
+  );
+  // Kept as it was when the form opened: a new list is there before its goal is.
+  const [hadLists] = useState(lists.length > 0);
+  const [isNewList, setIsNewList] = useState(!hadLists);
+  const [listName, setListName] = useState('');
+
   const pair = status?.pair ?? null;
+  const partner = pair?.partner.display_name;
+  let news: string | null = null;
+  if (partner && !id) news = `${partner} will see this goal and the name of its list.`;
+  else if (partner && goal?.shared && (isNewList || listId !== goal.list_id)) {
+    news = `${partner} will see this list's name.`;
+  }
+
+  async function saveList(name: string): Promise<ErrorCode | null> {
+    const failure = await store.addList(newListId, name);
+    // An earlier try may have worked after all, with another name.
+    const saved = findList(store.getSnapshot().goals, 'me', newListId);
+    return failure || saved?.name === name ? failure : store.editList(newListId, name);
+  }
+
+  async function saveGoal(text: string, target: string): Promise<ErrorCode | null> {
+    if (id) return store.saveGoal(id, text, target);
+    const failure = await store.addGoal(newId, target, text, pair?.paired_at ?? null);
+    if (failure) return failure;
+    const saved = findGoal(store.getSnapshot().goals, newId)?.goal;
+    const isSame = saved?.title === text && saved.list_id === target;
+    return isSame ? null : store.saveGoal(newId, text, target);
+  }
 
   function save() {
     const isHere = visit();
     void run(async () => {
       const read = readGoalText(title);
       if (!read.ok) return read.error;
-      const { text } = read;
-      if (id) {
-        const failure = await store.editGoal(id, text);
-        if (!failure && isHere()) goBack();
-        return failure;
+      let target = listId;
+      if (isNewList) {
+        const readName = readListName(listName);
+        if (!readName.ok) return readName.error;
+        const failure = await saveList(readName.text);
+        if (failure) return failure;
+        target = newListId;
       }
-      let failure = await store.addGoal(newId, text, pair?.paired_at ?? null);
-      // An earlier try may have worked after all, with another title.
-      const saved = findGoal(store.getSnapshot().goals, newId)?.goal;
-      if (!failure && saved?.title !== text) failure = await store.editGoal(newId, text);
-      if (!failure && isHere()) {
-        choose('me', newId);
-        router.dismissTo('/goals');
-      }
-      return failure;
-    });
-  }
-
-  function close(action: 'finish' | 'remove') {
-    const isHere = visit();
-    const note = action === 'finish' ? `You finished ${goal?.title}!` : undefined;
-    void run(async () => {
-      const change = () => store.changeGoal(id!, action, null);
-      const failure = await closing(change, { reason: 'gone', note });
+      if (!target) return 'text_missing';
+      const failure = await saveGoal(read.text, target);
       if (failure || !isHere()) return failure;
-      if (note) {
-        setNote(note);
-        router.dismissTo('/goals');
-      } else {
-        goBack();
-      }
+      if (id && target === goal?.list_id) goBack();
+      else openGoal(id ?? newId, target);
       return null;
     });
   }
 
-  function askToFinish() {
-    Alert.alert(`Finish ${goal?.title}?`, 'It leaves Goals. What you did still counts this week.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Finish', onPress: () => close('finish') },
-    ]);
-  }
-
-  function askToRemove() {
-    Alert.alert(`Remove ${goal?.title}?`, "This can't be undone.", [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => close('remove') },
-    ]);
+  function remove() {
+    const isHere = visit();
+    void run(async () => {
+      const change = () => store.changeGoal(id!, 'remove', null);
+      const failure = await closing(change, { reason: 'gone' });
+      if (!failure && isHere()) openList(goal!.list_id);
+      return failure;
+    });
   }
 
   return (
     <FormPage title={id ? 'Edit goal' : 'New goal'} fallback="/goals">
-      <Field
-        label="What do you want to get done?"
+      <PaperField
+        label="I want to"
         autoFocus={!id}
         value={title}
         onChangeText={setTitle}
-        returnKeyType="done"
         onSubmitEditing={save}
       />
-      {pair && !id ? (
-        <AppText>{`${pair.partner.display_name} will see this goal.`}</AppText>
+      {hadLists ? (
+        <>
+          <Question text="which list?" />
+          <Chips>
+            {lists
+              .filter((one) => one.id !== newListId)
+              .map(({ id: one, name }, index) => (
+                <Chip
+                  key={one}
+                  title={name}
+                  index={index}
+                  isChosen={!isNewList && listId === one}
+                  onPress={() => {
+                    setListId(one);
+                    setIsNewList(false);
+                  }}
+                />
+              ))}
+          </Chips>
+        </>
       ) : null}
+      {isNewList ? (
+        <>
+          <PaperField
+            label="a list called"
+            autoFocus={hadLists}
+            value={listName}
+            onChangeText={setListName}
+            onSubmitEditing={save}
+          />
+          {hadLists ? null : (
+            <Chips>
+              {FIRST_LISTS.map((name, index) => (
+                <Chip
+                  key={name}
+                  title={name}
+                  index={index}
+                  isChosen={listName === name}
+                  onPress={() => setListName(name)}
+                />
+              ))}
+            </Chips>
+          )}
+        </>
+      ) : (
+        <Button kind="quiet" title="start a new list" onPress={() => setIsNewList(true)} />
+      )}
+      {news ? <AppText accessibilityLiveRegion="polite">{news}</AppText> : null}
       <ErrorText code={error} />
       <Button kind="main" title="Save" disabled={busy} onPress={save} />
-      {id ? (
-        <>
-          <Button title="Mark as finished" disabled={busy} onPress={askToFinish} />
-          <Button title="Remove" disabled={busy} onPress={askToRemove} />
-        </>
+      {goal && !found?.isReached ? (
+        <Button
+          title="Remove"
+          icon="bin"
+          disabled={busy}
+          onPress={() => confirmRemove(goal.title, remove)}
+        />
       ) : null}
     </FormPage>
   );

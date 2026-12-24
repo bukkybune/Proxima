@@ -16,11 +16,3 @@ export function usePassingError() {
   useFocusEffect(useCallback(() => () => setError(null), []));
   return [error, setError] as const;
 }
-
-/** To-dos this person has just checked off here, and may still undo until they look elsewhere. */
-export function useJustChecked() {
-  const [ids, setIds] = useState<string[]>([]);
-  useFocusEffect(useCallback(() => () => setIds([]), []));
-  const remember = useCallback((id: string) => setIds((now) => [...now, id]), []);
-  return [ids, remember] as const;
-}

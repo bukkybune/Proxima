@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 
 import { QuickMoods } from '@/components/mood';
 import { FormPage, useGoBack } from '@/components/page';
-import { Button, ErrorText, Field } from '@/components/ui';
+import { EmojiField, PaperField } from '@/components/paper';
+import { Button, ErrorText } from '@/components/ui';
 import { lastEmoji, readWords } from '@/lib/text';
 import { useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
@@ -31,8 +31,7 @@ export default function Mood() {
 
   return (
     <FormPage title="How are you?">
-      <Field
-        isEmoji
+      <EmojiField
         label="Any emoji"
         value={emoji}
         // Whatever is typed, one emoji stays.
@@ -42,14 +41,11 @@ export default function Mood() {
         // Shows where to type, but does not blink over a chosen emoji.
         caretHidden={emoji !== ''}
       />
-      <View style={styles.quick}>
-        <QuickMoods isOnPage chosen={emoji || null} onChoose={setEmoji} />
-      </View>
-      <Field
+      <QuickMoods isOnPage chosen={emoji || null} onChoose={setEmoji} />
+      <PaperField
         label="A few words"
         value={words}
         onChangeText={setWords}
-        returnKeyType="done"
         onSubmitEditing={save}
       />
       <ErrorText code={error} />
@@ -57,5 +53,3 @@ export default function Mood() {
     </FormPage>
   );
 }
-
-const styles = StyleSheet.create({ quick: { marginBottom: 6 } });

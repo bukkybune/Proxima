@@ -32,6 +32,8 @@ export type TrailRow = {
   /** The row's one button. */
   button?: { title: string; isMain?: boolean; onPress: () => void };
   onOpen?: () => void;
+  /** Makes a done heart a button that takes it back. */
+  onUndo?: () => void;
   /** The picture under a to-do that waits: undefined while it is on its way. */
   proof?: { uri: string | undefined };
 };
@@ -137,6 +139,9 @@ function TrailLine({ middles, top }: { middles: number[]; top: number }) {
   });
 }
 
+/** Room for the finger around a heart, also on the narrowest phones. */
+const UNDO = 54;
+
 const EMPTY_HEIGHT = 2 * STEP;
 
 /** Where a trail will be: one heart that waits, the line, and the flag. */
@@ -231,6 +236,19 @@ export function Trail({ rows, end, onEnd, isBusy }: TrailProps) {
           {row.proof ? <Proof {...row} uri={row.proof.uri} /> : null}
         </View>
       ))}
+      {rows.map(({ todo, onUndo }, index) =>
+        onUndo ? (
+          <Pressable
+            key={todo.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Undo: ${todo.words}`}
+            disabled={isBusy}
+            onPress={onUndo}
+            style={place(index, UNDO, 0.5)}>
+            <View style={{ width: at(UNDO), height: at(UNDO) }} />
+          </Pressable>
+        ) : null
+      )}
       <View
         onLayout={(event) => {
           measureRow('flag')(event);
@@ -284,7 +302,7 @@ function Words({ todo, line, onOpen }: TrailRow) {
   );
 }
 
-function Proof({ todo, onOpen, uri }: TrailRow & { uri: string | undefined }) {
+export function Proof({ todo, onOpen, uri }: TrailRow & { uri: string | undefined }) {
   const { at } = useBoard();
   const style: StyleProp<ViewStyle> = [
     styles.proof,

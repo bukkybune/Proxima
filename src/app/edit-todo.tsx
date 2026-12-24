@@ -1,96 +1,153 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
 
+import { Chip, Chips, Question } from '@/components/chips';
 import { DayPicker } from '@/components/day-picker';
 import { FormPage, useGoBack } from '@/components/page';
-import { Button, ErrorText, Field } from '@/components/ui';
+import { PaperField } from '@/components/paper';
+import { AppText, Button, ErrorText } from '@/components/ui';
+import { confirmRemove } from '@/lib/confirm';
 import { readGoalText } from '@/lib/text';
-import { findGoal, findTodo, useGoals } from '@/state/goals';
+import { findTodo, sideOf, useGoals, type Side } from '@/state/goals';
+import { usePairingStatus } from '@/state/pairing-status';
 import { useStillThere } from '@/state/still-there';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
 import type { Day } from '@/types/goals';
 
 export default function EditTodo() {
-  const { id, goal } = useLocalSearchParams<{ id?: string; goal?: string }>();
+  const { id, goal, of } = useLocalSearchParams<{ id?: string; goal?: string; of?: string }>();
   const { goals } = useGoals();
   // Wait for the words, so that the field does not start empty.
   if (!goals) return <FormPage title="To-do" fallback="/goals">{null}</FormPage>;
-  return <TodoForm key={id ?? goal} id={id} goalId={goal ?? ''} />;
+  return (
+    <TodoForm
+      key={id ?? goal ?? 'new'}
+      id={id}
+      inGoal={goal ?? null}
+      side={of === 'them' ? 'them' : 'me'}
+    />
+  );
 }
 
-function TodoForm({ id, goalId }: { id?: string; goalId: string }) {
+/** Where it goes when it is not part of a goal. */
+const THIS_WEEK = null;
+
+type TodoFormProps = { id?: string; inGoal: string | null; side: Side };
+
+function TodoForm({ id, inGoal, side }: TodoFormProps) {
   const goBack = useGoBack('/goals');
+  const { status } = usePairingStatus();
   const { goals, store, setNote } = useGoals();
   const { busy, error, run } = useAction();
   const visit = useVisit();
-  // Made once, so trying again after a lost reply cannot add it twice.
-  const [newId] = useState(randomUUID);
 
+  const isSuggestion = side === 'them' && !id;
+  const pair = status?.pair ?? null;
+  const partner = pair?.partner.display_name;
+  const pairedAt = pair?.paired_at ?? null;
   const found = id ? findTodo(goals, id) : null;
   const todo = found?.side === 'me' ? found.todo : null;
-  const target = id ? null : findGoal(goals, goalId);
-  const isSuggestion = target?.side === 'them';
-  const isThere = id ? todo?.state === 'open' : target !== null;
-  const closing = useStillThere(isThere, todo ? 'changed' : 'gone');
 
   const [words, setWords] = useState(todo?.words ?? '');
   const [day, setDay] = useState<Day | null>(todo?.day ?? null);
+  const [place, setPlace] = useState(found?.goal?.id ?? inGoal ?? THIS_WEEK);
+  // One for each place, because a suggestion cannot move. Kept, so that trying again after a lost
+  // reply cannot add it twice.
+  const [newIds, setNewIds] = useState<Record<string, string>>(() => ({
+    [isSuggestion ? String(place) : '']: randomUUID(),
+  }));
+  const idKey = isSuggestion ? String(place) : '';
+  const newId = newIds[idKey];
+
+  const places = sideOf(goals, side)?.goals ?? [];
+  const target = places.find((one) => one.id === place) ?? null;
+  const isPlaceThere = place === THIS_WEEK || target !== null;
+  const isThere = (id ? todo?.state === 'open' : sideOf(goals, side) !== null) && isPlaceThere;
+  const closing = useStillThere(isThere, todo && isPlaceThere ? 'changed' : 'gone');
+
+  function choose(next: string | null) {
+    setPlace(next);
+    const key = String(next);
+    if (isSuggestion) setNewIds((now) => (now[key] ? now : { ...now, [key]: randomUUID() }));
+  }
+
+  let news: string | null = null;
+  if (partner && !isSuggestion) {
+    const isShownThere = target ? target.shared : true;
+    if (todo && !todo.shared) news = 'Only you see this.';
+    else if (isShownThere) news = `${partner} will see this.`;
+    else news = todo ? `${partner} won't see this any more.` : 'Only you see this.';
+  }
 
   function save() {
     const isHere = visit();
     void run(async () => {
       const read = readGoalText(words);
       if (!read.ok) return read.error;
-      const { text } = read;
+      const written = { words: read.text, day };
       if (isSuggestion) {
         // With the same id, the newest words replace the ones of an earlier try.
-        const failure = await store.suggest(newId, goalId, text, day);
+        const failure = await store.suggest(newId, written, place, pairedAt);
         if (!failure && isHere()) {
           setNote('Suggested.');
           goBack();
         }
         return failure;
       }
-      // An earlier try may have worked after all, with other words.
-      let failure = id ? null : await store.addTodo(newId, goalId, text, day);
-      const saved = findTodo(store.getSnapshot().goals, id ?? newId)?.todo;
-      const isSame = saved?.words === text && saved.day === day;
-      if (!failure && (id || !isSame)) failure = await store.editTodo(id ?? newId, text, day);
+      let failure = id ? null : await store.addTodo(newId, written, place, pairedAt);
+      // An earlier try may have worked after all, with other words or in another place.
+      const saved = findTodo(store.getSnapshot().goals, id ?? newId);
+      const isSame =
+        saved?.todo.words === written.words &&
+        saved.todo.day === day &&
+        (saved.goal?.id ?? THIS_WEEK) === place;
+      if (!failure && (id || !isSame)) failure = await store.saveTodo(id ?? newId, written, place);
       if (!failure && isHere()) goBack();
       return failure;
     });
   }
 
-  function askToRemove() {
-    const remove = () => {
-      const isHere = visit();
-      void run(async () => {
-        const failure = await closing(() => store.removeTodo(id!), { reason: 'gone' });
-        if (!failure && isHere()) goBack();
-        return failure;
-      });
-    };
-    Alert.alert(`Remove ${todo?.words}?`, "This can't be undone.", [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: remove },
-    ]);
+  function remove() {
+    const isHere = visit();
+    void run(async () => {
+      const failure = await closing(() => store.removeTodo(id!), { reason: 'gone' });
+      if (!failure && isHere()) goBack();
+      return failure;
+    });
   }
 
   const title = isSuggestion ? 'Suggest a to-do' : id ? 'Edit to-do' : 'New to-do';
   return (
     <FormPage title={title} fallback="/goals">
-      <Field
-        label="One small thing"
+      <PaperField
+        label="one small thing"
         autoFocus={!id}
         value={words}
         onChangeText={setWords}
-        returnKeyType="done"
         onSubmitEditing={save}
       />
       <DayPicker day={day} onChange={setDay} />
+      <Question text="part of a goal?" />
+      <Chips>
+        <Chip
+          title="no, just this week"
+          index={0}
+          isChosen={place === THIS_WEEK}
+          onPress={() => choose(THIS_WEEK)}
+        />
+        {places.map((goal, index) => (
+          <Chip
+            key={goal.id}
+            title={goal.title}
+            index={index + 1}
+            isChosen={place === goal.id}
+            onPress={() => choose(goal.id)}
+          />
+        ))}
+      </Chips>
+      {news ? <AppText accessibilityLiveRegion="polite">{news}</AppText> : null}
       <ErrorText code={error} />
       <Button
         kind="main"
@@ -98,7 +155,14 @@ function TodoForm({ id, goalId }: { id?: string; goalId: string }) {
         disabled={busy}
         onPress={save}
       />
-      {id ? <Button title="Remove" disabled={busy} onPress={askToRemove} /> : null}
+      {id ? (
+        <Button
+          title="Remove"
+          icon="bin"
+          disabled={busy}
+          onPress={() => confirmRemove(todo?.words ?? '', remove)}
+        />
+      ) : null}
     </FormPage>
   );
 }

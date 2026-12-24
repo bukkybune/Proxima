@@ -1,7 +1,7 @@
-import { Alert, StyleSheet } from 'react-native';
+import { Alert } from 'react-native';
 
 import { FormPage } from '@/components/page';
-import { fonts } from '@/components/theme';
+import { PaperWords } from '@/components/paper';
 import { AppText, Button, ErrorText } from '@/components/ui';
 import { formatDate } from '@/lib/dates';
 import { usePairingStatus } from '@/state/pairing-status';
@@ -31,10 +31,9 @@ export default function Settings() {
 
   return (
     <FormPage title="Settings">
-      <AppText style={styles.names}>
-        {partner ? `${me.display_name} and ${partner}` : me.display_name}
-      </AppText>
-      {pair ? <AppText>{`Paired since ${formatDate(pair.paired_at)}`}</AppText> : null}
+      <PaperWords words={partner ? `${me.display_name} and ${partner}` : me.display_name}>
+        {pair ? <AppText>{`Paired since ${formatDate(pair.paired_at)}`}</AppText> : null}
+      </PaperWords>
       <ErrorText code={unpairing.error} />
       {pair ? <Button title="Unpair" disabled={unpairing.busy} onPress={askToUnpair} /> : null}
       <Button
@@ -45,7 +44,3 @@ export default function Settings() {
     </FormPage>
   );
 }
-
-const styles = StyleSheet.create({
-  names: { fontFamily: fonts.hand, fontSize: 28, lineHeight: 39 },
-});

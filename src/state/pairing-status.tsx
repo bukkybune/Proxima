@@ -314,7 +314,8 @@ export function StatusPolling({ isWaiting, hasGoals }: StatusPollingProps) {
 
   const isOnWaitingRoute = Boolean(status?.invite) && WAITING_ROUTES.includes(pathname);
   const isUnresolved = loadError !== null || isUncertain || isWaiting;
-  const isShowingWeek = hasGoals && WEEK_ROUTES.includes(pathname);
+  const isShowingWeek =
+    hasGoals && WEEK_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
   const isNeeded =
     foreground && (Boolean(status?.pair || status?.invite) || isUnresolved || isShowingWeek);
   const intervalMs = isOnWaitingRoute ? FAST_POLL_MS : SLOW_POLL_MS;

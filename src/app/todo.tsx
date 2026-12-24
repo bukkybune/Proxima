@@ -1,10 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { FormPage, useGoBack } from '@/components/page';
+import { PaperWords } from '@/components/paper';
 import { TapedPicture } from '@/components/taped-picture';
 import { GAP, HAND_LINE, colors, fonts } from '@/components/theme';
 import { AppText, Button, ErrorText } from '@/components/ui';
+import { confirmRemove } from '@/lib/confirm';
 import { todoLine } from '@/lib/goal-words';
 import { findTodo, useGoals } from '@/state/goals';
 import { usePairingStatus } from '@/state/pairing-status';
@@ -41,16 +43,8 @@ export default function TodoPage() {
     });
   }
 
-  function askToRemove() {
-    Alert.alert(`Remove ${todo?.words}?`, "This can't be undone.", [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => answer(() => store.removeTodo(id), 'gone'),
-      },
-    ]);
-  }
+  const askToRemove = () =>
+    confirmRemove(todo?.words ?? '', () => answer(() => store.removeTodo(id), 'gone'));
 
   // Null is a file that was refused, which counts as no picture.
   const uri = todo?.proof ? findProof(todo.proof) : null;
@@ -59,12 +53,11 @@ export default function TodoPage() {
     <FormPage title="To-do" fallback="/goals">
       {found && todo ? (
         <>
-          <View>
-            <AppText style={styles.words}>{todo.words}</AppText>
+          <PaperWords words={todo.words}>
             <AppText style={styles.line}>
               {todoLine(todo, found.goal, { isMine, partner })}
             </AppText>
-          </View>
+          </PaperWords>
           {uri === null ? null : (
             <View
               accessible
@@ -98,7 +91,7 @@ export default function TodoPage() {
             />
           ) : null}
           {todo.state === 'done' && isMine ? (
-            <Button title="Remove" disabled={busy} onPress={askToRemove} />
+            <Button title="Remove" icon="bin" disabled={busy} onPress={askToRemove} />
           ) : null}
         </>
       ) : null}
@@ -107,7 +100,6 @@ export default function TodoPage() {
 }
 
 const styles = StyleSheet.create({
-  words: { fontFamily: fonts.semiBold, fontSize: 20, lineHeight: 27 },
   line: {
     fontFamily: fonts.hand,
     fontSize: 20,

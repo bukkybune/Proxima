@@ -2,11 +2,13 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { Question } from '@/components/chips';
 import { FormPage, useGoBack } from '@/components/page';
+import { PaperWords } from '@/components/paper';
 import { PictureSources } from '@/components/picture-sources';
 import { TapedPicture } from '@/components/taped-picture';
-import { GAP, fonts } from '@/components/theme';
-import { Announcement, AppText, Button, ErrorText } from '@/components/ui';
+import { GAP } from '@/components/theme';
+import { Announcement, Button, ErrorText } from '@/components/ui';
 import { useDraftPicture, type Draft } from '@/state/draft-picture';
 import { findTodo, useGoals } from '@/state/goals';
 import { usePairingStatus } from '@/state/pairing-status';
@@ -75,8 +77,8 @@ export default function DidIt() {
 
   return (
     <FormPage title="I did it" fallback="/goals">
-      {todo ? <AppText style={styles.words}>{todo.words}</AppText> : null}
-      <AppText>Add a picture if you like</AppText>
+      {todo ? <PaperWords words={todo.words} /> : null}
+      <Question text="Add a picture if you like" />
       {draft ? (
         <View style={styles.picture}>
           <View accessible accessibilityRole="image" accessibilityLabel="Your picture">
@@ -94,6 +96,5 @@ export default function DidIt() {
 }
 
 const styles = StyleSheet.create({
-  words: { fontFamily: fonts.semiBold, fontSize: 20, lineHeight: 27 },
   picture: { alignItems: 'center', paddingVertical: GAP },
 });

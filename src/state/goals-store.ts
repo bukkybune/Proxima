@@ -1,6 +1,7 @@
 import * as api from '@/lib/goals';
+import type { TodoWords } from '@/lib/goals';
 import type { Reply } from '@/lib/rpc';
-import type { Day, GoalAction, Goals, Todo, TodoAction } from '@/types/goals';
+import type { GoalAction, Goals, Todo, TodoAction } from '@/types/goals';
 import type { ErrorCode } from '@/types/pairing';
 
 type GoalsSnapshot = {
@@ -79,18 +80,27 @@ export class GoalsStore {
     return this.load();
   };
 
-  addGoal = (id: string, title: string, pairedAt: string | null) =>
-    this.change(() => api.addGoal(id, title, pairedAt));
-  editGoal = (id: string, title: string) => this.change(() => api.editGoal(id, title));
+  addList = (id: string, name: string) => this.change(() => api.addList(id, name));
+  editList = (id: string, name: string) => this.change(() => api.editList(id, name));
+  removeList = (id: string) => this.change(() => api.removeList(id));
+  addGoal = (id: string, listId: string, title: string, pairedAt: string | null) =>
+    this.change(() => api.addGoal(id, listId, title, pairedAt));
+  saveGoal = (id: string, title: string, listId: string) =>
+    this.change(() => api.saveGoal(id, title, listId));
   changeGoal = (id: string, action: GoalAction, pairedAt: string | null) =>
     this.change(() => api.changeGoal(id, action, pairedAt));
-  addTodo = (id: string, goalId: string, words: string, day: Day | null) =>
-    this.change(() => api.addTodo(id, goalId, words, day));
-  editTodo = (id: string, words: string, day: Day | null) =>
-    this.change(() => api.editTodo(id, words, day));
+  /** Without a goal it is for "just this week". Only then does `pairedAt` say who will see it. */
+  addTodo = (id: string, todo: TodoWords, goalId: string | null, pairedAt: string | null) =>
+    this.change(() =>
+      goalId ? api.addTodo(id, goalId, todo) : api.addWeekTodo(id, todo, pairedAt)
+    );
+  saveTodo = (id: string, todo: TodoWords, goalId: string | null) =>
+    this.change(() => api.saveTodo(id, todo, goalId));
   removeTodo = (id: string) => this.change(() => api.removeTodo(id));
-  suggest = (id: string, goalId: string, words: string, day: Day | null) =>
-    this.change(() => api.suggestTodo(id, goalId, words, day));
+  suggest = (id: string, todo: TodoWords, goalId: string | null, pairedAt: string | null) =>
+    this.change(() =>
+      goalId ? api.suggestTodo(id, goalId, todo) : api.suggestWeekTodo(id, todo, pairedAt)
+    );
   answer = (id: string, add: boolean) => this.change(() => api.answerSuggestion(id, add));
 
   /** `todo` as it is on the screen, so that nothing newer is answered by mistake. */

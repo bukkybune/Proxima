@@ -13,7 +13,7 @@ import { colors } from '@/components/theme';
 import { AppText, Button, ErrorText, FullScreen } from '@/components/ui';
 import { isConfigured } from '@/lib/supabase';
 import { useBackToLeave } from '@/state/back-to-leave';
-import { GoalsProvider, goalsOf, useGoals } from '@/state/goals';
+import { GoalsProvider, useGoals } from '@/state/goals';
 import { PairingStatusProvider, StatusPolling, usePairingStatus } from '@/state/pairing-status';
 import { ReduceMotionProvider } from '@/state/reduce-motion';
 import { SessionProvider, useSession } from '@/state/session';
@@ -103,7 +103,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
     <>
       <StatusPolling
         isWaiting={isWaiting || areGoalsWaiting}
-        hasGoals={goalsOf(goals, 'me').length > 0}
+        hasGoals={Boolean(goals && goals.mine.goals.length + goals.mine.loose.todos.length > 0)}
       />
       {hasOpened || isLate ? <HideSplash /> : null}
     </>
@@ -148,7 +148,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
           </Stack.Protected>
           <Stack.Protected guard={status !== null} redirectTo="(tabs)">
             <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-            <Stack.Screen name="goal-list" options={{ title: 'Goals' }} />
+            <Stack.Screen name="edit-list" options={{ title: 'List' }} />
             <Stack.Screen name="edit-goal" options={{ title: 'Goal' }} />
             <Stack.Screen name="edit-todo" options={{ title: 'To-do' }} />
             <Stack.Screen name="did-it" options={{ title: 'I did it' }} />
