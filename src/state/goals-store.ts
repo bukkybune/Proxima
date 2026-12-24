@@ -89,7 +89,7 @@ export class GoalsStore {
     this.change(() => api.saveGoal(id, title, listId));
   changeGoal = (id: string, action: GoalAction, pairedAt: string | null) =>
     this.change(() => api.changeGoal(id, action, pairedAt));
-  /** Without a goal it is for "just this week". Only then does `pairedAt` say who will see it. */
+  /** Only without a goal does `pairedAt` say who will see it. */
   addTodo = (id: string, todo: TodoWords, goalId: string | null, pairedAt: string | null) =>
     this.change(() =>
       goalId ? api.addTodo(id, goalId, todo) : api.addWeekTodo(id, todo, pairedAt)

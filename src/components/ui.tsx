@@ -70,16 +70,12 @@ const CUT_OUTS = {
   /** Once per screen at most. */
   main: { fill: colors.ink, pen: colors.onion, color: colors.white, height: 64, size: 28 },
   soft: { fill: colors.pink, pen: colors.onion, color: colors.ink, height: 52, size: 23 },
-  /** As wide as `main`, for what a screen of Goals is about. */
+  /** As wide as `main`, for what a list is about. */
   wide: { fill: colors.pink, pen: colors.onion, color: colors.ink, height: 64, size: 26 },
-  /** `wide`, once it is so. */
-  reached: { fill: colors.onion, pen: colors.onion, color: colors.white, height: 64, size: 26 },
   /** Only the pen line. */
   quiet: { fill: 'none', pen: colors.onion, color: colors.ink, height: 46, size: 21 },
   /** Lies over other things. */
   tag: { fill: colors.white, pen: colors.onion, color: colors.ink, height: 46, size: 23 },
-  /** On onion. */
-  paper: { fill: colors.white, pen: colors.pink, color: colors.ink, height: 44, size: 21 },
 } as const;
 
 type CutOutKind = keyof typeof CUT_OUTS;
@@ -95,8 +91,6 @@ type ButtonProps = {
   icon?: ButtonIconName;
   /** When several on a screen have the same title. */
   label?: string;
-  /** For one that stays, and is on or off. */
-  isSelected?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -109,7 +103,6 @@ export function Button({
   kind = 'soft',
   icon = kind === 'main' ? 'heart' : undefined,
   label,
-  isSelected,
   style,
 }: ButtonProps) {
   const isLink = kind === 'link';
@@ -122,7 +115,7 @@ export function Button({
     <Pressable
       accessibilityRole={isLink ? 'link' : 'button'}
       accessibilityLabel={label ?? title}
-      accessibilityState={{ disabled, selected: isSelected }}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={pressStyle}>
@@ -267,10 +260,8 @@ const styles = StyleSheet.create({
   main: { marginTop: 10, marginHorizontal: 4, marginBottom: 4 },
   soft: { minWidth: 170, marginVertical: 4, marginHorizontal: 4, alignSelf: 'center' },
   wide: { marginVertical: 4, marginHorizontal: 4 },
-  reached: { marginVertical: 4, marginHorizontal: 4 },
   quiet: { marginVertical: 4, marginHorizontal: 4, paddingHorizontal: 26, alignSelf: 'flex-start' },
   tag: { paddingVertical: 6 },
-  paper: { paddingVertical: 6 },
   small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },
   smallSoft: { minHeight: 46, backgroundColor: colors.pink, ...corners(14, 11, 15, 12) },
   white: { minHeight: 46, backgroundColor: colors.white, ...corners(14, 11, 15, 12) },

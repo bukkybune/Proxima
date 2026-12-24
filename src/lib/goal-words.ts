@@ -13,14 +13,13 @@ export const DAYS: { day: Day; name: string; short: string }[] = [
 ];
 
 export const ONLY_YOU = 'only you see this';
-export const NO_TODOS = 'no to-dos this week';
 
 export function dayWords(day: Day | null): string | null {
   const found = DAYS.find((one) => one.day === day);
   return found ? `by ${found.name}` : null;
 }
 
-export const countWords = ({ done, total }: { done: number; total: number }) =>
+const countWords = ({ done, total }: { done: number; total: number }) =>
   `${done} of ${total}`;
 
 type Who = {
@@ -29,11 +28,9 @@ type Who = {
   partner: string | null;
 };
 
-/** The line under a to-do. Without a goal it is for "just this week". */
+/** The line under a to-do. While it is open, also which goal it is for: last, because it may be cut off. */
 export function todoLine(todo: Todo, goal: Goal | null, { isMine, partner }: Who): string | null {
-  // In a goal that is not shown, the goal itself says so.
-  const isNews = goal ? goal.shared : partner !== null;
-  const onlyYou = isMine && !todo.shared && isNews && ONLY_YOU;
+  const onlyYou = isMine && partner && !todo.shared && ONLY_YOU;
   if (todo.state === 'done') {
     const byThem = todo.checked_by === 'them' && partner ? `${partner} checked it` : 'checked off';
     const checked = todo.checked_by === 'me' ? 'you checked it' : byThem;
@@ -42,35 +39,31 @@ export function todoLine(todo: Todo, goal: Goal | null, { isMine, partner }: Who
   if (todo.state === 'waiting') {
     return isMine ? `waiting for ${partner}` : `${partner} says it's done`;
   }
-  return [dayWords(todo.day), onlyYou].filter(Boolean).join(', ') || null;
+  const forGoal = goal && `for ${goal.title}`;
+  return [dayWords(todo.day), onlyYou, forGoal].filter(Boolean).join(', ') || null;
 }
 
-/** Beside the flag. */
+/** Beside the flag, where there is at least one to-do. */
 export function flagLine(
-  { done, total, todos }: Pick<Goal, 'done' | 'total' | 'todos'>,
-  { isMine, partner }: Who,
-  isReached = false
+  { done, total }: GoalsSide,
+  isAnyWaiting: boolean,
+  { isMine, partner }: Who
 ): string {
-  if (isReached && total === 0) return 'All put away';
   if (isMine) {
-    if (total === 0) return 'Add a small to-do for this week';
     const left = total - done;
     return left === 0 ? 'The week is yours' : `${left} to go and the week is yours`;
   }
-  if (total === 0) return 'Nothing here this week';
-  const isWaiting = todos.some(({ state }) => state === 'waiting');
-  if (done === 0) return `${partner} is ${isWaiting ? 'on the way' : 'getting started'}`;
+  if (done === 0) return `${partner} is ${isAnyWaiting ? 'on the way' : 'getting started'}`;
   if (done === total) return `${partner} did it all`;
   if (done * 2 === total) return `${partner} is halfway there`;
   return done * 2 < total ? `${partner} is on the way` : `${partner} is almost there`;
 }
 
 /** Under a goal in its list. */
-export function goalLine(goal: Goal, isReached: boolean, { isMine, partner }: Who): string {
+export function goalLine(goal: Goal, isReached: boolean, { isMine, partner }: Who): string | null {
   const got = isMine ? 'you got there!' : `${partner} got there!`;
-  const count = goal.total > 0 ? `${countWords(goal)} this week` : NO_TODOS;
   const onlyYou = isMine && partner && !goal.shared && ONLY_YOU;
-  return [isReached ? got : count, onlyYou].filter(Boolean).join(', ');
+  return [isReached && got, onlyYou].filter(Boolean).join(', ') || null;
 }
 
 /** Home's row. With no to-do this week on either side, it is what this person can add. */

@@ -3,9 +3,8 @@ import { useRouter } from 'expo-router';
 import type { TrailRow } from '@/components/trail';
 import { todoLine } from '@/lib/goal-words';
 import type { useGoalActions } from '@/state/goal-actions';
-import { useGoals } from '@/state/goals';
+import { useGoals, type todosOf } from '@/state/goals';
 import { useSharing } from '@/state/sharing';
-import type { Goal, Todo } from '@/types/goals';
 
 type Who = { isMine: boolean; partner: string | null };
 
@@ -16,8 +15,8 @@ export function useTodoRows(who: Who, act: ReturnType<typeof useGoalActions>['ac
   const { findProof } = useSharing();
   const { isMine } = who;
 
-  /** `goal` is null for "just this week". Nothing can be changed under a reached goal. */
-  return (todo: Todo, goal: Goal | null, isReached = false): TrailRow => {
+  /** Nothing can be changed under a reached goal. */
+  return ({ todo, goal, isReached }: ReturnType<typeof todosOf>[number]): TrailRow => {
     const { id, words, state, shared, proof } = todo;
     const isOpen = state === 'open';
     const go = (pathname: '/edit-todo' | '/todo' | '/did-it') => () =>

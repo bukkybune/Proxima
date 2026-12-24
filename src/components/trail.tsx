@@ -42,11 +42,9 @@ type TrailProps = {
   rows: TrailRow[];
   /** Beside the flag. */
   end: string;
-  /** Makes the words beside the flag a button. */
-  onEnd?: () => void;
   isBusy: boolean;
   /** How far down the page the part with this trail starts. */
-  partTop?: number;
+  partTop: number;
 };
 
 /** Where the hearts are across the board, a little uneven. The flag takes the next place. */
@@ -174,8 +172,8 @@ const placeOf = (
   down: number
 ) => ({ left: at(acrossAt(index) - 0.5 * size), top: at(middle - down * size) });
 
-/** This week's to-dos, from the first heart down to the flag. */
-export function Trail({ rows, end, onEnd, isBusy, partTop = 0 }: TrailProps) {
+/** To-dos, from the first heart down to the flag. */
+export function Trail({ rows, end, isBusy, partTop }: TrailProps) {
   const { at, scale } = useBoard();
   // Rows grow with their words, so the hearts go where the rows turn out to be.
   const [tops, setTops] = useState<Record<string, number>>({});
@@ -265,15 +263,11 @@ export function Trail({ rows, end, onEnd, isBusy, partTop = 0 }: TrailProps) {
           styles.row,
           { minHeight: at(STEP), paddingLeft: at(118), paddingRight: at(20) },
         ]}>
-        {onEnd ? (
-          <Button kind="smallSoft" title={end} onPress={onEnd} style={styles.endButton} />
-        ) : (
-          <Text
-            {...FIXED_TEXT}
-            style={[styles.end, { fontSize: at(21), lineHeight: at(21 * HAND_LINE) }]}>
-            {end}
-          </Text>
-        )}
+        <Text
+          {...FIXED_TEXT}
+          style={[styles.end, { fontSize: at(21), lineHeight: at(21 * HAND_LINE) }]}>
+          {end}
+        </Text>
       </View>
     </View>
   );
@@ -286,7 +280,12 @@ function Words({ todo, line, onOpen }: TrailRow) {
   const content = (
     <>
       <AppText style={styles.title}>{todo.words}</AppText>
-      {line ? <AppText style={styles.line}>{line}</AppText> : null}
+      {line ? (
+        // A long goal ends in "…", so that the row stays small.
+        <AppText numberOfLines={todo.state === 'open' ? 2 : undefined} style={styles.line}>
+          {line}
+        </AppText>
+      ) : null}
     </>
   );
   // An open to-do has no line that says so, only its heart.
@@ -349,6 +348,5 @@ const styles = StyleSheet.create({
   },
   button: { minHeight: 44, paddingHorizontal: 16, ...corners(14, 11, 15, 12) },
   proof: { alignSelf: 'flex-start' },
-  endButton: { flexShrink: 1 },
   end: { flex: 1, fontFamily: fonts.hand, color: colors.ink },
 });

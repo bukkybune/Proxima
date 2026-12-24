@@ -10,7 +10,7 @@ import type { Suggestion } from '@/types/goals';
 type PinkCardProps = { line: string; words: string; day?: string | null; children: ReactNode };
 
 /** One thing to answer or to do next. */
-export function PinkCard({ line, words, day, children }: PinkCardProps) {
+function PinkCard({ line, words, day, children }: PinkCardProps) {
   const { at } = useBoard();
   return (
     <View style={[styles.card, { marginHorizontal: at(20) }]}>
@@ -27,7 +27,7 @@ export function PinkCard({ line, words, day, children }: PinkCardProps) {
 type SuggestionCardProps = {
   partner: string;
   suggestion: Suggestion;
-  /** Named where it is not clear from the page. */
+  /** Of the goal it is for, if any. */
   goalTitle?: string;
   isBusy: boolean;
   onAnswer: (add: boolean) => void;
