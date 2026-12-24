@@ -351,7 +351,7 @@ With reduce motion on, all of it is still, and the badge just changes. Read the 
 
 ### Everything else
 
-- **Notes:** the approved background, title and underline, then one line: "Notes aren't here yet." No plus button, tabs or cards.
+- **Notes:** see notes.md, section 5.
 - **Picture:** as `PictureFun`, without the nudges.
 - **Forms and other screens without a board:** the paper look, below.
 

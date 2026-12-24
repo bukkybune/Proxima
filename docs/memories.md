@@ -2,7 +2,7 @@
 
 It builds on [contract.md](contract.md), [moods-and-pictures.md](moods-and-pictures.md) and [goals.md](goals.md). Types: `src/types/memories.ts`. If something here is wrong or missing, raise it with the architect.
 
-**Not here, with no button or line in its place:** comments, likes, search, albums, sharing outside the app, notifications, Notes, small versions of pictures, deleting a goal's page (un-check the goal instead).
+**Not here, with no button or line in its place:** comments, likes, search, albums, sharing outside the app, notifications, small versions of pictures, deleting a goal's page (un-check the goal instead).
 
 ## 1. The rules
 
@@ -23,7 +23,7 @@ It builds on [contract.md](contract.md), [moods-and-pictures.md](moods-and-pictu
 
 ## 2. Data model
 
-One new migration, `supabase/migrations/20261226000000_memories.sql`. The four before it **have been run live: never edit them**. It is pasted whole into the SQL Editor and is all or nothing. It changes no existing value.
+One migration, `supabase/migrations/20261226000000_memories.sql`, **run live: never edit it**, like the four before it. It is pasted whole into the SQL Editor and is all or nothing. It changes no existing value.
 
 ```sql
 -- A deleted memory keeps its row, emptied. Without it the one before would become the newest again:
@@ -284,7 +284,7 @@ Over the tabs, solo and paired. For a picture, a proof or a mood, by `kind` and 
 
 ### Elsewhere
 
-- The unpair question becomes "Unpair from {partner}? This happens right away for both of you. You each keep the memories you made. To pair again, you'll need a new code."
+- The unpair question becomes "Unpair from {partner}? This happens right away for both of you. You each keep the memories you made. To pair again, you'll need a new code." Notes changes the middle part: see notes.md, section 5.
 - `/new-picture` opened from Memories goes back there when done.
 
 ## 6. The installed app and the new database

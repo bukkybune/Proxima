@@ -1,7 +1,7 @@
 # Proxima
 
 Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Router, TypeScript strict, Supabase.
-`docs/contract.md`, `docs/moods-and-pictures.md`, `docs/goals.md` and `docs/memories.md` are the source of truth. If code and contract disagree, stop and raise it.
+`docs/contract.md`, `docs/moods-and-pictures.md`, `docs/goals.md`, `docs/memories.md` and `docs/notes.md` are the source of truth. If code and contract disagree, stop and raise it.
 
 ## Commands
 - `npm install`
@@ -14,6 +14,7 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 - Data changes only through the Postgres functions. The app never reads or writes tables directly.
 - Only a person and their current partner may see a mood or picture. Never add a foreign key to `pair_id` on shared tables: see moods-and-pictures.md, section 1.
 - Who sees which to-do is decided only in `private.shown_todos`. A goal is private until its owner shows it to the current person.
+- Before a sealed note opens, the other person gets only its id and when it opens. That is decided only in `private.shown_notes`, by the database clock. The writer never learns that it was opened.
 - Never delete a row from `moods` or `pictures`: an older private one would become the newest and be shared. See memories.md, section 2.
 - Every migration raises `private.database_level()`, and `NEEDED_DATABASE_LEVEL` in `src/types/pairing.ts` with it when the app relies on it.
 - The app on people's phones must keep working after a migration: add fields and functions, do not change or remove them.
@@ -22,7 +23,7 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 - `storage` and `auth` belong to Supabase. Migrations only add the bucket and its policies there.
 - Every table has RLS on and its grants to `anon` and `authenticated` revoked. A partner never sees an email.
 - Expected failures are returned as `{ ok: false, error }`, never raised: raising would roll back the wrong-code count.
-- Never edit a migration that has been run. Add a new one. Run on the live project: `20261222000000`, `20261223000000`, `20261224000000`, `20261225000000`.
+- Never edit a migration that has been run. Add a new one. Run on the live project: `20261222000000`, `20261223000000`, `20261224000000`, `20261225000000`, `20261226000000`.
 - Error codes and messages live only in `src/types/pairing.ts`.
 - The look is approved: follow moods-and-pictures.md, section 7. No new colors, characters, scenery or patterns. Everything is still when reduce motion is on.
 - Nothing fake on screen: what is not built yet is left out or says it is not here yet.
