@@ -259,6 +259,8 @@ function Todos({ rows, all, isMine, partner, isBusy }: TodosProps) {
       </View>
       {rows.length > 0 ? (
         <Trail
+          // Measured again when the rest opens above what was there.
+          key={hidden.length}
           rows={shown}
           end={flagLine(all, rows.some(isWaiting), { isMine, partner })}
           isBusy={isBusy}
