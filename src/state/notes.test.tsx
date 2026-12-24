@@ -2,6 +2,7 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 import { AccessibilityInfo, Alert, Dimensions, ScrollView, StyleSheet } from 'react-native';
 
 import {
+  emitAppState,
   failed,
   fakeSession,
   notesPage,
@@ -115,7 +116,7 @@ describe('the page', () => {
       note('Before you.', { ...MINE, at: at(-3), shared: false }),
     ]);
     await open();
-    expect(screen.getByText('sealed until February 14, 2027')).toBeTruthy();
+    expect(screen.getByText('sealed until February 14, 2027, 7:00 AM')).toBeTruthy();
     expect(screen.getByText('Tolu, sealed December 21')).toBeTruthy();
     expect(screen.getByText('only you see this')).toBeTruthy();
     expect(label('You wrote, Before you., December 21, only you see this')).toBeTruthy();
@@ -216,17 +217,20 @@ describe('an envelope', () => {
   it('only wiggles before its day, and says when it opens', async () => {
     has([envelope()]);
     await open();
-    expect(screen.getByText('sealed by Tolu until February 14, 2027')).toBeTruthy();
-    await tap('Sealed note from Tolu, opens February 14, 2027');
-    expect(screen.getByText('Nice try. It opens February 14, 2027.')).toBeTruthy();
+    expect(screen.getByText('sealed by Tolu until February 14, 2027, 7:00 AM')).toBeTruthy();
+    await tap('Sealed note from Tolu, opens February 14, 2027 at 7:00 AM');
+    expect(screen.getByText('Nice try. It opens February 14, 2027 at 7:00 AM.')).toBeTruthy();
     await advance(4_000);
-    expect(screen.getByText('sealed by Tolu until February 14, 2027')).toBeTruthy();
+    expect(screen.getByText('sealed by Tolu until February 14, 2027, 7:00 AM')).toBeTruthy();
     expect(sent('open_note')).toEqual([]);
   });
 
-  it('says the time on its day', async () => {
-    has([envelope(at(0, 19, 0))]);
+  it('says today on its day, also on an own one', async () => {
+    const own = note('Tonight.', { ...MINE, opens_at: at(0, 21, 30), waiting: true });
+    has([envelope(at(0, 19, 0)), own]);
     await open();
+    expect(screen.getByText('sealed by Tolu until 7:00 PM today')).toBeTruthy();
+    expect(screen.getByText('sealed until 9:30 PM today')).toBeTruthy();
     await tap(/^Sealed note from Tolu/);
     expect(screen.getByText('Nice try. It opens today at 7:00 PM.')).toBeTruthy();
   });
@@ -557,27 +561,55 @@ describe('writing', () => {
 });
 
 describe('sealing', () => {
-  it('sends it for the chosen day', async () => {
+  const step = async (id: string) => {
+    await fireEvent.press(screen.getByTestId(id, { includeHiddenElements: true }));
+    await settle();
+  };
+  const shown = () => [
+    label('Hour').props.accessibilityValue.text,
+    label('Minutes').props.accessibilityValue.text,
+    label(/^[AP]M$/).props.accessibilityLabel,
+  ];
+  const alertText = () => screen.queryByRole('alert')?.props.children ?? null;
+
+  it('sends it for the chosen day and time', async () => {
     await open('/write-note?seal=1');
     await type('to Tolu', 'Later');
     expect(screen.getByText('December')).toBeTruthy();
+    expect(screen.queryByText('at what time?')).toBeNull();
     expect(screen.queryByLabelText('Seal it')).toBeNull();
     await press('Later month');
     await press('Later month');
     expect(screen.getByText('February 2027')).toBeTruthy();
     await press('February 14, 2027');
     expect(label('February 14, 2027').props.accessibilityState).toMatchObject({ selected: true });
-    expect(screen.getByText(/^It opens February 14, 2027 at \d+:00 [AP]M, your time\.$/)).toBeTruthy();
+    expect(screen.getByText('at what time?')).toBeTruthy();
+    expect(shown()).toEqual(['9', '00', 'AM']);
+    await press('AM');
+    for (let i = 0; i < 6; i += 1) await step('Hour down');
+    await step('Minutes up');
+    expect(shown()).toEqual(['3', '05', 'PM']);
+    expect(screen.getByText('It opens February 14, 2027 at 3:05 PM, your time.')).toBeTruthy();
     await press('Seal it');
-    expect(sent('add_note')[0]).toMatchObject({ p_words: 'Later', p_opens_on: '2027-02-14' });
+    expect(sent('seal_note')).toEqual([
+      {
+        p_id: expect.any(String),
+        p_words: 'Later',
+        p_is_quote: false,
+        p_said_by: null,
+        p_opens_at: new Date(2027, 1, 14, 15, 5).toISOString(),
+        p_paired_at: paired().pair!.paired_at,
+      },
+    ]);
+    expect(sent('add_note')).toEqual([]);
     expect(screen).toHavePathname('/notes');
   });
 
-  it('goes from tomorrow to a year ahead', async () => {
+  it('goes from today to a year ahead', async () => {
     await open('/write-note?seal=1');
     const isOff = (name: string) => label(name).props.accessibilityState.disabled;
-    expect(isOff('December 24')).toBe(true);
-    expect(isOff('December 25')).toBe(false);
+    expect(isOff('December 23')).toBe(true);
+    expect(isOff('December 24')).toBe(false);
     expect(isOff('Earlier month')).toBe(true);
     for (let i = 0; i < 12; i += 1) await press('Later month');
     expect(screen.getByText('December 2027')).toBeTruthy();
@@ -586,7 +618,53 @@ describe('sealing', () => {
     expect(isOff('Later month')).toBe(true);
   });
 
-  it.each([true, false])('brings what follows a chosen day onto the screen (still: %s)', async (isStill) => {
+  it('starts today in a few minutes, and keeps a time that was set', async () => {
+    await open('/write-note?seal=1');
+    await press('December 24');
+    expect(shown()).toEqual(['6', '05', 'PM']);
+    expect(screen.getByText('It opens today at 6:05 PM, your time.')).toBeTruthy();
+    // Not set by them, so another day has its own.
+    await press('December 25');
+    expect(shown()).toEqual(['9', '00', 'AM']);
+    await step('Hour up');
+    await press('December 26');
+    expect(shown()).toEqual(['10', '00', 'AM']);
+    await press('December 24');
+    expect(shown()).toEqual(['10', '00', 'AM']);
+    expect(alertText()).toBe(ERROR_MESSAGES.time_passed);
+    expect(screen.queryByLabelText('Seal it')).toBeNull();
+    await press('AM');
+    expect(alertText()).toBeNull();
+    expect(label('Seal it')).toBeTruthy();
+  });
+
+  it('can be turned with a screen reader, or by holding an arrow', async () => {
+    await open('/write-note?seal=1');
+    await press('December 25');
+    const hour = () => label('Hour');
+    expect(hour().props).toMatchObject({
+      accessibilityRole: 'adjustable',
+      accessibilityActions: [
+        { name: 'increment', label: 'Increase' },
+        { name: 'decrement', label: 'Decrease' },
+      ],
+    });
+    const act_ = (actionName: string) =>
+      fireEvent(hour(), 'accessibilityAction', { nativeEvent: { actionName } });
+    await act_('increment');
+    await act_('increment');
+    await act_('decrement');
+    expect(shown()[0]).toBe('10');
+    const arrow = screen.getByTestId('Minutes up', { includeHiddenElements: true });
+    await fireEvent(arrow, 'longPress');
+    await advance(3 * 140);
+    await fireEvent(arrow, 'pressOut');
+    expect(shown()[1]).toBe('20');
+    await advance(2_000);
+    expect(shown()[1]).toBe('20');
+  });
+
+  it.each([true, false])('brings the time and the button onto the screen once (still: %s)', async (isStill) => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(isStill);
     const scroll = jest.spyOn(ScrollView.prototype as { scrollToEnd: () => void }, 'scrollToEnd');
     scroll.mockClear();
@@ -596,19 +674,61 @@ describe('sealing', () => {
     await press('December 25');
     await advance(200);
     expect(scroll).toHaveBeenCalledWith({ animated: !isStill });
+    await step('Hour up');
+    await step('Minutes down');
+    await press('AM');
+    await advance(500);
+    expect(scroll).toHaveBeenCalledTimes(1);
   });
 
-  it('says so when the chosen day has begun', async () => {
+  it('says so when the time passes while the form is open, also while the app was away', async () => {
+    await open('/write-note?seal=1');
+    await press('December 24');
+    await advance(5 * 60_000 - 1_000);
+    expect(label('Seal it')).toBeTruthy();
+    await advance(2_000);
+    expect(alertText()).toBe(ERROR_MESSAGES.time_passed);
+    expect(screen.queryByLabelText('Seal it')).toBeNull();
+    await step('Minutes up');
+    expect(alertText()).toBeNull();
+    await act(async () => emitAppState('background'));
+    jest.setSystemTime(new Date(2026, 11, 24, 18, 30));
+    await act(async () => emitAppState('active'));
+    expect(alertText()).toBe(ERROR_MESSAGES.time_passed);
+  });
+
+  it('has nothing left in the last minutes of a day, and says so when the day is over', async () => {
     jest.setSystemTime(new Date(2026, 11, 24, 23, 59, 30));
     await open('/write-note?seal=1');
-    await press('December 25');
-    expect(label('Seal it')).toBeTruthy();
+    await press('December 24');
+    expect(shown()).toEqual(['11', '55', 'PM']);
+    expect(alertText()).toBe(ERROR_MESSAGES.time_passed);
     await advance(40_000);
-    expect(screen.queryByLabelText('Seal it')).toBeNull();
-    expect(screen.getByRole('alert').props.children).toBe(ERROR_MESSAGES.day_invalid);
-    await press('December 26');
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(alertText()).toBe(ERROR_MESSAGES.day_invalid);
+    expect(screen.queryByText('at what time?')).toBeNull();
+    await press('December 25');
+    expect(alertText()).toBeNull();
     expect(label('Seal it')).toBeTruthy();
+  });
+
+  it('takes the word of the database, until another time is picked', async () => {
+    await open('/write-note?seal=1');
+    await type('to Tolu', 'Later');
+    await press('December 24');
+    notesRpc.mockResolvedValue(refused('time_passed'));
+    await press('Seal it');
+    expect(alertText()).toBe(ERROR_MESSAGES.time_passed);
+    await step('Hour up');
+    expect(alertText()).toBeNull();
+    notesRpc.mockResolvedValue(failed(0));
+    await press('Seal it');
+    await press('Seal it');
+    // The same note and the same moment are the same try.
+    const ids = sent('seal_note').map((args) => args?.p_id);
+    expect(ids[2]).toBe(ids[1]);
+    // A lost connection has nothing to do with the time.
+    await step('Hour up');
+    expect(alertText()).toBe(ERROR_MESSAGES.network);
   });
 
   it('keeps everything when a fourth is refused', async () => {
@@ -617,9 +737,10 @@ describe('sealing', () => {
     await press('December 25');
     notesRpc.mockResolvedValue(refused('too_many_sealed'));
     await press('Seal it');
-    expect(screen.getByRole('alert').props.children).toBe(ERROR_MESSAGES.too_many_sealed);
+    expect(alertText()).toBe(ERROR_MESSAGES.too_many_sealed);
     expect(label('to Tolu').props.value).toBe('Later');
     expect(label('December 25').props.accessibilityState.selected).toBe(true);
+    expect(shown()).toEqual(['9', '00', 'AM']);
   });
 });
 
