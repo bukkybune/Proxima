@@ -282,7 +282,7 @@ describe('/settings', () => {
     supabase.rpc.mockResolvedValue(ok(unpaired()));
     const { question, buttons } = await pressAndConfirm('Unpair');
     expect(question).toBe(
-      "Unpair from Tolu? This happens right away for both of you. You each keep the memories you made. To pair again, you'll need a new code."
+      "Unpair from Tolu? This happens right away for both of you. You each keep what you made. To pair again, you'll need a new code."
     );
     expect(buttons).toEqual(['Cancel', 'Unpair']);
     expect(supabase.rpc).toHaveBeenLastCalledWith('unpair', undefined);

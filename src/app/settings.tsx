@@ -21,7 +21,7 @@ export default function Settings() {
   function askToUnpair() {
     Alert.alert(
       `Unpair from ${partner}?`,
-      "This happens right away for both of you. You each keep the memories you made. To pair again, you'll need a new code.",
+      "This happens right away for both of you. You each keep what you made. To pair again, you'll need a new code.",
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Unpair', style: 'destructive', onPress: () => void unpairing.run(unpair) },
