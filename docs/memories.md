@@ -81,8 +81,10 @@ $$;
 
 ```sql
 -- Moods, calmly: for each person and day the last one, and the last with each different words.
--- At most three. Deleted ones take their place in the count, so nothing older comes up instead.
-create function private.memory_moods(p_users uuid[], p_viewer uuid, p_pair uuid, p_zone text, p_before timestamptz)
+-- At most three. What one delete emptied keeps its place in the count, so nothing older comes up
+-- instead. There is always a row: is_partial_before counts even when no mood is left to show.
+create function private.memory_moods(
+  p_users uuid[], p_viewer uuid, p_pair uuid, p_zone text, p_before timestamptz)
 returns table (user_id uuid, client_id uuid, emoji text, words text, created_at timestamptz,
   pair_id uuid, day date, is_partial_before date)
 language sql stable set search_path = '' as $$
@@ -95,21 +97,22 @@ language sql stable set search_path = '' as $$
       order by x.created_at desc limit 1000) m
   ), cut as (
     -- A person's oldest day here may be missing its beginning, so it waits for the next page.
-    select r.user_id, case when count(*) = 1000 then min(r.day) end as day from raw r group by r.user_id
+    select max(c.day) as day
+    from (select case when count(*) = 1000 then min(r.day) end as day from raw r group by r.user_id) c
   ), ranked as (
     select r.*,
-      row_number() over (partition by r.user_id, r.day, r.words order by r.seq desc) as in_words,
+      row_number() over (
+        partition by r.user_id, r.day, r.deleted_at, r.words order by r.seq desc) as in_words,
       row_number() over (partition by r.user_id, r.day order by r.seq desc) as in_day
     from raw r
   ), picked as (
     select k.*, row_number() over (partition by k.user_id, k.day order by k.seq desc) as place
     from ranked k
-    where k.in_words = 1 and (k.words is not null or k.in_day = 1)
+    where k.in_words = 1 and (k.words is not null or k.deleted_at is not null or k.in_day = 1)
   )
-  select p.user_id, p.client_id, p.emoji, p.words, p.created_at, p.pair_id, p.day,
-    (select max(c.day) from cut c)
-  from picked p
-  where p.place <= 3 and p.deleted_at is null;
+  select p.user_id, p.client_id, p.emoji, p.words, p.created_at, p.pair_id, p.day, cut.day
+  from cut
+  left join picked p on p.place <= 3 and p.deleted_at is null;
 $$;
 ```
 
@@ -146,7 +149,7 @@ Set up like all others: `public`, `security definer`, `set search_path = ''`, ca
 
 ### `get_memories(p_zone text, p_before date)`, stable
 
-`p_zone` is the phone's time zone, such as `America/Chicago`. One the database does not know counts as UTC: catch `invalid_parameter_value`. `p_before` is null for the first page, then `next` from the last one.
+`p_zone` is the phone's time zone, such as `America/Chicago`. One the database does not know, null or a very long one counts as UTC (`private.known_zone`). `p_before` is null for the first page, then `next` from the last one.
 
 ```json
 { "ok": true, "data": {
@@ -162,14 +165,14 @@ Set up like all others: `public`, `security definer`, `set search_path = ''`, ca
 - Per person read at most 1,000 moods and 200 pictures before `p_before`. If one of those limits is reached, the oldest day read may be incomplete: leave it out and let the next page start with it. The daily limits keep that far above one day.
 - `next` is the oldest day on the page if anything is older, otherwise null.
 - A mood's `id` is its `client_id`, a picture's is its file name.
-- `gone`: on the first page, the names of the other person's deleted pictures and detached proofs of this pair. Otherwise empty.
+- `gone`: on the first page, the names of the other person's deleted pictures and detached proofs of this pair, without what was deleted before pairing. Otherwise empty.
 
 ### `delete_memory(p_kind text, p_id text, p_zone text)`, volatile
 
 Locks the caller's profile first. Returns `{ "remove": [names] }`, everything from `files_to_remove`.
 
 - `picture`: sets `deleted_at`, clears the caption.
-- `proof`: detaches it, `todo_id = null`. The to-do stays done.
+- `proof`: detaches it, `todo_id = null`. The to-do stays done. Only from a done to-do: a waiting one uses `take_back`.
 - `mood`: sets `deleted_at` and clears emoji and words, also on the caller's earlier moods of that day with the same words. It stood for those.
 - Missing, already deleted, someone else's, or an unknown kind: success with nothing done.
 
