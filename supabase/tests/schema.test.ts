@@ -29,6 +29,7 @@ const TABLES = [
   'invite_codes',
   'lists',
   'moods',
+  'notes',
   'pair_members',
   'pairs',
   'picture_uploads',
@@ -41,6 +42,8 @@ const TABLES = [
   'todos',
 ];
 const POLICY_FUNCTIONS = ['can_delete_picture', 'can_read_picture', 'can_write_picture'];
+// get_notes is not one of them: it marks what it gives as seen.
+const STABLE = ['get_goals', 'get_memories', 'get_my_status'];
 const DENIED = '42501';
 
 // Starting the database can take more than the usual 5 seconds on a busy machine.
@@ -238,11 +241,15 @@ describe('privacy', () => {
     "suggest_week_todo(null, 'x', null, null)",
     "get_memories('UTC', null)",
     "delete_memory('mood', 'x', 'UTC')",
+    'get_notes(null)',
+    "add_note(null, 'x', false, null, null, null)",
+    'open_note(null)',
+    'delete_note(null)',
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the twenty-eight functions, each set up as the contract says', async () => {
+  it('exposes exactly the thirty-two functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
@@ -251,12 +258,14 @@ describe('privacy', () => {
       'add_goal',
       'add_list',
       'add_list_goal',
+      'add_note',
       'add_todo',
       'add_week_todo',
       'answer_suggestion',
       'change_goal',
       'create_invite',
       'delete_memory',
+      'delete_note',
       'edit_goal',
       'edit_list',
       'edit_todo',
@@ -264,7 +273,9 @@ describe('privacy', () => {
       'get_goals',
       'get_memories',
       'get_my_status',
+      'get_notes',
       'move_todo',
+      'open_note',
       'redeem_invite',
       'remove_list',
       'remove_todo',
@@ -278,7 +289,7 @@ describe('privacy', () => {
       'unpair',
     ];
     expect(rows).toEqual(
-      names.map((name) => ({ name, volatility: name.startsWith('get_') ? 's' : 'v', ...setup })),
+      names.map((name) => ({ name, volatility: STABLE.includes(name) ? 's' : 'v', ...setup })),
     );
   });
 
