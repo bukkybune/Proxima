@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
-import { memo, useEffect, useSyncExternalStore } from 'react';
+import { createContext, memo, use, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { Blob, Flag } from '@/components/drawing';
+import { Blob, Flag, SCRIBBLE, Scribble } from '@/components/drawing';
 import { Emoji, sayEmoji } from '@/components/mood';
 import { Tape, useBoardSize } from '@/components/paper';
 import { onionPath } from '@/components/shapes';
@@ -11,26 +11,33 @@ import { Note, TapedPicture } from '@/components/taped-picture';
 import { FIXED_TEXT, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
 import { usePressStyle } from '@/components/ui';
 import { ONLY_YOU } from '@/lib/goal-words';
-import { goalFacts, vary, type MemoryRow, type PlacedPicture } from '@/lib/memory-rows';
+import { chance, goalFacts, vary, type MemoryRow, type PlacedPicture } from '@/lib/memory-rows';
+import type { NearRows } from '@/state/near-rows';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSharing } from '@/state/sharing';
 import type { DeletableKind, GoalMemory, Memory, MoodMemory } from '@/types/memories';
 
-/** Asks for the file while it is on or near the screen. */
+/** What a row says about all that is in it. */
+const RowContext = createContext({ isNear: true, isPrivateDay: false });
+
+/** Asks for the file, and has it to draw, only while it is on or near the screen. */
 export function usePicture(path: string): string | null | undefined {
   const { pictures } = useSharing();
-  useEffect(() => pictures.need(path), [path, pictures]);
-  return useSyncExternalStore(pictures.subscribe, () => pictures.find(path));
+  const { isNear } = use(RowContext);
+  useEffect(() => (isNear ? pictures.need(path) : undefined), [isNear, path, pictures]);
+  const uri = useSyncExternalStore(pictures.subscribe, () => pictures.find(path));
+  return isNear ? uri : undefined;
 }
 
 /** Whose it is, and whether nobody else sees it. */
 export function useOwner({ mine, shared }: Pick<Memory, 'mine' | 'shared'>) {
   const { status } = usePairingStatus();
-  const partner = status?.pair?.partner.display_name ?? null;
+  const { isPrivateDay } = use(RowContext);
+  const partner = status?.pair?.partner.display_name;
   return {
     name: mine ? 'You' : partner,
     whose: mine ? 'Your' : `${partner}'s`,
-    note: mine && !shared && partner !== null ? ONLY_YOU : null,
+    note: mine && !shared && partner && !isPrivateDay ? ONLY_YOU : null,
   };
 }
 
@@ -40,13 +47,26 @@ function useOpenMemory() {
     router.navigate({ pathname: '/memory', params: { kind, id } });
 }
 
-const say = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(', ');
+const say = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(', ');
 
 /** Room at both edges of the page, on the board. */
 const EDGE = 24;
 
+type MemoryPieceProps = { row: MemoryRow; near: NearRows };
+
 /** One row of the scrapbook. Drawn again only when it changes. */
-export const MemoryPiece = memo(function MemoryPiece({ row }: { row: MemoryRow }) {
+export const MemoryPiece = memo(function MemoryPiece({ row, near }: MemoryPieceProps) {
+  const { key, isPrivateDay } = row;
+  const isNear = useSyncExternalStore(near.subscribe, () => near.has(key));
+  const about = useMemo(() => ({ isNear, isPrivateDay }), [isNear, isPrivateDay]);
+  return (
+    <RowContext value={about}>
+      <Row row={row} />
+    </RowContext>
+  );
+});
+
+const Row = memo(function Row({ row }: { row: MemoryRow }) {
   const { at } = useBoard();
   switch (row.type) {
     case 'label':
@@ -82,6 +102,7 @@ export const MemoryPiece = memo(function MemoryPiece({ row }: { row: MemoryRow }
             { paddingHorizontal: at(second ? EDGE + 2 : loneEdge(first)) },
             rowRoom(at),
           ]}>
+          {second ? null : <FreePlace id={row.key} side={otherSide(first.side)} edge={8} />}
           {row.placed.map((placed) => (
             <Picture key={placed.picture.id} {...placed} />
           ))}
@@ -96,6 +117,9 @@ export const MemoryPiece = memo(function MemoryPiece({ row }: { row: MemoryRow }
             row.side === 'left' ? styles.left : styles.right,
             { paddingHorizontal: at(EDGE - 6), gap: at(8), paddingTop: at(4), paddingBottom: at(14) },
           ]}>
+          {row.moods.length < MOODS_WITHOUT_ROOM ? (
+            <FreePlace id={row.key} side={otherSide(row.side)} edge={24} />
+          ) : null}
           {row.moods.map((mood) => (
             <View
               key={mood.id}
@@ -111,6 +135,28 @@ export const MemoryPiece = memo(function MemoryPiece({ row }: { row: MemoryRow }
   }
 });
 
+const otherSide = (side: 'left' | 'right') => (side === 'left' ? 'right' : 'left');
+
+const MOODS_WITHOUT_ROOM = 4;
+
+type FreePlaceProps = { id: string; side: 'left' | 'right'; edge: number };
+
+/** A doodle on the side of a row where nothing else is, so it never runs into words. */
+function FreePlace({ id, side, edge }: FreePlaceProps) {
+  const { at } = useBoard();
+  const place = at(edge + vary(id, 'doodle place', 0, 12));
+  return (
+    <View
+      style={[
+        styles.freePlace,
+        { height: at(SCRIBBLE.height), top: at(vary(id, 'doodle top', 8, 40)) },
+        side === 'left' ? { left: place } : { right: place },
+      ]}>
+      <Scribble pick={chance(`doodle ${id}`)} />
+    </View>
+  );
+}
+
 /** For the tape above, and the air below. */
 const rowRoom = (at: (size: number) => number) => ({ paddingTop: at(15), paddingBottom: at(15) });
 
@@ -120,14 +166,17 @@ const loneEdge = ({ picture, isLarge }: PlacedPicture) =>
 
 type DayLabelProps = { label: Extract<MemoryRow, { type: 'label' }> };
 
-function DayLabel({ label: { text, side, turn, isFirst } }: DayLabelProps) {
+function DayLabel({ label }: DayLabelProps) {
+  const { key, text, side, turn, isFirst, isPrivateDay } = label;
   const { at } = useBoard();
+  const isPaired = Boolean(usePairingStatus().status?.pair);
   return (
     <View
       style={[
         side === 'left' ? styles.startsLeft : styles.startsRight,
         { paddingHorizontal: at(26), paddingTop: at(isFirst ? 0 : 22) },
       ]}>
+      <FreePlace id={key} side={otherSide(side)} edge={16} />
       <Text
         {...FIXED_TEXT}
         accessibilityRole="header"
@@ -138,6 +187,7 @@ function DayLabel({ label: { text, side, turn, isFirst } }: DayLabelProps) {
         ]}>
         {text}
       </Text>
+      {isPrivateDay && isPaired ? <Note text={ONLY_YOU} /> : null}
     </View>
   );
 }
@@ -320,6 +370,7 @@ function Proof({ path, goal }: { path: string; goal: GoalMemory }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start' },
+  freePlace: { position: 'absolute' },
   apart: { justifyContent: 'space-between' },
   left: { justifyContent: 'flex-start' },
   right: { justifyContent: 'flex-end' },

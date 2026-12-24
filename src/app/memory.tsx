@@ -3,17 +3,18 @@ import { useEffect } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Blob, MemoriesScene } from '@/components/drawing';
+import { Blob, ClosingDoodles, MemoriesScene } from '@/components/drawing';
 import { useOwner, usePicture } from '@/components/memory-pieces';
 import { Emoji, sayEmoji } from '@/components/mood';
 import { useGoBack } from '@/components/page';
 import { Note, TapedPicture } from '@/components/taped-picture';
 import { GAP, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
 import { AppText, Button, ErrorText, RoundButton, StatusBarOn } from '@/components/ui';
-import { dayOf, formatDay } from '@/lib/dates';
+import { formatDay } from '@/lib/dates';
 import { memoryDay } from '@/lib/memory-rows';
 import { findMemory } from '@/state/memories-store';
 import { useMemories } from '@/state/memories';
+import { useToday } from '@/state/today';
 import { useAction } from '@/state/use-action';
 import type { DeletableKind, Memory } from '@/types/memories';
 
@@ -57,11 +58,11 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
     );
   }
 
-  const day = formatDay(memoryDay(memory), dayOf());
+  const day = formatDay(memoryDay(memory), useToday());
   return (
     <View style={styles.page}>
       <StatusBarOn background="light" />
-      <MemoriesScene isCalm top={top} />
+      <MemoriesScene hasHeart top={top} />
       <ScrollView
         bounces={false}
         contentContainerStyle={[
@@ -85,6 +86,9 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
           <Words memory={memory} />
           <AppText style={styles.when}>{`${name}, ${day}`}</AppText>
           {note ? <Note text={note} /> : null}
+        </View>
+        <View style={styles.doodles}>
+          <ClosingDoodles />
         </View>
         <ErrorText code={error} />
         {memory.mine ? (
@@ -128,5 +132,7 @@ const styles = StyleSheet.create({
   memory: { alignItems: 'center', gap: 6 },
   words: { marginTop: 12, fontFamily: fonts.hand, color: colors.ink, textAlign: 'center' },
   when: { color: colors.inkSoft, textAlign: 'center' },
-  delete: { marginTop: 'auto', alignSelf: 'center' },
+  // At the bottom, and as wide as the screen.
+  doodles: { marginTop: 'auto', alignItems: 'center' },
+  delete: { alignSelf: 'center' },
 });

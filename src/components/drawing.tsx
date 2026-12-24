@@ -144,11 +144,11 @@ export const MEMORIES_SCENE = 844;
 
 type MemoriesSceneProps = {
   top: number;
-  /** Keeps the middle clear, for a page with words there. */
-  isCalm?: boolean;
+  /** Beside the title or the way back, where there are never any words. */
+  hasHeart?: boolean;
 };
 
-export function MemoriesScene({ top, isCalm = false }: MemoriesSceneProps) {
+export function MemoriesScene({ top, hasHeart = false }: MemoriesSceneProps) {
   return (
     <Scene height={MEMORIES_SCENE} top={top}>
       <Path
@@ -159,38 +159,63 @@ export function MemoriesScene({ top, isCalm = false }: MemoriesSceneProps) {
         d="M-10 560C90 520 190 600 290 560S400 580 400 580V806C320 776 230 846 130 812S-10 826-10 826Z"
         fill={colors.memoriesPatch}
       />
-      <Doodles
-        color={colors.onion}
-        opacity={0.55}
-        // The first heart is clear of the first day's label and moods, on either side.
-        items={
-          isCalm
-            ? [
-                ['heart', 336, 42, 0.9, 12],
-                ['heart', 32, 706, 0.9, -12],
-                ['spark', 346, 678, 0.8],
-              ]
-            : [
-                ['heart', 336, 42, 0.9, 12],
-                ['spark', 352, 262, 0.9],
-                ['heart', 22, 372, 0.9, -12],
-                ['spark', 36, 574, 0.8],
-              ]
-        }
-        squiggle={
-          isCalm
-            ? 'M286 740c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0'
-            : 'M210 366c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0'
-        }
-        dots={
-          isCalm
-            ? 'M322 72l.1.1M66 728l.1.1M362 708l.1.1'
-            : 'M322 72l.1.1M56 392l.1.1M364 292l.1.1'
-        }
-      />
+      {hasHeart ? (
+        <Doodles
+          {...ON_MEMORIES}
+          items={[['heart', 336, 42, 0.9, 12]]}
+          dots="M322 72l.1.1"
+        />
+      ) : null}
     </Scene>
   );
 }
+
+const ON_MEMORIES = { color: colors.onion, opacity: 0.55 };
+
+const SCRIBBLES: Omit<DoodlesProps, 'color' | 'opacity'>[] = [
+  { items: [['heart', 38, 8, 0.9, 12]], dots: 'M22 36l.1.1' },
+  { items: [['spark', 20, 12, 0.9]], dots: 'M44 38l.1.1' },
+  { items: [], squiggle: 'M6 22c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0' },
+  { items: [['heart', 16, 12, 0.9, -12]], dots: 'M48 34l.1.1' },
+];
+
+/** On the board. */
+export const SCRIBBLE = { width: 72, height: 44 };
+
+/** A doodle for a free place between the memories. `pick` is from 0 up to 1. */
+export function Scribble({ pick }: { pick: number }) {
+  const { at } = useBoard();
+  const { width, height } = SCRIBBLE;
+  return (
+    <Svg aria-hidden width={at(width)} height={at(height)} viewBox={`0 0 ${width} ${height}`}>
+      <Doodles {...ON_MEMORIES} {...SCRIBBLES[Math.floor(pick * SCRIBBLES.length)]} />
+    </Svg>
+  );
+}
+
+/** Doodles with a place of their own, after everything else. */
+export function ClosingDoodles() {
+  const { width, at } = useBoard();
+  return (
+    <Svg
+      aria-hidden
+      width={width}
+      height={at(CLOSING)}
+      viewBox={`0 0 ${BOARD_WIDTH} ${CLOSING}`}>
+      <Doodles
+        {...ON_MEMORIES}
+        items={[
+          ['heart', 32, 42, 0.9, -12],
+          ['spark', 346, 14, 0.8],
+        ]}
+        squiggle="M270 76c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0"
+        dots="M66 64l.1.1M362 44l.1.1"
+      />
+    </Svg>
+  );
+}
+
+const CLOSING = 100;
 
 export function NotesScene({ top }: { top: number }) {
   return (
