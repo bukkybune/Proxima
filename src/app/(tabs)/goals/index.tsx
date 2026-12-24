@@ -206,8 +206,8 @@ function Menu({ onClose }: { onClose: () => void }) {
 }
 
 /** More than this would bury the lists. */
-const MOST_ROWS = 8;
-const FEWER_ROWS = 6;
+const MOST_ROWS = 5;
+const FEWER_ROWS = 4;
 
 /** Which ones to fold away at first. Those that can wait longest: what is done goes before the rest. */
 function rowsToHide(rows: TrailRow[], isMine: boolean): string[] {

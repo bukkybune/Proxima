@@ -118,6 +118,7 @@ describe('the to-dos', () => {
     changeGoals({ mine: { ...sideOf(job()), loose, reached: [reached], done: 3, total: 6 } });
     await open();
     expect(screen.getByText('my to-dos')).toBeTruthy();
+    await press('see all 6');
     const words = ['Sing', 'Fix my resume', 'Pack', 'Send it', 'Call', 'Message a recruiter'];
     expect(rowsShown()).toEqual(words);
     expect(screen.getByText('3 to go and the week is yours')).toBeTruthy();
@@ -134,8 +135,7 @@ describe('the to-dos', () => {
     const done = many(3, 'Done', { state: 'done', checked_by: 'me', shared: false });
     changeGoals({ mine: looseOf(...done, ...many(6, 'Open', { shared: false })) });
     await open();
-    const open6 = many(6, 'Open').map(({ words }) => words);
-    expect(rowsShown()).toEqual(open6);
+    expect(rowsShown()).toEqual(['Open 1', 'Open 2', 'Open 3', 'Open 4']);
     // One that is checked off now stays, with its undo.
     const [first, ...rest] = many(6, 'Open', { shared: false });
     const checked = { ...first, state: 'done', checked_by: 'me' } as const;
@@ -147,13 +147,13 @@ describe('the to-dos', () => {
     expect(screen.queryByLabelText(/^see all/)).toBeNull();
     // The Goals tab starts over.
     await press('Goals');
-    expect(rowsShown()).toHaveLength(6);
+    expect(rowsShown()).toHaveLength(4);
   });
 
-  it('are all there up to eight', async () => {
-    changeGoals({ mine: looseOf(...many(8, 'Open')) });
+  it('are all there up to five', async () => {
+    changeGoals({ mine: looseOf(...many(5, 'Open')) });
     await open();
-    expect(rowsShown()).toHaveLength(8);
+    expect(rowsShown()).toHaveLength(5);
     expect(screen.queryByLabelText(/^see all/)).toBeNull();
   });
 
