@@ -1,11 +1,17 @@
 import {
   deleteAllPictures,
+  deletePicture,
   downloadPicture,
   findPicture,
   isPicturePath,
   keepOnlyPictures,
   keepOnlyPicturesOf,
+  pictureSizes,
+  readPictureLog,
   savePicture,
+  signPicture,
+  signPictures,
+  writePictureLog,
 } from '@/lib/picture-files';
 import type { PictureBytes } from '@/lib/temporary-files';
 
@@ -14,16 +20,45 @@ type Uris = Record<string, string | null>;
 
 const NONE: Uris = {};
 
-/** Where each picture of the last status is on this phone, once it is there. */
+/** Links last a minute, so only this many are asked for at once, just before they are used. */
+const LINKS_AT_ONCE = 4;
+const RETRY_MS = 15_000;
+const LOG_AFTER_MS = 2_000;
+
+export const MOST_BYTES = 100 * 1024 * 1024;
+/** Down to this, so that not every new picture has to make room again. */
+const FEWER_BYTES = 0.9 * MOST_BYTES;
+
+/**
+ * Where pictures are on this phone, once they are there. The status and the goals name some, and
+ * Memories needs others for as long as they are on or near the screen.
+ */
 export class PictureStore {
+  /** Those the status and the goals name. */
   private uris = NONE;
+  /** Those only Memories has asked for. */
+  private others = new Map<string, string | null>();
   private listeners = new Set<() => void>();
   private userId: string | null = null;
   private wanted: string[] = [];
-  private isComplete = false;
+  /** The pair all of this is about. Undefined until the first status. */
+  private pairedAt: string | null | undefined;
+  /** What is here may be about an earlier pair. */
+  private isTidyDue = false;
   private downloading = new Set<string>();
   /** A path's content never changes, so there is no use in asking for these again. */
   private refused = new Set<string>();
+
+  /** How many places on the screen need each one. */
+  private needs = new Map<string, number>();
+  private queue: string[] = [];
+  private isWorking = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private shownAt: Record<string, number> = {};
+  private logTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Of all files here. Null until they have been counted. */
+  private bytes: number | null = null;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -34,31 +69,48 @@ export class PictureStore {
 
   getSnapshot = () => this.uris;
 
+  /** Null was refused, undefined is on its way. */
+  find = (path: string): string | null | undefined =>
+    path in this.uris ? this.uris[path] : this.others.get(path);
+
   /** Call with null when nobody is signed in. */
   setUser(userId: string | null) {
+    this.stopTimers();
     this.userId = userId;
     this.wanted = [];
-    this.isComplete = false;
+    this.pairedAt = undefined;
+    this.isTidyDue = false;
+    this.queue = [];
+    this.others.clear();
+    this.bytes = null;
     this.set(NONE);
     if (userId) keepOnlyPicturesOf(userId);
     else deleteAllPictures();
+    this.shownAt = (userId && readPictureLog(userId)?.shownAt) || {};
   }
 
   /**
-   * Call after every status and every change of the goals, with the paths they name. Nothing is
-   * deleted until both have arrived, or each launch would download the proofs again.
+   * Call after every status and every change of the goals, with the paths they name. `isComplete`
+   * once both have arrived.
    */
-  sync(paths: string[], isComplete: boolean) {
+  sync(paths: string[], isComplete: boolean, pairedAt: string | null) {
     const { userId } = this;
     if (!userId) return;
     this.wanted = paths;
-    this.isComplete = isComplete;
+    if (this.pairedAt !== pairedAt) {
+      // At launch the last pair may have ended while the app was closed.
+      const before = this.pairedAt === undefined ? readPictureLog(userId)?.pairedAt : this.pairedAt;
+      this.pairedAt = pairedAt;
+      this.queue = [];
+      if (before !== pairedAt) this.isTidyDue = true;
+    }
+    if (this.isTidyDue && isComplete) this.tidy(userId);
     // A name this app would never make is refused like a file it would never send.
     for (const path of paths) if (!isPicturePath(path)) this.refused.add(path);
-    this.tidy(userId);
     this.show(userId);
+    this.noteShown(paths);
     for (const path of this.wanted) {
-      if (!(path in this.uris)) void this.download(userId, path);
+      if (!(path in this.uris)) void this.downloadNamed(userId, path);
     }
   }
 
@@ -66,34 +118,181 @@ export class PictureStore {
   async save(userId: string, path: string, bytes: PictureBytes) {
     if (userId !== this.userId || !isPicturePath(path)) return;
     const uri = await savePicture(userId, path, bytes);
-    if (userId === this.userId) this.set({ ...this.uris, [path]: uri });
-    else keepOnlyPicturesOf(this.userId ?? '');
+    if (userId !== this.userId) return this.keepNobodyElse();
+    this.set({ ...this.uris, [path]: uri });
+    this.makeRoom(userId, bytes.length);
   }
 
-  private async download(userId: string, path: string) {
-    const key = `${userId}/${path}`;
-    if (this.downloading.has(key)) return;
-    this.downloading.add(key);
+  /**
+   * For a picture on or near the screen. Gives a way to say that it no longer is. What is still
+   * waiting for its turn then is not downloaded.
+   */
+  need = (path: string): (() => void) => {
+    const { userId } = this;
+    this.needs.set(path, (this.needs.get(path) ?? 0) + 1);
+    this.noteShown([path]);
+    if (userId && this.find(path) === undefined) {
+      const isRefused = this.refused.has(path) || !isPicturePath(path);
+      const uri = isRefused ? null : findPicture(userId, path);
+      if (uri || isRefused) this.setOther(path, uri);
+      else this.enqueue(path);
+    }
+    return () => {
+      const count = (this.needs.get(path) ?? 1) - 1;
+      if (count > 0) this.needs.set(path, count);
+      else this.needs.delete(path);
+    };
+  };
+
+  /** For files that were taken away. */
+  forget(paths: string[]) {
+    const { userId } = this;
+    if (!userId || paths.length === 0) return;
+    for (const path of paths) {
+      if (isPicturePath(path)) deletePicture(userId, path);
+      this.others.delete(path);
+      delete this.shownAt[path];
+    }
+    this.bytes = null;
+    this.show(userId);
+    this.tell();
+  }
+
+  /** The hearts and proofs do not wait for Memories. The next status tries again. */
+  private async downloadNamed(userId: string, path: string) {
+    if (this.downloading.has(path)) return;
+    await this.download(userId, path, () => signPicture(path)).catch(() => {});
+  }
+
+  /** Throws if it failed for a reason that may pass. */
+  private async download(userId: string, path: string, link: () => Promise<string> | string) {
+    const { pairedAt } = this;
+    this.downloading.add(path);
+    let size: number;
     try {
-      if (!(await downloadPicture(userId, path))) this.refused.add(path);
-    } catch {
-      // The next status tries again.
+      size = await downloadPicture(userId, path, await link());
     } finally {
-      this.downloading.delete(key);
+      this.downloading.delete(path);
     }
+    if (size === 0) this.refused.add(path);
     // It may have stopped being allowed while it was on its way.
-    if (userId === this.userId) {
-      this.tidy(userId);
-      this.show(userId);
-    } else if (this.userId) {
-      keepOnlyPicturesOf(this.userId);
-    } else {
-      deleteAllPictures();
+    if (userId !== this.userId) return this.keepNobodyElse();
+    if (this.wanted.includes(path)) this.show(userId);
+    else if (pairedAt !== this.pairedAt) return deletePicture(userId, path);
+    else this.setOther(path, size === 0 ? null : findPicture(userId, path));
+    this.makeRoom(userId, size);
+  }
+
+  private keepNobodyElse() {
+    if (this.userId) keepOnlyPicturesOf(this.userId);
+    else deleteAllPictures();
+  }
+
+  private enqueue(path: string) {
+    if (!this.queue.includes(path) && !this.downloading.has(path)) this.queue.push(path);
+    // After this turn, when the others that came onto the screen with it are here too.
+    void Promise.resolve().then(this.work);
+  }
+
+  private work = async () => {
+    if (this.isWorking) return;
+    this.isWorking = true;
+    let hasFailed = false;
+    while (this.userId) {
+      const { userId } = this;
+      this.queue = this.queue.filter((path) => this.needs.has(path));
+      const paths = this.queue.splice(0, LINKS_AT_ONCE);
+      if (paths.length === 0) break;
+      const isDone = await this.downloadGroup(userId, paths);
+      if (!isDone) {
+        hasFailed = true;
+        break;
+      }
+    }
+    this.isWorking = false;
+    if (hasFailed) this.retryLater();
+  };
+
+  /** False if the connection failed. What the server refuses is not asked for again for now. */
+  private async downloadGroup(userId: string, paths: string[]): Promise<boolean> {
+    try {
+      const links = await signPictures(paths);
+      if (userId !== this.userId) return true;
+      const downloads = paths.map((path, i) => {
+        const link = links[i];
+        return link && !this.downloading.has(path)
+          ? this.download(userId, path, () => link)
+          : Promise.resolve();
+      });
+      const results = await Promise.allSettled(downloads);
+      return results.every(({ status }) => status === 'fulfilled');
+    } catch {
+      return false;
     }
   }
 
+  private retryLater() {
+    this.retryTimer ??= setTimeout(() => {
+      this.retryTimer = null;
+      this.retry();
+    }, RETRY_MS);
+  }
+
+  /** Asks again for what is on the screen and not here. */
+  retry = () => {
+    for (const path of this.needs.keys()) if (this.find(path) === undefined) this.enqueue(path);
+  };
+
+  /** Deletes everything that is not about this pair. Memories asks again for what it may still see. */
   private tidy(userId: string) {
-    if (this.isComplete) keepOnlyPictures(userId, this.wanted);
+    this.isTidyDue = false;
+    keepOnlyPictures(userId, this.wanted);
+    this.others.clear();
+    this.shownAt = {};
+    this.bytes = null;
+    this.writeLog();
+    this.tell();
+    this.retry();
+  }
+
+  /** Over the limit, those go that were not on the screen for the longest time. */
+  private makeRoom(userId: string, added: number) {
+    this.bytes =
+      this.bytes === null
+        ? pictureSizes(userId).reduce((sum, { size }) => sum + size, 0)
+        : this.bytes + added;
+    if (this.bytes <= MOST_BYTES) return;
+    const canGo = pictureSizes(userId)
+      .filter(({ path }) => !this.wanted.includes(path) && !this.needs.has(path))
+      .sort((a, b) => (this.shownAt[a.path] ?? 0) - (this.shownAt[b.path] ?? 0));
+    for (const { path, size } of canGo) {
+      if (this.bytes <= FEWER_BYTES) break;
+      deletePicture(userId, path);
+      this.others.delete(path);
+      delete this.shownAt[path];
+      this.bytes -= size;
+    }
+  }
+
+  private noteShown(paths: string[]) {
+    for (const path of paths) this.shownAt[path] = Date.now();
+    if (paths.length > 0) this.logTimer ??= setTimeout(this.writeLog, LOG_AFTER_MS);
+  }
+
+  private writeLog = () => {
+    if (this.logTimer) clearTimeout(this.logTimer);
+    this.logTimer = null;
+    const { userId, pairedAt, shownAt } = this;
+    // Before the first status it is not known yet what these are about.
+    if (userId && pairedAt !== undefined && !this.isTidyDue) {
+      writePictureLog(userId, { pairedAt, shownAt });
+    }
+  };
+
+  private stopTimers() {
+    for (const timer of [this.logTimer, this.retryTimer]) if (timer) clearTimeout(timer);
+    this.logTimer = null;
+    this.retryTimer = null;
   }
 
   private show(userId: string) {
@@ -102,14 +301,29 @@ export class PictureStore {
       const uri = this.refused.has(path) ? null : findPicture(userId, path);
       if (uri || this.refused.has(path)) uris[path] = uri;
     }
+    // One that left the heart may still be on the screen in Memories.
+    for (const path of Object.keys(this.uris)) {
+      if (path in uris || !this.needs.has(path)) continue;
+      const uri = findPicture(userId, path);
+      if (uri) this.others.set(path, uri);
+    }
     const isSame =
       Object.keys(uris).length === Object.keys(this.uris).length &&
       Object.entries(uris).every(([path, uri]) => this.uris[path] === uri);
     if (!isSame) this.set(uris);
   }
 
+  private setOther(path: string, uri: string | null) {
+    this.others.set(path, uri);
+    this.tell();
+  }
+
   private set(uris: Uris) {
     this.uris = uris;
+    this.tell();
+  }
+
+  private tell() {
     this.listeners.forEach((listener) => listener());
   }
 }

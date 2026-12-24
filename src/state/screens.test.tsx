@@ -282,7 +282,7 @@ describe('/settings', () => {
     supabase.rpc.mockResolvedValue(ok(unpaired()));
     const { question, buttons } = await pressAndConfirm('Unpair');
     expect(question).toBe(
-      "Unpair from Tolu? This happens right away for both of you. To pair again, you'll need a new code."
+      "Unpair from Tolu? This happens right away for both of you. You each keep the memories you made. To pair again, you'll need a new code."
     );
     expect(buttons).toEqual(['Cancel', 'Unpair']);
     expect(supabase.rpc).toHaveBeenLastCalledWith('unpair', undefined);
@@ -307,13 +307,10 @@ describe('/settings', () => {
   });
 });
 
-it.each([
-  ['/memories', 'Memories', "Memories aren't here yet."],
-  ['/notes', 'Notes', "Notes aren't here yet."],
-])('%s shows its title and one line, and nothing made up', async (url, title, line) => {
-  await open(url, paired());
+it('/notes shows its title and one line, and nothing made up', async () => {
+  await open('/notes', paired());
   const shown = screen.getAllByText(/./).map((text) => text.props.children);
-  expect(shown).toEqual([title, line, 'Home', 'Goals', 'Memories', 'Notes']);
+  expect(shown).toEqual(['Notes', "Notes aren't here yet.", 'Home', 'Goals', 'Memories', 'Notes']);
   expect(screen.queryAllByRole('button')).toEqual([]);
 });
 

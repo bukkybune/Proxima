@@ -48,7 +48,10 @@ import { ERROR_MESSAGES } from '@/types/pairing';
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
 function files(folder: Directory = Paths.cache): string[] {
-  return folder.list().flatMap((item) => ('list' in item ? files(item) : [item.name]));
+  return folder
+    .list()
+    .flatMap((item) => ('list' in item ? files(item) : [item.name]))
+    .filter((name) => name.endsWith('.jpg'));
 }
 
 beforeEach(startGoals);
@@ -390,7 +393,7 @@ describe('"I did it" and proofs', () => {
     await press('I did it: Message a recruiter');
     await press('Choose a picture');
     await press('Remove the picture');
-    expect(screen.queryByTestId('proof-picture')).toBeNull();
+    expect(screen.queryByTestId('taped-picture')).toBeNull();
     await press('Take a picture');
     const upload = pending<{ error: null }>();
     bucket.upload.mockReturnValue(upload.promise);
@@ -449,7 +452,7 @@ describe('"I did it" and proofs', () => {
     changeGoals({ theirs: sideOf(money(PATH)) });
     await openTheirs();
     expect(bucket.createSignedUrl).toHaveBeenCalledWith(PATH, 60);
-    expect(screen.getByTestId('proof-picture').props.source).toEqual({
+    expect(screen.getByTestId('taped-picture').props.source).toEqual({
       uri: `file:///mock/cache/pictures/user-a/${PATH}`,
     });
     await press('Picture: Cook at home');
@@ -458,7 +461,9 @@ describe('"I did it" and proofs', () => {
     changeGoals({ theirs: sideOf(goalOf('Save money', [todoOf('Cook at home')])) });
     await advance(15_000);
     await settle();
-    expect(files()).toEqual([]);
+    expect(screen.queryByTestId('taped-picture')).toBeNull();
+    // Memories may show it again.
+    expect(files()).toEqual([PATH]);
     expect(download).toHaveBeenCalledTimes(1);
   });
 
@@ -466,7 +471,7 @@ describe('"I did it" and proofs', () => {
     changeGoals({ theirs: sideOf(money(PATH)) });
     download.mockResolvedValue(jpeg(5_000, 5_000));
     await openTheirs();
-    expect(screen.queryByTestId('proof-picture')).toBeNull();
+    expect(screen.queryByTestId('taped-picture')).toBeNull();
     expect(screen.queryByLabelText('Picture: Cook at home')).toBeNull();
     expect(screen.getByLabelText('Check off: Cook at home')).toBeTruthy();
   });

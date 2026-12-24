@@ -100,7 +100,7 @@ describe('the to-dos', () => {
     await open();
     await press('Tolu');
     expect(screen.getByText("Tolu says it's done")).toBeTruthy();
-    expect(screen.getByTestId('proof-picture')).toBeTruthy();
+    expect(screen.getByTestId('taped-picture')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Bike/ })).toBeNull();
     expect(screen.getByLabelText('Undo: Call mum')).toBeTruthy();
     expect(screen.queryByTestId('heart-Bike')).toBeNull();

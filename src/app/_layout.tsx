@@ -14,6 +14,7 @@ import { AppText, Button, ErrorText, FullScreen } from '@/components/ui';
 import { isConfigured } from '@/lib/supabase';
 import { useBackToLeave } from '@/state/back-to-leave';
 import { GoalsProvider, useGoals } from '@/state/goals';
+import { MemoriesProvider } from '@/state/memories';
 import { PairingStatusProvider, StatusPolling, usePairingStatus } from '@/state/pairing-status';
 import { ReduceMotionProvider } from '@/state/reduce-motion';
 import { SessionProvider, useSession } from '@/state/session';
@@ -47,7 +48,9 @@ export default function RootLayout() {
         <PairingStatusProvider>
           <GoalsProvider>
             <SharingProvider>
-              <Navigation isLate={isLate} />
+              <MemoriesProvider>
+                <Navigation isLate={isLate} />
+              </MemoriesProvider>
             </SharingProvider>
           </GoalsProvider>
         </PairingStatusProvider>
@@ -153,6 +156,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
             <Stack.Screen name="edit-todo" options={{ title: 'To-do' }} />
             <Stack.Screen name="did-it" options={{ title: 'I did it' }} />
             <Stack.Screen name="todo" options={{ title: 'To-do' }} />
+            <Stack.Screen name="memory" options={{ title: 'Memory' }} />
           </Stack.Protected>
           <Stack.Protected guard={isPaired} redirectTo="(tabs)">
             <Stack.Screen name="picture/them" options={{ title: 'Picture' }} />
