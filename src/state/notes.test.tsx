@@ -1,5 +1,5 @@
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
-import { AccessibilityInfo, Alert, Dimensions } from 'react-native';
+import { AccessibilityInfo, Alert, Dimensions, ScrollView, StyleSheet } from 'react-native';
 
 import {
   failed,
@@ -142,6 +142,14 @@ describe('the page', () => {
     expect(sent('get_notes')).toHaveLength(1);
   });
 
+  it('keeps the reading place when a note comes in above, except at the top', async () => {
+    has([note('Hi')]);
+    await open();
+    expect(screen.getByTestId('notes').props.maintainVisibleContentPosition).toMatchObject({
+      autoscrollToTopThreshold: 60,
+    });
+  });
+
   it('loads when something came, and can be pulled', async () => {
     has([]);
     await open();
@@ -264,6 +272,20 @@ describe('an envelope', () => {
     expect(screen.getByText('Hi')).toBeTruthy();
   });
 
+  it('makes room for a caption of several lines', async () => {
+    has([], { ready: [READY] });
+    await open();
+    const heightOf = () => {
+      const box = screen.getByTestId('caption').parent!;
+      return StyleSheet.flatten(box.props.style).height as number;
+    };
+    const before = heightOf();
+    await fireEvent(screen.getByTestId('caption'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 366, height: 200 } },
+    });
+    expect(heightOf()).toBeGreaterThan(before + 100);
+  });
+
   it('says nothing when opening does not get through, and is there again', async () => {
     has([], { ready: [READY] });
     await open();
@@ -290,6 +312,18 @@ describe('deleting', () => {
     expect(buttons).toEqual(['Cancel', 'Delete']);
     expect(sent('delete_note')).toEqual([{ p_id: 'note-Oops' }]);
     expect(screen.queryByText('Oops')).toBeNull();
+    expect(screen.queryByLabelText('Delete')).toBeNull();
+  });
+
+  it('hides when an envelope is tapped', async () => {
+    has([note('Mine', MINE), envelope()], { ready: [READY] });
+    await open();
+    await tap(/^You wrote, Mine/);
+    expect(label('Delete')).toBeTruthy();
+    await tap(/^Sealed note from Tolu, opens/);
+    expect(screen.queryByLabelText('Delete')).toBeNull();
+    await tap(/^You wrote, Mine/);
+    await tap(/you can open it now$/);
     expect(screen.queryByLabelText('Delete')).toBeNull();
   });
 
@@ -414,6 +448,91 @@ describe('writing', () => {
     expect(alert).not.toHaveBeenCalled();
   });
 
+  /** Answers the question that Back asks. */
+  async function throwAway() {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    alert.mockClear();
+    await press('Back');
+    await act(async () => alert.mock.calls[0][2]![1].onPress?.());
+    await settle();
+  }
+
+  it('takes back a note that is thrown away while it is being sent', async () => {
+    has([]);
+    await open();
+    await startWriting();
+    await type(PAPER, 'Never mind');
+    const slow = pending<RpcReply>();
+    notesRpc.mockReturnValueOnce(slow.promise);
+    await press('Send');
+    // Nothing can be added to it now, and it still looks the same.
+    expect(label(PAPER).props).toMatchObject({ editable: false, value: 'Never mind' });
+    await throwAway();
+    expect(screen).toHavePathname('/notes');
+    expect(sent('delete_note')).toEqual([]);
+    await act(async () => slow.resolve(ok(notesPage([note('Never mind', MINE)]))));
+    await settle();
+    expect(sent('delete_note')).toEqual([{ p_id: sent('add_note')[0]?.p_id }]);
+    expect(screen.queryByText('Never mind')).toBeNull();
+    expect(screen).toHavePathname('/notes');
+  });
+
+  it('takes back one whose reply was lost, but asks for nothing when none was sent', async () => {
+    has([]);
+    await open();
+    await startWriting();
+    await type(PAPER, 'Maybe');
+    notesRpc.mockResolvedValueOnce(failed(0));
+    await press('Send');
+    expect(label(PAPER).props.editable).toBe(true);
+    await throwAway();
+    expect(sent('delete_note')).toEqual([{ p_id: sent('add_note')[0]?.p_id }]);
+    await startWriting();
+    await type(PAPER, 'Unsent');
+    await throwAway();
+    expect(sent('delete_note')).toHaveLength(1);
+  });
+
+  it('sends nothing more when it is thrown away while an earlier try is taken back', async () => {
+    has([]);
+    await open();
+    await startWriting();
+    await type(PAPER, 'One');
+    notesRpc.mockResolvedValueOnce(failed(0));
+    await press('Send');
+    await type(PAPER, 'Two');
+    const slow = pending<RpcReply>();
+    notesRpc.mockReturnValueOnce(slow.promise);
+    await press('Send');
+    await throwAway();
+    await act(async () => slow.resolve(ok(notesPage([]))));
+    await settle();
+    expect(sent('add_note')).toHaveLength(1);
+  });
+
+  it('counts who said it as written only for a quote, and says under it when it is too long', async () => {
+    has([]);
+    await open();
+    await startWriting();
+    await press("it's a quote");
+    await type(WHO, 'x'.repeat(41));
+    await type(PAPER, 'We move.');
+    await press('Send');
+    expect(sent('add_note')).toEqual([]);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    // On the paper, right after that line and before the chip.
+    const words = [ERROR_MESSAGES.words_too_long, "it's a quote"];
+    const shown = screen.getAllByText(/./).map((one) => one.props.children);
+    expect(shown.filter((one) => words.includes(one))).toEqual(words);
+    await type(PAPER, '');
+    await press("it's a quote");
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    alert.mockClear();
+    await press('Back');
+    expect(alert).not.toHaveBeenCalled();
+    expect(screen).toHavePathname('/notes');
+  });
+
   it('closes without a question when the pair ends', async () => {
     await open('/write-note');
     await type(PAPER, 'For Tolu only');
@@ -465,6 +584,31 @@ describe('sealing', () => {
     expect(isOff('December 24, 2027')).toBe(false);
     expect(isOff('December 25, 2027')).toBe(true);
     expect(isOff('Later month')).toBe(true);
+  });
+
+  it.each([true, false])('brings what follows a chosen day onto the screen (still: %s)', async (isStill) => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(isStill);
+    const scroll = jest.spyOn(ScrollView.prototype as { scrollToEnd: () => void }, 'scrollToEnd');
+    scroll.mockClear();
+    await open('/write-note?seal=1');
+    await advance(500);
+    expect(scroll).not.toHaveBeenCalled();
+    await press('December 25');
+    await advance(200);
+    expect(scroll).toHaveBeenCalledWith({ animated: !isStill });
+  });
+
+  it('says so when the chosen day has begun', async () => {
+    jest.setSystemTime(new Date(2026, 11, 24, 23, 59, 30));
+    await open('/write-note?seal=1');
+    await press('December 25');
+    expect(label('Seal it')).toBeTruthy();
+    await advance(40_000);
+    expect(screen.queryByLabelText('Seal it')).toBeNull();
+    expect(screen.getByRole('alert').props.children).toBe(ERROR_MESSAGES.day_invalid);
+    await press('December 26');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(label('Seal it')).toBeTruthy();
   });
 
   it('keeps everything when a fourth is refused', async () => {

@@ -12,7 +12,8 @@ import { formatDay } from '@/lib/dates';
 import { vary } from '@/lib/memory-rows';
 
 const WIDTH = 356;
-const EDGE = 13;
+/** So that a day is wide enough for a finger. */
+const EDGE = 8;
 const DAY = (WIDTH - 2 * EDGE) / 7;
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 

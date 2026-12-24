@@ -15,7 +15,8 @@ const HINGE = 7;
 /** How far the open flap reaches above that. */
 const FLAP = 97;
 /** Between the envelope and what is written under it. */
-const CAPTION_ROOM = 44;
+const CAPTION_GAP = 6;
+const CAPTION_LINE = 22 * HAND_LINE;
 
 const PEN = {
   stroke: colors.onion,
@@ -114,9 +115,16 @@ export function OpenEnvelope({
 }: OpenEnvelopeProps) {
   const { at } = useBoard();
   const { height: paper, onLayout } = useBoardSize(WIDTH, paperHeight);
+  // A long name or large text needs more than one line.
+  const { height: captionHeight, onLayout: onCaption } = useBoardSize(WIDTH, CAPTION_LINE);
   const slide = at(Math.max(paper - tucked - HINGE, FLAP));
   const paperTop = slide + at(HINGE + tucked - paper);
-  const [height, room, hidden, clip] = [HEIGHT, CAPTION_ROOM, 16, 148].map(at);
+  const [height, room, hidden, clip] = [
+    HEIGHT,
+    CAPTION_GAP + captionHeight + CAPTION_GAP,
+    16,
+    148,
+  ].map(at);
 
   const box = useAnimatedStyle(() => {
     const out = settle(part(progress.value, 0.15, 1));
@@ -175,7 +183,10 @@ export function OpenEnvelope({
         </Animated.View>
       </Animated.View>
       {caption ? (
-        <Animated.View style={[styles.captionBox, { top: at(HEIGHT + 6) }, words]}>
+        <Animated.View
+          testID="caption"
+          onLayout={onCaption}
+          style={[styles.captionBox, { top: at(HEIGHT + CAPTION_GAP) }, words]}>
           <EnvelopeCaption text={caption} />
         </Animated.View>
       ) : null}

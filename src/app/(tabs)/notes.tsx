@@ -170,6 +170,9 @@ function SlowLoading() {
   return isSlow ? <AppText style={[styles.line, styles.center]}>Loading</AppText> : null;
 }
 
+/** Near the top, a new note is shown instead. */
+const KEEP_PLACE = { minIndexForVisible: 0, autoscrollToTopThreshold: 60 };
+
 /** `children` go above the notes. */
 function Letters({ rows, children }: { rows: NoteRow[]; children: ReactNode }) {
   const { at } = useBoard();
@@ -205,6 +208,8 @@ function Letters({ rows, children }: { rows: NoteRow[]; children: ReactNode }) {
         )}
         windowSize={11}
         initialNumToRender={8}
+        // Someone who is reading further down stays there when a note comes in above.
+        maintainVisibleContentPosition={KEEP_PLACE}
         // The background is taller than the title that it hangs on.
         removeClippedSubviews={false}
         scrollEventThrottle={50}

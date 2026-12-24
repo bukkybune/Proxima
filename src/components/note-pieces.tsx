@@ -21,19 +21,22 @@ export type NoteRow =
   | { type: 'note'; note: Note }
   | { type: 'envelope'; envelope: EnvelopeEntry };
 
+/** Which note shows its "Delete", or null for none. */
+type Choose = (id: string | null) => void;
+
 type NotePieceProps = {
   row: NoteRow;
   /** Its "Delete" shows. */
   isChosen: boolean;
-  onChoose: (id: string | null) => void;
+  onChoose: Choose;
 };
 
 export const NotePiece = memo(function NotePiece({ row, isChosen, onChoose }: NotePieceProps) {
   switch (row.type) {
     case 'top':
-      return <SealedNote note={row.note} isOpen={row.isOpen} />;
+      return <SealedNote note={row.note} isOpen={row.isOpen} onChoose={onChoose} />;
     case 'envelope':
-      return <ClosedEnvelope envelope={row.envelope} />;
+      return <ClosedEnvelope envelope={row.envelope} onChoose={onChoose} />;
     case 'note':
       return <NoteOnPage note={row.note} isChosen={isChosen} onChoose={onChoose} />;
   }
@@ -51,7 +54,7 @@ function useSigned(note: Note) {
 const THEIRS = 272;
 const MINE = 260;
 
-type NoteOnPageProps = { note: Note; isChosen: boolean; onChoose: (id: string | null) => void };
+type NoteOnPageProps = { note: Note; isChosen: boolean; onChoose: Choose };
 
 function NoteOnPage({ note, isChosen, onChoose }: NoteOnPageProps) {
   const { at } = useBoard();
@@ -143,7 +146,7 @@ function FreePlace({ id, side }: { id: string; side: 'left' | 'right' }) {
 const TOO_EARLY_MS = 4_000;
 
 /** Theirs, before its day. */
-function ClosedEnvelope({ envelope }: { envelope: EnvelopeEntry }) {
+function ClosedEnvelope({ envelope, onChoose }: { envelope: EnvelopeEntry; onChoose: Choose }) {
   const { at } = useBoard();
   const { partner } = useNotes();
   const today = useToday();
@@ -161,6 +164,7 @@ function ClosedEnvelope({ envelope }: { envelope: EnvelopeEntry }) {
         accessibilityRole="button"
         accessibilityLabel={`Sealed note from ${partner}, opens ${day}`}
         onPress={() => {
+          onChoose(null);
           setTaps((count) => count + 1);
           setIsEarly(true);
         }}>
@@ -179,8 +183,10 @@ const IN_ENVELOPE = 238;
 /** What stays in the envelope has nothing written on it, and reaches below the lowest point of its edge. */
 const TUCKED = 104;
 
+type SealedNoteProps = { note: Note; isOpen: boolean; onChoose: Choose };
+
 /** One whose day has come. It opens at a tap, and the note stays there until they leave the page. */
-function SealedNote({ note, isOpen }: { note: Note; isOpen: boolean }) {
+function SealedNote({ note, isOpen, onChoose }: SealedNoteProps) {
   const { at } = useBoard();
   const { partner, store } = useNotes();
   const { lines, said } = useSigned(note);
@@ -188,6 +194,7 @@ function SealedNote({ note, isOpen }: { note: Note; isOpen: boolean }) {
   const { id, words } = note;
 
   function open() {
+    onChoose(null);
     void store.open(id);
     AccessibilityInfo.announceForAccessibility(said);
   }
