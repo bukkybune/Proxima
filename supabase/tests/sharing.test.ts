@@ -37,6 +37,7 @@ const PATH = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg$/;
 const DENIED = '42501';
 const level = NEEDED_DATABASE_LEVEL;
 const goals_version = expect.stringMatching(/^[0-9a-f]{32}$/);
+const notes_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const failure = (error: DatabaseErrorCode) => ({ ok: false, error });
 
 // Starting the database can take more than the usual 5 seconds on a busy machine.
@@ -209,6 +210,8 @@ describe('set_mood', () => {
         invite: null,
         level,
         goals_version,
+        notes_version,
+        notes_new: false,
       },
     });
     expect(await getMyStatus(db, ada)).toEqual(result);
@@ -348,6 +351,8 @@ describe('finish_picture', () => {
         invite: null,
         level,
         goals_version,
+        notes_version,
+        notes_new: false,
       },
     });
   });
@@ -431,6 +436,8 @@ describe('who sees what', () => {
         invite: null,
         level,
         goals_version,
+        notes_version,
+        notes_new: false,
       },
       [tolu]: {
         me: { display_name: 'Tolu', ...nothing, has_history: false },
@@ -438,6 +445,8 @@ describe('who sees what', () => {
         invite: null,
         level,
         goals_version,
+        notes_version,
+        notes_new: false,
       },
     };
     for (const id of [ada, tolu]) expect(await getMyStatus(db, id)).toEqual({ ok: true, data: expected[id] });
