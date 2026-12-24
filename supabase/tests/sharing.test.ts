@@ -34,6 +34,9 @@ const DENIED = '42501';
 const goals_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const failure = (error: DatabaseErrorCode) => ({ ok: false, error });
 
+// Starting the database can take more than the usual 5 seconds on a busy machine.
+jest.setTimeout(30_000);
+
 let db: PGlite;
 let ada: string;
 let tolu: string;

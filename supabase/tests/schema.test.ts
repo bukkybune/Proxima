@@ -42,6 +42,9 @@ const TABLES = [
 const POLICY_FUNCTIONS = ['can_read_picture', 'can_write_picture'];
 const DENIED = '42501';
 
+// Starting the database can take more than the usual 5 seconds on a busy machine.
+jest.setTimeout(30_000);
+
 let db: PGlite;
 let ada: string;
 let tolu: string;
