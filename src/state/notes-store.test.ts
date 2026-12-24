@@ -174,6 +174,59 @@ describe('loading', () => {
     expect(ids(store.getSnapshot().notes)).toBe('abcdf');
   });
 
+  it.each(['the next page', 'the page after it'])(
+    'tries again at the next status when %s cannot be read, so nothing deleted stays',
+    async (which) => {
+      serve('abcdef');
+      const store = start();
+      const stop = store.watch();
+      await tick();
+      await store.loadMore();
+      await store.loadMore();
+      serve('abcde', 'v2');
+      const answer = notesRpc.getMockImplementation()!;
+      const broken = which === 'the next page' ? 'b' : 'd';
+      notesRpc.mockImplementation(async (name, args) =>
+        args?.p_after === broken ? failed(0) : answer(name, args)
+      );
+      store.sync(status({ notes_version: 'v2' }));
+      await tick();
+      expect(ids(store.getSnapshot().notes)).toContain('f');
+      notesRpc.mockImplementation(answer);
+      // The version is the same as that of the first page by now.
+      store.sync(status({ notes_version: 'v2' }));
+      await tick();
+      expect(ids(store.getSnapshot().notes)).toBe('abcde');
+      const count = loads().length;
+      store.sync(status({ notes_version: 'v2' }));
+      await tick();
+      expect(loads()).toHaveLength(count);
+      stop();
+    }
+  );
+
+  it('tries that again also after a change of their own, and on coming back', async () => {
+    serve('abcdef');
+    const store = start();
+    const stop = store.watch();
+    await tick();
+    await store.loadMore();
+    await store.loadMore();
+    serve('bcde', 'v2');
+    const answer = notesRpc.getMockImplementation()!;
+    notesRpc.mockImplementation(async (name, args) =>
+      args?.p_after ? failed(0) : answer(name, args)
+    );
+    await store.remove('a');
+    await tick();
+    expect(ids(store.getSnapshot().notes)).toContain('f');
+    stop();
+    notesRpc.mockImplementation(answer);
+    store.watch();
+    await tick();
+    expect(ids(store.getSnapshot().notes)).toBe('bcde');
+  });
+
   it('starts over on a pull, and says so when that fails', async () => {
     serve('abcd');
     const store = start();
@@ -217,6 +270,43 @@ describe('a sealed note', () => {
     store.leave();
     expect(store.getSnapshot().opened).toEqual([]);
     expect(ids(store.getSnapshot().notes)).toBe('ra');
+  });
+
+  describe('that its writer deletes while it is open', () => {
+    const NOON = '2026-12-24T12:00:00Z';
+    const sealed = (id: string) => note(id, { opens_at: NOON });
+
+    /** Opens `r`, then gets this as the first page. */
+    async function after(page: Partial<NotesPage>) {
+      const { notes: list = [], ...part } = page;
+      notesRpc.mockResolvedValue(ok(notesPage(notes('a'), { ready: [sealed('r')] })));
+      const store = start();
+      store.watch();
+      await tick();
+      notesRpc.mockResolvedValue(ok(notesPage([sealed('r'), ...notes('a')], { version: 'v2' })));
+      await store.open('r');
+      expect(ids(store.getSnapshot().opened)).toBe('r');
+      notesRpc.mockImplementation(async (_name, args) =>
+        ok(args?.p_after ? notesPage([old]) : notesPage(list, { ...part, version: 'v3' }))
+      );
+      store.sync(status({ notes_version: 'v3' }));
+      await tick();
+      return ids(store.getSnapshot().opened);
+    }
+    const old = note('b', { at: '2026-12-20T12:00:00Z' });
+    const newer = note('b', { at: '2026-12-25T12:00:00Z' });
+
+    it.each([
+      ['goes when that is the whole page', { notes: [newer] }, ''],
+      ['goes when nothing is left', { notes: [] }, ''],
+      ['goes when the page reaches further down', { notes: [newer, { ...old, id: 'c' }], next: 'c' }, ''],
+      ['goes when one of the same moment comes after its place', { notes: [sealed('q')], next: 'q' }, ''],
+      ['stays while it is there', { notes: [sealed('r')], next: 'r' }, 'r'],
+      ['stays while its place is further down', { notes: [newer], next: 'b' }, 'r'],
+      ['stays while it was not opened for the server', { ready: [sealed('r')] }, 'r'],
+    ])('%s', async (_name, page, left) => {
+      expect(await after(page)).toBe(left);
+    });
   });
 
   it('is there again the next time when opening it failed', async () => {

@@ -213,7 +213,7 @@ function SealedNote({ note, isOpen }: { note: Note; isOpen: boolean }) {
                 style={{ transform: [{ rotate: `${vary(id, 'turn', -1.2, 1.2)}deg` }] }}>
                 <NotePaper
                   width={IN_ENVELOPE}
-                  color="white"
+                  color="pink"
                   words={words}
                   isQuote={note.quote}
                   saidBy={note.said_by}
