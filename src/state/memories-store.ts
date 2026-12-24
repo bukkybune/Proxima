@@ -13,6 +13,8 @@ type MemoriesSnapshot = {
   loadError: ErrorCode | null;
   /** The next page could not be loaded. */
   moreError: ErrorCode | null;
+  /** They asked for it to be loaded again, and that failed. */
+  pullError: ErrorCode | null;
 };
 
 type Handlers = {
@@ -23,7 +25,8 @@ type Handlers = {
   onDeleted: () => void;
 };
 
-const EMPTY: MemoriesSnapshot = { entries: null, next: null, loadError: null, moreError: null };
+const NO_ERRORS = { loadError: null, moreError: null, pullError: null };
+const EMPTY: MemoriesSnapshot = { entries: null, next: null, ...NO_ERRORS };
 
 /** What is newer than this is not asked for again when the page comes into view. */
 const FRESH_MS = 30_000;
@@ -38,11 +41,16 @@ export class MemoriesStore {
   /** Goes up when an answer that is on its way is about someone else. */
   private era = 0;
   private loadedAt = -Infinity;
-  /** How often something new was made. */
+  /** How often something changed. */
   private news = 0;
+  /** What is on older pages may be wrong too, so the next load starts over. */
+  private isAllOld = false;
+  /** Where the days here were counted. */
+  private zone: string | null = null;
+  private isWatched = false;
   private calls: Promise<unknown> = Promise.resolve();
   private isLoadingMore = false;
-  private refreshing: Promise<void> | null = null;
+  private refreshing: Promise<unknown> | null = null;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -70,41 +78,64 @@ export class MemoriesStore {
       this.loadedAt = -Infinity;
       this.refreshing = null;
       this.isLoadingMore = false;
+      this.isAllOld = false;
       this.set(EMPTY);
+      if (this.isWatched) void this.refresh();
     }
   }
 
-  /** Something new was made, so the page is loaded the next time it comes into view. */
-  markOld = () => {
+  /** While the page is in view, what is old is loaded at once. Gives a way to say it no longer is. */
+  watch = (): (() => void) => {
+    this.isWatched = true;
+    this.refreshIfOld();
+    return () => {
+      this.isWatched = false;
+    };
+  };
+
+  /**
+   * Something is not as it was, so the page is loaded now, or when it comes into view. After
+   * `isEverywhere` it can be on any day, so older pages are not trusted either.
+   */
+  markOld = (isEverywhere = false) => {
     this.news += 1;
     this.loadedAt = -Infinity;
+    this.isAllOld ||= isEverywhere;
+    if (this.isWatched) this.refreshIfOld();
   };
 
   /** For when the page comes into view. */
   refreshIfOld = () => {
-    if (Date.now() - this.loadedAt > FRESH_MS) void this.refresh();
+    const isElsewhere = this.zone !== null && this.zone !== api.timeZone();
+    if (isElsewhere || Date.now() - this.loadedAt > FRESH_MS) void this.refresh();
   };
 
-  refresh = (): Promise<void> => {
+  refresh = (): Promise<unknown> => {
     if (this.snapshot.loadError) this.set({ loadError: null });
     if (this.refreshing) return this.refreshing;
-    const refreshing = this.load(null).finally(() => {
+    const refreshing = this.load(() => null).finally(() => {
       if (this.refreshing === refreshing) this.refreshing = null;
     });
     this.refreshing = refreshing;
     return refreshing;
   };
 
-  /** Starts from the top again, so that older pages are fresh too. */
-  startOver = (): Promise<void> => this.load(null, true);
+  /** Starts from the top, so that older pages are fresh too. The person asked, so it may fail aloud. */
+  pull = async (): Promise<void> => {
+    const { era } = this;
+    this.isAllOld = true;
+    this.set({ pullError: null });
+    const pullError = await this.load(() => null);
+    if (era === this.era) this.set({ pullError });
+  };
 
   loadMore = async (): Promise<void> => {
-    const { next } = this.snapshot;
-    if (next === null || this.isLoadingMore) return;
+    if (this.snapshot.next === null || this.isLoadingMore) return;
     this.isLoadingMore = true;
     const { era } = this;
     this.set({ moreError: null });
-    await this.load(next);
+    // What waits before it may change where the next page starts.
+    await this.load(() => this.snapshot.next ?? undefined);
     if (era === this.era) this.isLoadingMore = false;
   };
 
@@ -126,10 +157,17 @@ export class MemoriesStore {
       void api.removeFiles(reply.data.remove);
     }
     // Without a reply it may have worked all the same.
-    const reloaded = this.load(dayAfter(memoryDay(entry)));
+    const before = dayAfter(memoryDay(entry));
+    let isDayHere = false;
+    const reloaded = this.load(() => {
+      const { next } = this.snapshot;
+      isDayHere = next === null || before > next;
+      return isDayHere ? before : undefined;
+    }, true);
     if (reply.ok) return null;
-    await reloaded;
-    if (era !== this.era || this.find(kind, id)) return reply.error;
+    const failure = await reloaded;
+    if (era !== this.era) return null;
+    if (failure || !isDayHere || this.find(kind, id)) return reply.error;
     if (kind !== 'mood') this.handlers?.onGone([id]);
     this.handlers?.onDeleted();
     return null;
@@ -140,57 +178,83 @@ export class MemoriesStore {
     findMemory(this.snapshot.entries, kind, id);
 
   /** One at a time. Null when the person or the pair changed while it waited its turn. */
-  private inTurn<Result>(request: () => Promise<Result>): Promise<Result | null> {
+  private inTurn<Result>(work: () => Promise<Result>): Promise<Result | null> {
     const { era } = this;
-    const done = this.calls.then(() => (era === this.era ? request() : null));
+    const done = this.calls.then(() => (era === this.era ? work() : null));
     this.calls = done;
     return done;
   }
 
-  /** `before` is a day, or null for the newest. */
-  private async load(before: string | null, isStartingOver = false): Promise<void> {
-    const { era } = this;
-    let { news } = this;
-    const reply = await this.inTurn(() => {
-      news = this.news;
-      return api.getMemories(before);
+  /**
+   * `getBefore` is asked when its turn comes. It gives a day, null for the newest, or undefined when
+   * there is nothing to load any more. `isExact` when only that day will do. Gives the reason when it
+   * failed.
+   */
+  private load(
+    getBefore: () => string | null | undefined,
+    isExact = false
+  ): Promise<ErrorCode | null> {
+    return this.inTurn(async () => {
+      const { era, news } = this;
+      const zone = api.timeZone();
+      // In another time zone everything can be on another day.
+      if (this.zone !== null && this.zone !== zone) this.isAllOld = true;
+      const isStartingOver = this.isAllOld && !isExact;
+      const before = isStartingOver ? null : getBefore();
+      if (before === undefined) return null;
+      const reply = await api.getMemories(zone, before);
+      if (era !== this.era || !this.handlers) return null;
+      if (!reply.ok) {
+        this.fail(reply.error, before);
+        return reply.error;
+      }
+      const { entries, next, gone, remove } = reply.data;
+      const page = isStartingOver
+        ? { entries, next }
+        : joinPages(this.snapshot, before, reply.data);
+      if (isStartingOver || this.zone === null) this.zone = zone;
+      this.set({ entries: without(page.entries ?? [], gone), next: page.next, ...NO_ERRORS });
+      if (before !== null) return null;
+      this.handlers.onGone(gone);
+      void api.removeFiles(remove);
+      if (news === this.news) {
+        this.isAllOld = false;
+        this.loadedAt = Date.now();
+      } else if (this.isWatched) {
+        // Something was made while this was on its way.
+        void this.load(() => null);
+      }
+      return null;
     });
-    if (!reply || era !== this.era || !this.handlers) return;
-    if (reply.ok) {
-      this.set({
-        ...(isStartingOver
-          ? { entries: reply.data.entries, next: reply.data.next }
-          : joinPages(this.snapshot, before, reply.data)),
-        loadError: null,
-        moreError: null,
-      });
-      if (before !== null) return;
-      if (news === this.news) this.loadedAt = Date.now();
-      this.handlers.onGone(reply.data.gone);
-      void api.removeFiles(reply.data.remove);
-    } else if (reply.error === 'not_signed_in') {
-      this.handlers.onSessionEnded();
-    } else if (!this.snapshot.entries) {
-      this.set({ loadError: reply.error });
-    } else if (before !== null && before === this.snapshot.next) {
-      this.set({ moreError: reply.error });
-    }
+  }
+
+  private fail(error: ErrorCode, before: string | null) {
+    if (error === 'not_signed_in') this.handlers?.onSessionEnded();
+    else if (!this.snapshot.entries) this.set({ loadError: error });
+    else if (before !== null && before === this.snapshot.next) this.set({ moreError: error });
   }
 
   private takeAway(kind: DeletableKind, id: string) {
     const entries = (this.snapshot.entries ?? []).flatMap((entry): Memory[] => {
-      if (kind === 'proof' && entry.kind === 'goal') {
-        return [{ ...entry, pictures: entry.pictures.filter((path) => path !== id) }];
-      }
       return entry.kind === kind && entry.id === id ? [] : [entry];
     });
-    this.set({ entries });
+    this.set({ entries: kind === 'mood' ? entries : without(entries, [id]) });
   }
 
   private set(part: Partial<MemoriesSnapshot>) {
     this.snapshot = { ...this.snapshot, ...part };
     this.listeners.forEach((listener) => listener());
   }
+}
+
+/** The same page when these files are gone. */
+function without(entries: Memory[], files: string[]): Memory[] {
+  if (files.length === 0) return entries;
+  return entries.flatMap((entry): Memory[] => {
+    if (entry.kind === 'picture' && files.includes(entry.id)) return [];
+    if (entry.kind !== 'goal') return [entry];
+    return [{ ...entry, pictures: entry.pictures.filter((path) => !files.includes(path)) }];
+  });
 }
 
 export function findMemory(

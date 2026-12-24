@@ -75,6 +75,14 @@ export class GoalsStore {
     return this.loading;
   };
 
+  /** After something changed elsewhere. An answer that is on its way was asked for before that. */
+  loadNew = async (): Promise<void> => {
+    this.changeCount += 1;
+    await this.changes;
+    if (this.loading) await this.loading;
+    await this.load();
+  };
+
   retry = (): Promise<void> => {
     this.set({ loadError: null });
     return this.load();

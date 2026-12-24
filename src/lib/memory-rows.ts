@@ -13,7 +13,11 @@ export type PlacedPicture = {
 };
 
 /** One piece of the page that is drawn and dropped as a whole. */
-export type MemoryRow = { key: string } & (
+export type MemoryRow = {
+  key: string;
+  /** Nobody else sees anything of this day, so its label says that once for all of it. */
+  isPrivateDay: boolean;
+} & (
   | { type: 'label'; text: string; side: Side; turn: number; isFirst: boolean }
   | { type: 'goal'; goal: GoalMemory }
   /** A large picture with up to two moods on its other side. */
@@ -22,6 +26,9 @@ export type MemoryRow = { key: string } & (
   /** `isWide` gives large words more room. */
   | { type: 'moods'; moods: MoodMemory[]; side: Side; isWide: boolean }
 );
+
+type WithoutDay<Row> = Row extends MemoryRow ? Omit<Row, 'isPrivateDay'> : never;
+type Row = WithoutDay<MemoryRow>;
 
 /** A number from 0 up to 1 that is always the same for the same text. */
 export function chance(text: string): number {
@@ -55,25 +62,29 @@ export function memoryRows(entries: Memory[], today: string, isNarrow = false): 
     const day = memoryDay(entry);
     days.set(day, [...(days.get(day) ?? []), entry]);
   }
-  return [...days].flatMap(([day, all], index) => [
-    label(day, today, index === 0),
-    ...all
-      .filter((entry) => entry.kind === 'goal')
-      .map((goal): MemoryRow => ({ type: 'goal', key: `goal ${goal.id}`, goal })),
-    ...picturesAndMoods(
-      day,
-      all.filter((entry) => entry.kind === 'picture'),
-      all.filter((entry) => entry.kind === 'mood'),
-      isNarrow
-    ),
-  ]);
+  return [...days].flatMap(([day, all], index) => {
+    const isPrivateDay = all.every(({ mine, shared }) => mine && !shared);
+    const rows = [
+      label(day, today, index === 0),
+      ...all
+        .filter((entry) => entry.kind === 'goal')
+        .map((goal): Row => ({ type: 'goal', key: `goal ${goal.id}`, goal })),
+      ...picturesAndMoods(
+        day,
+        all.filter((entry) => entry.kind === 'picture'),
+        all.filter((entry) => entry.kind === 'mood'),
+        isNarrow
+      ),
+    ];
+    return rows.map((row): MemoryRow => ({ ...row, isPrivateDay }));
+  });
 }
 
 /** Left and right in turn. */
 const sideOf = (day: string): Side => (dayNumber(day) % 2 === 0 ? 'left' : 'right');
 const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left');
 
-function label(day: string, today: string, isFirst: boolean): MemoryRow {
+function label(day: string, today: string, isFirst: boolean): Row {
   const side = sideOf(day);
   const turn = vary(day, 'label', 2, 3) * (side === 'left' ? -1 : 1);
   return { type: 'label', key: `label ${day}`, text: dayLabel(day, today), side, turn, isFirst };
@@ -84,21 +95,21 @@ function picturesAndMoods(
   pictures: PictureMemory[],
   moods: MoodMemory[],
   isNarrow: boolean
-): MemoryRow[] {
+): Row[] {
   const side = sideOf(day);
   const large = (picture: PictureMemory, on: Side): PlacedPicture => ({
     picture,
     isLarge: true,
     side: on,
   });
-  const alone = (placed: PlacedPicture): MemoryRow => ({
+  const alone = (placed: PlacedPicture): Row => ({
     type: 'pictures',
     key: `pictures ${placed.picture.id}`,
     placed: [placed],
   });
   const moodRows = (some: MoodMemory[]) =>
     inGroups(some, isNarrow ? BESIDE : MOODS_IN_A_ROW).map(
-      (group): MemoryRow => ({
+      (group): Row => ({
         type: 'moods',
         key: `moods ${group[0].id}`,
         moods: group,
@@ -115,7 +126,7 @@ function picturesAndMoods(
   }
 
   const hasBeside = pictures.length > 0 && moods.length > 0;
-  const rows: MemoryRow[] = [];
+  const rows: Row[] = [];
   if (hasBeside) {
     const placed = large(pictures[0], side);
     const beside = moods.slice(0, BESIDE);

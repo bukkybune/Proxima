@@ -36,6 +36,12 @@ export function dayOf(time = Date.now()): string {
 /** Days since the first of all. Not thrown off by a day that has 23 or 25 hours. */
 export const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / (24 * HOUR_MS);
 
+/** How long until the phone's next day begins. */
+export function msToMidnight(): number {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
+}
+
 export const dayAfter = (day: string): string =>
   new Date((dayNumber(day) + 1) * 24 * HOUR_MS).toISOString().slice(0, 10);
 

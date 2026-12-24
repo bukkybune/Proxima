@@ -1,5 +1,5 @@
 import { act, cleanup, screen } from 'expo-router/testing-library';
-import { Alert, Image } from 'react-native';
+import { Alert } from 'react-native';
 
 import { ERROR_MESSAGES } from '@/types/pairing';
 
@@ -22,9 +22,6 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 beforeAll(startServer, 60_000);
-beforeEach(() => {
-  jest.spyOn(Image, 'getSize').mockImplementation(() => undefined as never);
-});
 afterEach(async () => {
   server.intercept = null;
   await cleanup();

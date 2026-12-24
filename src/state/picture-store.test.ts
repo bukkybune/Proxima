@@ -42,15 +42,20 @@ it('asks for links in small groups, each just before it is used', async () => {
   many(10).forEach(store.need);
   await settle();
   expect(bucket.createSignedUrls.mock.calls).toEqual([[many(4), 60]]);
-  // One slow picture holds the next group back, so no link gets old.
-  waiting.splice(0, 3).forEach((done) => done());
+  // The next ones are asked for only when there is room for two.
+  waiting.splice(0, 1).forEach((done) => done());
   await settle();
   expect(bucket.createSignedUrls).toHaveBeenCalledTimes(1);
-  for (let i = 0; i < 4; i += 1) {
+  // One that stays slow does not hold up the rest.
+  const [slow] = waiting.splice(0, 1);
+  for (let i = 0; i < 8; i += 1) {
     waiting.splice(0).forEach((done) => done());
     await settle();
   }
-  expect(bucket.createSignedUrls.mock.calls.map(([paths]) => paths.length)).toEqual([4, 4, 2]);
+  expect(names()).toHaveLength(9);
+  slow();
+  await settle();
+  for (const [paths] of bucket.createSignedUrls.mock.calls) expect(paths.length).toBeLessThan(5);
   expect(names()).toEqual(many(10));
   expect(store.find('p9.jpg')).toContain('p9.jpg');
   expect(bucket.createSignedUrl).not.toHaveBeenCalled();
@@ -95,6 +100,34 @@ it('tries again after a failed connection, but not after a refused file', async 
   await settle();
   expect(download).toHaveBeenCalledTimes(3);
   expect(names()).toEqual(['a.jpg']);
+});
+
+it('does not let one that fails hold up the others', async () => {
+  const store = start();
+  download.mockImplementation(async (url) => {
+    if (url.includes('p0.')) throw new Error('failed');
+    return jpeg();
+  });
+  many(12).forEach(store.need);
+  await settle();
+  expect(names()).toHaveLength(11);
+  expect(store.find('p0.jpg')).toBeUndefined();
+});
+
+it('gets a picture again that the phone cleared away', async () => {
+  const store = start();
+  store.need('a.jpg')();
+  store.need('b.jpg');
+  store.need('a.jpg')();
+  await settle();
+  store.need('a.jpg')();
+  await settle();
+  folder().delete();
+  store.need('a.jpg');
+  expect(store.find('a.jpg')).toBeUndefined();
+  store.retry();
+  await settle();
+  expect(names()).toEqual(['a.jpg', 'b.jpg']);
 });
 
 it('leaves a picture alone that this person may not see', async () => {
@@ -161,7 +194,34 @@ it('deletes at once what was taken away', async () => {
   await settle();
   store.forget(['p1.jpg', '../../p2.jpg']);
   expect(names()).toEqual(['p0.jpg', 'p2.jpg']);
-  expect(store.find('p1.jpg')).toBeUndefined();
+  expect(store.find('p1.jpg')).toBeNull();
+});
+
+it('never gets back what was taken away, also when an older status still names it', async () => {
+  const store = start(PAIR, ['a.jpg']);
+  await settle();
+  store.forget(['a.jpg']);
+  store.sync(['a.jpg'], true, PAIR);
+  store.need('a.jpg');
+  await settle();
+  expect(names()).toEqual([]);
+  expect(bucket.createSignedUrl).toHaveBeenCalledTimes(1);
+  expect(bucket.createSignedUrls).not.toHaveBeenCalled();
+});
+
+it('deletes what was taken away while it was on its way', async () => {
+  let arrive!: () => void;
+  download.mockImplementation(async () => {
+    await new Promise<void>((resolve) => (arrive = resolve));
+    return jpeg();
+  });
+  const store = start();
+  store.need('a.jpg');
+  await settle();
+  store.forget(['a.jpg']);
+  arrive();
+  await settle();
+  expect(names()).toEqual([]);
 });
 
 it('keeps a picture that leaves the heart', async () => {

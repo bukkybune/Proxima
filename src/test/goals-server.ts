@@ -1,5 +1,4 @@
 import { renderRouter } from 'expo-router/testing-library';
-import { Image } from 'react-native';
 
 import {
   LIST,
@@ -69,10 +68,6 @@ export function startGoals() {
   server.status = { ...paired(), goals_version: 'v1' };
   server.now = goals({ version: 'v1', mine: sideOf(job()), theirs: sideOf(money()) });
   server.replies = {};
-  jest.spyOn(Image, 'getSize').mockImplementation(((
-    _uri: string,
-    done: (width: number, height: number) => void
-  ) => done(800, 1080)) as typeof Image.getSize);
   supabase.rpc.mockImplementation(async () => ok({ ...server.status }));
   goalsRpc.mockImplementation(async (name) => {
     const reply = server.replies[name]?.shift();

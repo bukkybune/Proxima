@@ -44,6 +44,29 @@ beforeEach(() => {
   resetFakes();
 });
 
+/** A server with one entry on each page. */
+function serve(days: string[]) {
+  const page = (before: string | null | undefined) => {
+    const day = days.find((one) => !before || one < before);
+    return ok(memoriesPage(day ? [on(day)] : [], { next: day && day !== days.at(-1) ? day : null }));
+  };
+  memoriesRpc.mockImplementation(async (_name, args) => page(args?.p_before));
+  return page;
+}
+
+async function loadAll(store: MemoriesStore) {
+  while (store.getSnapshot().next) await store.loadMore();
+}
+
+const picture = (day: string): Memory => ({
+  kind: 'picture',
+  id: `${day}.jpg`,
+  at: on(day).at,
+  mine: false,
+  shared: true,
+  caption: null,
+});
+
 describe('joinPages', () => {
   const held = { entries: ['2026-12-24', '2026-12-22', '2026-12-20'].map((d) => on(d)), next: '2026-12-20' };
 
@@ -95,7 +118,7 @@ it('asks one thing at a time', async () => {
   const first = pending<RpcReply>();
   memoriesRpc.mockReturnValueOnce(first.promise);
   const loading = store.refresh();
-  void store.startOver();
+  void store.pull();
   await tick();
   expect(calls('get_memories')).toHaveLength(1);
   first.resolve(ok(memoriesPage([])));
@@ -159,4 +182,130 @@ it('says so when the next page fails, and keeps what is here', async () => {
   memoriesRpc.mockResolvedValue(ok(memoriesPage([on('2026-12-23')])));
   await store.loadMore();
   expect(store.getSnapshot()).toMatchObject({ moreError: null, next: null });
+});
+
+describe('what is on older pages', () => {
+  const DAYS = ['2026-12-24', '2026-12-20', '2026-12-10'];
+
+  it('loses what the other person took away', async () => {
+    const store = start();
+    const goal: Memory = {
+      ...on('2026-12-09', 'goal'),
+      kind: 'goal',
+      title: 'Save money',
+      weeks: 1,
+      todos: 1,
+      pictures: ['kept.jpg', 'proof.jpg'],
+    };
+    memoriesRpc.mockResolvedValueOnce(ok(memoriesPage([on('2026-12-24')], { next: '2026-12-24' })));
+    await store.refresh();
+    memoriesRpc.mockResolvedValueOnce(ok(memoriesPage([picture('2026-12-10'), goal])));
+    await store.loadMore();
+    const gone = ['2026-12-10.jpg', 'proof.jpg'];
+    memoriesRpc.mockResolvedValueOnce(
+      ok(memoriesPage([on('2026-12-24')], { next: '2026-12-24', gone }))
+    );
+    await store.refresh();
+    expect(handlers.onGone).toHaveBeenLastCalledWith(gone);
+    expect(store.getSnapshot().entries).toEqual([on('2026-12-24'), { ...goal, pictures: ['kept.jpg'] }]);
+  });
+
+  it('starts over after the goals changed, because a page can be on any day', async () => {
+    const store = start();
+    serve(DAYS);
+    await store.refresh();
+    await loadAll(store);
+    serve(['2026-12-24', '2026-12-10']);
+    store.markOld(true);
+    await store.refresh();
+    expect(ids(store.getSnapshot().entries)).toEqual(['2026-12-24']);
+    await loadAll(store);
+    expect(ids(store.getSnapshot().entries)).toEqual(['2026-12-24', '2026-12-10']);
+  });
+
+  it.each(['pull', 'refresh after days away'])('misses no day when asked for during a %s', async (how) => {
+    const store = start();
+    serve(DAYS);
+    await store.refresh();
+    await store.loadMore();
+    const all = how === 'pull' ? DAYS : ['2026-12-30', '2026-12-27', ...DAYS];
+    const page = serve(all);
+    const slow = pending<RpcReply>();
+    memoriesRpc.mockImplementationOnce(() => slow.promise);
+    const first = how === 'pull' ? store.pull() : store.refresh();
+    await tick();
+    const more = store.loadMore();
+    slow.resolve(page(null));
+    await Promise.all([first, more]);
+    await loadAll(store);
+    expect(ids(store.getSnapshot().entries)).toEqual(all);
+  });
+});
+
+it('starts over in another time zone', async () => {
+  const store = start();
+  const zone = jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
+  const isIn = (timeZone: string) =>
+    zone.mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
+  isIn('America/Chicago');
+  serve(['2026-12-24', '2026-12-20', '2026-12-10']);
+  await store.refresh();
+  await store.loadMore();
+  isIn('Africa/Lagos');
+  // It was loaded just now, but its days were counted elsewhere.
+  store.refreshIfOld();
+  await tick();
+  expect(ids(store.getSnapshot().entries)).toEqual(['2026-12-24']);
+  isIn('America/Chicago');
+  await store.loadMore();
+  expect(calls('get_memories').map((args) => [args?.p_zone, args?.p_before])).toEqual([
+    ['America/Chicago', null],
+    ['America/Chicago', '2026-12-24'],
+    ['Africa/Lagos', null],
+    ['America/Chicago', null],
+  ]);
+  zone.mockRestore();
+});
+
+describe('a delete without a reply', () => {
+  const loaded = async () => {
+    const store = start();
+    serve(['2026-12-24', '2026-12-20', '2026-12-10']);
+    await store.refresh();
+    await loadAll(store);
+    return store;
+  };
+
+  it('is not taken for done when the page has started over since', async () => {
+    const store = await loaded();
+    memoriesRpc.mockImplementationOnce(async () => {
+      // The goals changed in the meantime.
+      store.markOld(true);
+      return failed(0);
+    });
+    expect(await store.remove('mood', '2026-12-10')).toBe('network');
+    expect(ids(store.getSnapshot().entries)).toContain('2026-12-10');
+    expect(handlers.onDeleted).not.toHaveBeenCalled();
+  });
+});
+
+it('loads at once what gets old while it is in view, and once more if that happens on the way', async () => {
+  const store = start();
+  const stop = store.watch();
+  await tick();
+  expect(calls('get_memories')).toHaveLength(1);
+  const slow = pending<RpcReply>();
+  memoriesRpc.mockImplementationOnce(() => slow.promise);
+  store.markOld();
+  await tick();
+  store.markOld();
+  store.markOld();
+  slow.resolve(ok(memoriesPage([])));
+  await tick();
+  await tick();
+  expect(calls('get_memories')).toHaveLength(3);
+  stop();
+  store.markOld();
+  await tick();
+  expect(calls('get_memories')).toHaveLength(3);
 });

@@ -149,6 +149,8 @@ export function otherPhone() {
       if (!reply.ok) throw new Error(reply.error);
       return reply.data;
     },
+    deletePicture: (p_id: string) =>
+      call('delete_memory', { p_kind: 'picture', p_id, p_zone: 'UTC' }),
     /** The picture's bytes, or null if this person may not see it. */
     see: async (path: string) => {
       const { data } = await pictures.createSignedUrl(path, 60);
