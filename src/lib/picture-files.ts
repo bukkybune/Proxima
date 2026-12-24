@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
+import { readJpegSize } from '@/lib/jpeg';
 import { isSafePicture } from '@/lib/pictures';
 import { supabase } from '@/lib/supabase';
 import {
@@ -35,6 +36,16 @@ export function isPicturePath(path: string): boolean {
 export function findPicture(userId: string, path: string): string | null {
   const file = new File(folderOf(userId), path);
   return file.exists && file.size > 0 ? file.uri : null;
+}
+
+/** Width over height, or null for a file that is not here or is no picture. */
+export function pictureShape(uri: string): number | null {
+  try {
+    const size = readJpegSize(new File(uri).bytesSync());
+    return size && size.width / size.height;
+  } catch {
+    return null;
+  }
 }
 
 export function savePicture(userId: string, path: string, bytes: PictureBytes): Promise<string> {
@@ -144,7 +155,7 @@ export function writePictureLog(userId: string, log: PictureLog) {
     folder.create({ intermediates: true, idempotent: true });
     const file = new File(folder, LOG);
     file.create({ overwrite: true });
-    file.write(JSON.stringify(log));
+    file.writeSync(JSON.stringify(log));
   } catch {
     // Written again soon. Without it, pictures are only deleted earlier than they need to be.
   }

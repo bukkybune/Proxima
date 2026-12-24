@@ -95,6 +95,13 @@ export class PairingStore {
     return this.loading;
   };
 
+  /** After something changed elsewhere. An answer that is on its way was asked for before that. */
+  loadNew = async (): Promise<void> => {
+    this.changeCount += 1;
+    await this.changes;
+    await this.loadFresh();
+  };
+
   /** Asks again, unless the last answer has only just arrived. */
   refresh = () => {
     if (this.snapshot.status && Date.now() - this.answeredAt > JUST_NOW_MS) void this.load();

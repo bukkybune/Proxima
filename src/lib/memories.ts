@@ -11,11 +11,11 @@ import type {
 import { PICTURES_BUCKET } from '@/types/sharing';
 
 /** Days are the phone's own. The database counts in UTC when a phone cannot say where it is. */
-const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
+export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
 
 /** `before` is a day, as `next` of an earlier page gave it, or null for the newest. */
-export const getMemories = (before: string | null): Promise<Reply<MemoriesPage>> =>
-  call('get_memories', isPage, { p_zone: timeZone(), p_before: before });
+export const getMemories = (zone: string, before: string | null): Promise<Reply<MemoriesPage>> =>
+  call('get_memories', isPage, { p_zone: zone, p_before: before });
 
 export const deleteMemory = (
   kind: DeletableKind,

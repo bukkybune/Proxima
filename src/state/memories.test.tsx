@@ -1,9 +1,11 @@
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
-import { AccessibilityInfo, Alert, Dimensions, Image } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import { AccessibilityInfo, Alert, Dimensions } from 'react-native';
 
 import {
   bucket,
   callsTo,
+  emitAppState,
   download,
   failed,
   fakeSession,
@@ -90,7 +92,6 @@ const uris = () => screen.queryAllByTestId('taped-picture').map((one) => one.pro
 beforeEach(() => {
   jest.useFakeTimers({ now: NOW });
   resetFakes({ session: fakeSession() });
-  jest.spyOn(Image, 'getSize').mockImplementation(() => undefined as never);
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -148,11 +149,25 @@ describe('the scrapbook', () => {
       goal(PRIVATE, 1),
       picture('b', THEIRS, 2),
     ];
-    has(all);
+    // Tolu sees one thing of each of the first two days.
+    has([...all, picture('c', THEIRS), mood('😴', THEIRS, 1)]);
     await open();
     expect(screen.getAllByText('only you see this')).toHaveLength(3);
     expect(screen.getByText('5 weeks, 14 to-dos')).toBeTruthy();
     expect(screen.getByLabelText('Your picture, before you, only you see this')).toBeTruthy();
+  });
+
+  it('says it once, under the label, when nobody else sees anything of a day', async () => {
+    const PRIVATE = { shared: false };
+    has([
+      picture('a', { ...PRIVATE, caption: 'before you' }),
+      mood('🔥', PRIVATE),
+      mood('🥰', PRIVATE),
+      mood('😴', THEIRS, 1),
+    ]);
+    await open();
+    expect(screen.getAllByText('only you see this')).toHaveLength(1);
+    expect(screen.getByLabelText('Your picture, before you')).toBeTruthy();
   });
 
   it('marks nothing for someone solo', async () => {
@@ -225,6 +240,65 @@ describe('loading', () => {
     await advance(60_000);
     expect(callsTo('get_my_status')).toBeGreaterThan(4);
     expect(loads()).toBe(1);
+  });
+
+  it('loads when the app comes back the next morning, and moves today to yesterday', async () => {
+    has([picture('a')]);
+    await open();
+    await act(async () => emitAppState('background'));
+    await advance(60_000);
+    expect(loads()).toBe(1);
+    jest.setSystemTime(new Date(2026, 11, 25, 8, 0));
+    await act(async () => emitAppState('active'));
+    await settle();
+    expect(loads()).toBe(2);
+    expect(shownLabels()).toEqual(['Memories', 'yesterday']);
+  });
+
+  it('moves today to yesterday at midnight', async () => {
+    jest.setSystemTime(new Date(2026, 11, 24, 23, 59, 30));
+    has([picture('a')]);
+    await open();
+    expect(shownLabels()).toEqual(['Memories', 'today']);
+    await advance(40_000);
+    expect(shownLabels()).toEqual(['Memories', 'yesterday']);
+    expect(loads()).toBe(1);
+  });
+
+  it('loads once, while it is open, when the other person sends something', async () => {
+    has([]);
+    await open();
+    has([picture('b', THEIRS)]);
+    const status = paired();
+    status.pair!.partner.picture = { path: 'b.jpg', caption: null, sent_at: NOW.toISOString() };
+    supabase.rpc.mockResolvedValue(ok(status));
+    await advance(60_000);
+    expect(screen.getByLabelText("Tolu's picture")).toBeTruthy();
+    expect(loads()).toBe(2);
+  });
+
+  it('says so when a pull fails, and keeps what is there', async () => {
+    has([picture('a')]);
+    await open();
+    memoriesRpc.mockResolvedValue(failed(0));
+    const pull = () => screen.getByTestId('memories').props.refreshControl.props.onRefresh();
+    await act(async () => pull());
+    await settle();
+    expect(screen.getByRole('alert').props.children).toBe(ERROR_MESSAGES.network);
+    expect(screen.getByLabelText('Your picture')).toBeTruthy();
+    has([picture('a')]);
+    await act(async () => pull());
+    await settle();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('can be pulled when it is empty', async () => {
+    has([]);
+    await open();
+    has([mood('🔥')]);
+    await act(async () => screen.getByTestId('page').props.refreshControl.props.onRefresh());
+    await settle();
+    expect(screen.getByText('today')).toBeTruthy();
   });
 
   it('loads again on coming back only when it is over 30 seconds old', async () => {
@@ -326,6 +400,26 @@ describe('loading', () => {
     expect(screen.getByText('you')).toBeTruthy();
   });
 
+  it('never shows anything of theirs without a name', async () => {
+    has([picture('b', THEIRS), mood('😴', THEIRS), goal(THEIRS, 1), mood('🔥')]);
+    await open();
+    const seen: string[] = [];
+    const look = () => {
+      const words = screen.queryAllByText(/null|undefined/).map((one) => String(one.props.children));
+      const labels = screen.queryAllByLabelText(/null|undefined/);
+      seen.push(...words, ...labels.map((one) => one.props.accessibilityLabel));
+    };
+    // The status says so first. The page hears of it later.
+    const late = pending<RpcReply>();
+    memoriesRpc.mockReturnValue(late.promise);
+    supabase.rpc.mockResolvedValue(ok(unpaired()));
+    for (let i = 0; i < 20; i += 1) {
+      await advance(1_000);
+      look();
+    }
+    expect(seen).toEqual([]);
+  });
+
   it('forgets everything on a sign-out', async () => {
     has([picture('a')]);
     await open();
@@ -346,13 +440,7 @@ describe('loading', () => {
     await act(async () => screen.getByTestId('memories').props.refreshControl.props.onRefresh());
     await settle();
     expect(screen.getByText('Your pictures and moods will gather here.')).toBeTruthy();
-    bucket.createSignedUrls.mockClear();
-    has([picture('a', THEIRS)]);
-    await press('Home');
-    await advance(31_000);
-    await press('Memories');
-    // Had the copy still been here, nobody would ask for it.
-    expect(bucket.createSignedUrls).toHaveBeenCalledWith(['a.jpg'], 60);
+    expect(new File(Paths.cache, 'pictures', 'user-a', 'a.jpg').exists).toBe(false);
   });
 });
 
@@ -425,6 +513,33 @@ describe('/memory', () => {
     expect(screen.getByText('today')).toBeTruthy();
     expect(callsTo('get_my_status')).toBeGreaterThan(before);
     expect(goalsRpc.mock.calls.length).toBeGreaterThan(goalsBefore);
+  });
+
+  it.each([
+    ['solo', unpaired],
+    ['paired', paired],
+  ])('takes it out of the heart at once, also when an older status arrives after it (%s)', async (_who, status) => {
+    const before = status();
+    before.me.picture = { path: 'cat.jpg', caption: 'in the heart', sent_at: NOW.toISOString() };
+    has([CAT]);
+    await open('/memories', before);
+    await press('Your picture, my supervisor');
+    const slow = pending<RpcReply>();
+    supabase.rpc.mockReturnValueOnce(slow.promise);
+    await act(async () => {
+      emitAppState('background');
+      emitAppState('active');
+    });
+    supabase.rpc.mockResolvedValue(ok(status()));
+    has([]);
+    await pressAndConfirm('Delete');
+    await act(async () => slow.resolve(ok(before)));
+    await settle();
+    await press('Home');
+    expect(screen.queryByLabelText(/in the heart/)).toBeNull();
+    await advance(20_000);
+    expect(screen.queryByLabelText(/in the heart/)).toBeNull();
+    expect(bucket.createSignedUrl).toHaveBeenCalledTimes(1);
   });
 
   it('says less when nobody else sees it, and a cancel changes nothing', async () => {

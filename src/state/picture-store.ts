@@ -21,7 +21,9 @@ type Uris = Record<string, string | null>;
 const NONE: Uris = {};
 
 /** Links last a minute, so only this many are asked for at once, just before they are used. */
-const LINKS_AT_ONCE = 4;
+const DOWNLOADS_AT_ONCE = 4;
+/** Fewer links than this are not worth a call while others wait. */
+const FEWEST_LINKS = 2;
 const RETRY_MS = 15_000;
 const LOG_AFTER_MS = 2_000;
 
@@ -46,13 +48,17 @@ export class PictureStore {
   /** What is here may be about an earlier pair. */
   private isTidyDue = false;
   private downloading = new Set<string>();
-  /** A path's content never changes, so there is no use in asking for these again. */
+  /**
+   * A path's content never changes, so there is no use in asking for these again. What was taken away
+   * is here too: an older status may still name it.
+   */
   private refused = new Set<string>();
 
   /** How many places on the screen need each one. */
   private needs = new Map<string, number>();
   private queue: string[] = [];
-  private isWorking = false;
+  /** How many are being asked for or downloaded for Memories. */
+  private working = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   private shownAt: Record<string, number> = {};
@@ -70,8 +76,10 @@ export class PictureStore {
   getSnapshot = () => this.uris;
 
   /** Null was refused, undefined is on its way. */
-  find = (path: string): string | null | undefined =>
-    path in this.uris ? this.uris[path] : this.others.get(path);
+  find = (path: string): string | null | undefined => {
+    if (this.refused.has(path)) return null;
+    return path in this.uris ? this.uris[path] : this.others.get(path);
+  };
 
   /** Call with null when nobody is signed in. */
   setUser(userId: string | null) {
@@ -131,12 +139,7 @@ export class PictureStore {
     const { userId } = this;
     this.needs.set(path, (this.needs.get(path) ?? 0) + 1);
     this.noteShown([path]);
-    if (userId && this.find(path) === undefined) {
-      const isRefused = this.refused.has(path) || !isPicturePath(path);
-      const uri = isRefused ? null : findPicture(userId, path);
-      if (uri || isRefused) this.setOther(path, uri);
-      else this.enqueue(path);
-    }
+    if (userId) this.look(userId, path);
     return () => {
       const count = (this.needs.get(path) ?? 1) - 1;
       if (count > 0) this.needs.set(path, count);
@@ -144,12 +147,29 @@ export class PictureStore {
     };
   };
 
+  /** Phones clear the folder when they need room, so an address is only as good as its file. */
+  private look(userId: string, path: string) {
+    const known = this.find(path);
+    if (known === null) return;
+    const isRefused = this.refused.has(path) || !isPicturePath(path);
+    const uri = isRefused ? null : findPicture(userId, path);
+    if (known && uri) return;
+    if (path in this.uris) this.show(userId);
+    if (uri || isRefused) this.setOther(path, uri);
+    else {
+      this.others.delete(path);
+      if (known) this.tell();
+      this.enqueue(path);
+    }
+  }
+
   /** For files that were taken away. */
   forget(paths: string[]) {
     const { userId } = this;
     if (!userId || paths.length === 0) return;
     for (const path of paths) {
       if (isPicturePath(path)) deletePicture(userId, path);
+      this.refused.add(path);
       this.others.delete(path);
       delete this.shownAt[path];
     }
@@ -177,6 +197,7 @@ export class PictureStore {
     if (size === 0) this.refused.add(path);
     // It may have stopped being allowed while it was on its way.
     if (userId !== this.userId) return this.keepNobodyElse();
+    if (size > 0 && this.refused.has(path)) return deletePicture(userId, path);
     if (this.wanted.includes(path)) this.show(userId);
     else if (pairedAt !== this.pairedAt) return deletePicture(userId, path);
     else this.setOther(path, size === 0 ? null : findPicture(userId, path));
@@ -194,41 +215,37 @@ export class PictureStore {
     void Promise.resolve().then(this.work);
   }
 
-  private work = async () => {
-    if (this.isWorking) return;
-    this.isWorking = true;
-    let hasFailed = false;
-    while (this.userId) {
-      const { userId } = this;
-      this.queue = this.queue.filter((path) => this.needs.has(path));
-      const paths = this.queue.splice(0, LINKS_AT_ONCE);
-      if (paths.length === 0) break;
-      const isDone = await this.downloadGroup(userId, paths);
-      if (!isDone) {
-        hasFailed = true;
-        break;
+  /** Each picture stands alone: one that is slow or fails does not hold up the others. */
+  private work = () => {
+    const { userId } = this;
+    this.queue = this.queue.filter((path) => this.needs.has(path));
+    const free = DOWNLOADS_AT_ONCE - this.working;
+    if (!userId || free < Math.min(FEWEST_LINKS, this.queue.length) || !this.queue.length) return;
+    const paths = this.queue.splice(0, free);
+    this.working += paths.length;
+    signPictures(paths).then(
+      (links) => {
+        paths.forEach((path, i) => void this.downloadOther(userId, path, links[i]));
+      },
+      () => {
+        // The others would fail too.
+        this.working -= paths.length;
+        this.retryLater();
       }
-    }
-    this.isWorking = false;
-    if (hasFailed) this.retryLater();
+    );
   };
 
-  /** False if the connection failed. What the server refuses is not asked for again for now. */
-  private async downloadGroup(userId: string, paths: string[]): Promise<boolean> {
+  /** What the server gives no link for is not asked for again for now. */
+  private async downloadOther(userId: string, path: string, link: string | null) {
     try {
-      const links = await signPictures(paths);
-      if (userId !== this.userId) return true;
-      const downloads = paths.map((path, i) => {
-        const link = links[i];
-        return link && !this.downloading.has(path)
-          ? this.download(userId, path, () => link)
-          : Promise.resolve();
-      });
-      const results = await Promise.allSettled(downloads);
-      return results.every(({ status }) => status === 'fulfilled');
+      if (link && userId === this.userId && !this.downloading.has(path)) {
+        await this.download(userId, path, () => link);
+      }
     } catch {
-      return false;
+      this.retryLater();
     }
+    this.working -= 1;
+    this.work();
   }
 
   private retryLater() {
@@ -238,9 +255,10 @@ export class PictureStore {
     }, RETRY_MS);
   }
 
-  /** Asks again for what is on the screen and not here. */
+  /** Asks again for what is on the screen and not here, or not any more. */
   retry = () => {
-    for (const path of this.needs.keys()) if (this.find(path) === undefined) this.enqueue(path);
+    const { userId } = this;
+    if (userId) for (const path of this.needs.keys()) this.look(userId, path);
   };
 
   /** Deletes everything that is not about this pair. Memories asks again for what it may still see. */
