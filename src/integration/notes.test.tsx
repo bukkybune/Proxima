@@ -1,8 +1,6 @@
 import { act, cleanup, fireEvent, screen } from 'expo-router/testing-library';
 import { Alert } from 'react-native';
 
-import { dayOf } from '@/lib/dates';
-
 import {
   advance,
   appClient,
@@ -43,7 +41,7 @@ async function pressAndConfirm(name: string) {
 }
 
 const HOUR = 3_600_000;
-const inDays = (days: number) => dayOf(Date.now() + days * 24 * HOUR);
+const inDays = (days: number) => new Date(Date.now() + days * 24 * HOUR).toISOString();
 
 it('carries a note, a quote and a sealed one, and gives nothing away before the day', async () => {
   const tolu = otherPhone();
@@ -56,7 +54,7 @@ it('carries a note, a quote and a sealed one, and gives nothing away before the 
 
   await tolu.addNote('Hello from Lagos.');
   await tolu.addNote('We move.', { saidBy: 'my grandma' });
-  await tolu.addNote('Zanzibar at sunrise.', { saidBy: 'Quillfeather', opensOn: inDays(30) });
+  await tolu.addNote('Zanzibar at sunrise.', { saidBy: 'Quillfeather', opensAt: inDays(30) });
 
   // Everything this phone is told from here on.
   let heard = '';
@@ -88,8 +86,11 @@ it('carries a note, a quote and a sealed one, and gives nothing away before the 
   await press('Later month');
   await fireEvent.press(screen.getAllByText('10').at(-1)!);
   await settle();
+  await fireEvent.press(screen.getByTestId('Hour up', { includeHiddenElements: true }));
+  await press('AM');
+  expect(screen.getByText(/^It opens .* at 10:00 PM, your time\.$/)).toBeTruthy();
   await press('Seal it');
-  expect(screen.getByText(/^sealed until /)).toBeTruthy();
+  expect(screen.getByText(/^sealed until .*, 10:00 PM$/)).toBeTruthy();
   const { notes } = await tolu.getNotes();
   // Without an order, because the clock stands still between some of them here.
   expect(notes.map((one) => (one.kind === 'note' ? one.words : Object.keys(one).join())).sort()).toEqual([
