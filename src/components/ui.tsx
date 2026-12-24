@@ -145,20 +145,22 @@ type RoundButtonProps = {
   icon: RoundIconName;
   label: string;
   onPress: () => void;
+  /** White, on a light page. On onion only the most important one is. */
+  isWhite?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 export const ROUND_BUTTON = 46;
 
-export function RoundButton({ icon, label, onPress, style }: RoundButtonProps) {
+export function RoundButton({ icon, label, onPress, isWhite = false, style }: RoundButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       style={usePressStyle(style)}>
-      <Blob width={ROUND_BUTTON} color={icon === 'plus' ? colors.white : colors.glass}>
-        <RoundIcon name={icon} />
+      <Blob width={ROUND_BUTTON} color={isWhite ? colors.white : colors.glass}>
+        <RoundIcon name={icon} color={isWhite ? colors.ink : colors.white} />
       </Blob>
     </Pressable>
   );

@@ -1,18 +1,216 @@
-import { ComingPage } from '@/components/coming-page';
-import { MemoriesScene } from '@/components/drawing';
-import { colors } from '@/components/theme';
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { EmptyHeart, MEMORIES_SCENE, MemoriesScene } from '@/components/drawing';
+import { MemoryPiece } from '@/components/memory-pieces';
+import { PageTitle } from '@/components/page';
+import { TapedPicture } from '@/components/taped-picture';
+import { GAP, HAND_LINE, colors, fonts, useBoard, useTextSize } from '@/components/theme';
+import { AppText, Button, StatusBarOn } from '@/components/ui';
+import { dayOf } from '@/lib/dates';
+import { memoryRows, type MemoryRow } from '@/lib/memory-rows';
+import { useFreshMemories, useMemories } from '@/state/memories';
+import { useSession } from '@/state/session';
+import { useSharing } from '@/state/sharing';
+import type { Memory } from '@/types/memories';
+import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
 
 export default function Memories() {
+  const { session } = useSession();
+  return session.phase === 'signedIn' ? <SignedInMemories /> : <GuestMemories />;
+}
+
+function GuestMemories() {
+  const router = useRouter();
+  const { setGoal } = useSession();
+  const open = (screen: '/sign-in' | '/sign-up') => () => {
+    // They land on Home afterwards, not on pairing.
+    setGoal(null);
+    router.navigate(screen);
+  };
   return (
-    <ComingPage
-      title="Memories"
-      line="Memories aren't here yet."
-      lineTop={98}
-      background={colors.memories}
-      titleColor={colors.ink}
-      lineColor={colors.ink}
-      underline={colors.onion}
-      renderScene={(top) => <MemoriesScene top={top} />}
-    />
+    <Page>
+      <Empty text="Sign in to keep your memories.">
+        <Button kind="main" title="Sign in" onPress={open('/sign-in')} />
+        <Button kind="link" title="Create an account" onPress={open('/sign-up')} />
+      </Empty>
+    </Page>
   );
 }
+
+function SignedInMemories() {
+  const router = useRouter();
+  const { entries, loadError, store } = useMemories();
+  useFreshMemories();
+
+  if (entries && entries.length > 0) return <Scrapbook entries={entries} />;
+  if (entries) {
+    return (
+      <Page>
+        <Empty text="Your pictures and moods will gather here.">
+          <Button
+            kind="main"
+            title="Add a picture"
+            onPress={() =>
+              router.navigate({ pathname: '/new-picture', params: { from: 'memories' } })
+            }
+          />
+        </Empty>
+      </Page>
+    );
+  }
+  return (
+    <Page>
+      {loadError ? (
+        <LoadFailed error={loadError} onRetry={() => void store.refresh()} />
+      ) : (
+        <SlowLoading />
+      )}
+    </Page>
+  );
+}
+
+function LoadFailed({ error, onRetry }: { error: ErrorCode; onRetry: () => void }) {
+  return (
+    <View style={styles.message}>
+      <AppText accessibilityRole="alert" style={styles.line}>
+        {ERROR_MESSAGES[error]}
+      </AppText>
+      <Button title="Try again" onPress={onRetry} />
+    </View>
+  );
+}
+
+const SLOW_MS = 1_000;
+
+/** Most of the time it is there before anyone could read this. */
+function SlowLoading() {
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return isSlow ? <AppText style={[styles.line, styles.center]}>Loading</AppText> : null;
+}
+
+/** Text this much larger leaves no room for things beside each other. */
+const NARROW_FROM = 1.3;
+/** How many screens above and below the one showing are kept ready. */
+const SCREENS_READY = 1.5;
+
+function Scrapbook({ entries }: { entries: Memory[] }) {
+  const { top } = useSafeAreaInsets();
+  const { at } = useBoard();
+  const isNarrow = useTextSize() >= NARROW_FROM;
+  const { store, moreError } = useMemories();
+  const { pictures } = useSharing();
+  const [isPulled, setIsPulled] = useState(false);
+  const [scene, setScene] = useState(0);
+  const today = dayOf();
+  const rows = useMemo(() => memoryRows(entries, today, isNarrow), [entries, isNarrow, today]);
+
+  async function pull() {
+    setIsPulled(true);
+    pictures.retry();
+    await store.startOver();
+    setIsPulled(false);
+  }
+
+  return (
+    <View style={styles.page}>
+      <StatusBarOn background="light" />
+      <FlatList
+        testID="memories"
+        data={rows}
+        renderItem={({ item }: { item: MemoryRow }) => <MemoryPiece row={item} />}
+        // Pictures are heavy: only those on and near the screen are there at all.
+        windowSize={2 * SCREENS_READY + 1}
+        initialNumToRender={6}
+        maxToRenderPerBatch={3}
+        // The background is taller than the title that it hangs on.
+        removeClippedSubviews={false}
+        scrollEventThrottle={100}
+        onScroll={({ nativeEvent }) =>
+          setScene(Math.max(0, Math.floor(nativeEvent.contentOffset.y / at(MEMORIES_SCENE))))
+        }
+        onEndReachedThreshold={SCREENS_READY}
+        onEndReached={() => void store.loadMore()}
+        refreshControl={
+          <RefreshControl
+            refreshing={isPulled}
+            onRefresh={() => void pull()}
+            progressViewOffset={top}
+            colors={[colors.onion]}
+            tintColor={colors.onion}
+          />
+        }
+        ListHeaderComponent={<Header scene={scene} />}
+        ListFooterComponent={
+          moreError ? (
+            <LoadFailed error={moreError} onRetry={() => void store.loadMore()} />
+          ) : undefined
+        }
+        contentContainerStyle={styles.scroll}
+      />
+    </View>
+  );
+}
+
+/** The title, and behind everything the drawing that repeats down the page. */
+function Header({ scene = 0 }: { scene?: number }) {
+  const { top } = useSafeAreaInsets();
+  const { at } = useBoard();
+  // The one showing, and those a quick scroll could reach before the next look.
+  const scenes = [scene - 1, scene, scene + 1, scene + 2].filter((one) => one >= 0);
+  return (
+    <View style={{ paddingTop: top + at(15), paddingLeft: at(22), paddingBottom: at(12) }}>
+      {scenes.map((one) => (
+        <MemoriesScene key={one} top={top + one * at(MEMORIES_SCENE)} />
+      ))}
+      <PageTitle title="Memories" color={colors.ink} underline={colors.onion} />
+    </View>
+  );
+}
+
+/** The same page, when there is no list on it. */
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <View style={styles.page}>
+      <StatusBarOn background="light" />
+      <ScrollView bounces={false} contentContainerStyle={styles.scroll}>
+        <Header />
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Empty({ text, children }: { text: string; children: ReactNode }) {
+  const { at } = useBoard();
+  return (
+    <View style={[styles.empty, { paddingHorizontal: at(20), paddingTop: at(26) }]}>
+      <TapedPicture
+        uri={null}
+        width={226}
+        height={196}
+        turn={-3}
+        tape={{ left: 74, width: 74, turn: -4 }}>
+        <EmptyHeart width={at(96)} />
+      </TapedPicture>
+      <AppText style={[styles.line, styles.center, { paddingTop: at(16) }]}>{text}</AppText>
+      <View style={styles.actions}>{children}</View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.memories },
+  scroll: { flexGrow: 1, paddingBottom: 28 },
+  message: { padding: 20, gap: GAP },
+  line: { fontFamily: fonts.hand, fontSize: 24, lineHeight: 24 * HAND_LINE },
+  center: { textAlign: 'center' },
+  empty: { alignItems: 'center', gap: GAP },
+  actions: { alignSelf: 'stretch', gap: GAP },
+});

@@ -140,6 +140,7 @@ function SignedInGoals() {
       action={
         isMine && all ? (
           <RoundButton
+            isWhite
             icon="plus"
             label="Add something"
             onPress={() => setIsMenuOpen(true)}

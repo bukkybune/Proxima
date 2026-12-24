@@ -82,7 +82,7 @@ export default function DidIt() {
       {draft ? (
         <View style={styles.picture}>
           <View accessible accessibilityRole="image" accessibilityLabel="Your picture">
-            <TapedPicture isWhole uri={draft.uri} width={250} />
+            <TapedPicture uri={draft.uri} width={250} />
           </View>
         </View>
       ) : null}

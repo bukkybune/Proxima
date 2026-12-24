@@ -320,7 +320,7 @@ function Proof({ todo, onOpen, uri }: TrailRow & { uri: string | undefined }) {
       accessibilityLabel={`Picture: ${todo.words}`}
       onPress={onOpen}
       style={usePressStyle(style)}>
-      <TapedPicture uri={uri} width={172} caption="proof!" />
+      <TapedPicture uri={uri} width={172} height={82} caption="proof!" />
     </Pressable>
   );
 }

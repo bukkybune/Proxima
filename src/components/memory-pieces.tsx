@@ -1,0 +1,335 @@
+import { useRouter } from 'expo-router';
+import { memo, useEffect, useSyncExternalStore } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+
+import { Blob, Flag } from '@/components/drawing';
+import { Emoji, sayEmoji } from '@/components/mood';
+import { Tape, useBoardSize } from '@/components/paper';
+import { onionPath } from '@/components/shapes';
+import { Note, TapedPicture } from '@/components/taped-picture';
+import { FIXED_TEXT, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
+import { usePressStyle } from '@/components/ui';
+import { ONLY_YOU } from '@/lib/goal-words';
+import { goalFacts, vary, type MemoryRow, type PlacedPicture } from '@/lib/memory-rows';
+import { usePairingStatus } from '@/state/pairing-status';
+import { useSharing } from '@/state/sharing';
+import type { DeletableKind, GoalMemory, Memory, MoodMemory } from '@/types/memories';
+
+/** Asks for the file while it is on or near the screen. */
+export function usePicture(path: string): string | null | undefined {
+  const { pictures } = useSharing();
+  useEffect(() => pictures.need(path), [path, pictures]);
+  return useSyncExternalStore(pictures.subscribe, () => pictures.find(path));
+}
+
+/** Whose it is, and whether nobody else sees it. */
+export function useOwner({ mine, shared }: Pick<Memory, 'mine' | 'shared'>) {
+  const { status } = usePairingStatus();
+  const partner = status?.pair?.partner.display_name ?? null;
+  return {
+    name: mine ? 'You' : partner,
+    whose: mine ? 'Your' : `${partner}'s`,
+    note: mine && !shared && partner !== null ? ONLY_YOU : null,
+  };
+}
+
+function useOpenMemory() {
+  const router = useRouter();
+  return (kind: DeletableKind, id: string) =>
+    router.navigate({ pathname: '/memory', params: { kind, id } });
+}
+
+const say = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(', ');
+
+/** Room at both edges of the page, on the board. */
+const EDGE = 24;
+
+/** One row of the scrapbook. Drawn again only when it changes. */
+export const MemoryPiece = memo(function MemoryPiece({ row }: { row: MemoryRow }) {
+  const { at } = useBoard();
+  switch (row.type) {
+    case 'label':
+      return <DayLabel {...row} />;
+    case 'goal':
+      return <GoalPage goal={row.goal} />;
+    case 'beside': {
+      const { placed, moods } = row;
+      const column = (
+        <View
+          key="moods"
+          style={{ width: at(MOOD_ROOM), gap: at(14), paddingTop: at(vary(moods[0].id, 'drop', 2, 18)) }}>
+          {moods.map((mood) => (
+            <Mood key={mood.id} mood={mood} />
+          ))}
+        </View>
+      );
+      const picture = <Picture key="picture" {...placed} />;
+      return (
+        <View style={[styles.row, styles.apart, { paddingHorizontal: at(EDGE) }, rowRoom(at)]}>
+          {placed.side === 'left' ? [picture, column] : [column, picture]}
+        </View>
+      );
+    }
+    case 'pictures': {
+      const [first, second] = row.placed;
+      const alone = first.side === 'left' ? styles.left : styles.right;
+      return (
+        <View
+          style={[
+            styles.row,
+            second ? styles.apart : alone,
+            { paddingHorizontal: at(second ? EDGE + 2 : loneEdge(first)) },
+            rowRoom(at),
+          ]}>
+          {row.placed.map((placed) => (
+            <Picture key={placed.picture.id} {...placed} />
+          ))}
+        </View>
+      );
+    }
+    case 'moods':
+      return (
+        <View
+          style={[
+            styles.row,
+            row.side === 'left' ? styles.left : styles.right,
+            { paddingHorizontal: at(EDGE - 6), gap: at(8), paddingTop: at(4), paddingBottom: at(14) },
+          ]}>
+          {row.moods.map((mood) => (
+            <View
+              key={mood.id}
+              style={{ width: at(MOOD_ROOM), paddingTop: at(vary(mood.id, 'drop', 0, 16)) }}>
+              <Mood mood={mood} />
+            </View>
+          ))}
+        </View>
+      );
+  }
+});
+
+/** For the tape above, and the air below. */
+const rowRoom = (at: (size: number) => number) => ({ paddingTop: at(15), paddingBottom: at(15) });
+
+/** One on its own is not pressed against the edge. */
+const loneEdge = ({ picture, isLarge }: PlacedPicture) =>
+  EDGE + vary(picture.id, 'place', 4, isLarge ? 60 : 40);
+
+type DayLabelProps = Extract<MemoryRow, { type: 'label' }>;
+
+function DayLabel({ text, side, turn, isFirst }: DayLabelProps) {
+  const { at } = useBoard();
+  return (
+    <View
+      style={[
+        side === 'left' ? styles.startsLeft : styles.startsRight,
+        { paddingHorizontal: at(26), paddingTop: at(isFirst ? 0 : 22) },
+      ]}>
+      <Text
+        {...FIXED_TEXT}
+        accessibilityRole="header"
+        style={[
+          styles.label,
+          { fontSize: at(26), lineHeight: at(26 * HAND_LINE) },
+          { transform: [{ rotate: `${turn}deg` }] },
+        ]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+const LARGE = 226;
+const SMALL = 160;
+
+function Picture({ picture, isLarge, side }: PlacedPicture) {
+  const { at } = useBoard();
+  const open = useOpenMemory();
+  const uri = usePicture(picture.id);
+  const { whose, note } = useOwner(picture);
+  const { id, caption } = picture;
+  const lean = side === 'left' ? -1 : 1;
+  const width = isLarge ? LARGE : SMALL;
+  const tape = {
+    left: width * vary(id, 'tape', 0.27, 0.38),
+    width: isLarge ? 74 : 64,
+    turn: -lean * vary(id, 'tape turn', 3, 5),
+  };
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={say(`${whose} picture`, caption, note)}
+      onPress={() => open('picture', id)}
+      style={usePressStyle({ marginTop: isLarge ? 0 : at(vary(id, 'drop', 0, 10)) })}>
+      <TapedPicture
+        uri={uri}
+        width={width}
+        height={Math.round(isLarge ? vary(id, 'height', 160, 184) : vary(id, 'height', 122, 138))}
+        turn={lean * vary(id, 'turn', isLarge ? 2 : 1.2, isLarge ? 3 : 2.6)}
+        tape={tape}
+        caption={caption}
+        note={note}
+      />
+    </Pressable>
+  );
+}
+
+const MOOD_ROOM = 82;
+const BUBBLE = 60;
+
+function Mood({ mood }: { mood: MoodMemory }) {
+  const { at } = useBoard();
+  const open = useOpenMemory();
+  const { name, note } = useOwner(mood);
+  const { id, emoji, words } = mood;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={say(name, sayEmoji(emoji), words, note)}
+      onPress={() => open('mood', id)}
+      style={usePressStyle(styles.mood)}>
+      <Blob width={at(BUBBLE)} color={colors.white}>
+        <Emoji emoji={emoji} size={at(34)} />
+      </Blob>
+      <Text
+        {...FIXED_TEXT}
+        numberOfLines={1}
+        style={[styles.name, { fontSize: at(18), lineHeight: at(18 * HAND_LINE) }]}>
+        {mood.mine ? 'you' : name}
+      </Text>
+      {words ? (
+        <Text
+          {...FIXED_TEXT}
+          numberOfLines={2}
+          style={[styles.words, { fontSize: at(16), lineHeight: at(16 * 1.25) }]}>
+          {words}
+        </Text>
+      ) : null}
+      {note ? (
+        <Text
+          {...FIXED_TEXT}
+          style={[styles.words, { fontSize: at(15), lineHeight: at(15 * 1.25) }]}>
+          {note}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+const GOAL_WIDTH = 350;
+
+function GoalPage({ goal }: { goal: GoalMemory }) {
+  const { at } = useBoard();
+  const { width: w, height: h, onLayout } = useBoardSize(GOAL_WIDTH, 246);
+  const { name, note } = useOwner(goal);
+  const { id, title, pictures } = goal;
+  const facts = goalFacts(goal);
+  const turn = vary(id, 'turn', -1.4, 1.4);
+  return (
+    <View style={[styles.goalRow, rowRoom(at)]}>
+      <View
+        onLayout={onLayout}
+        style={{
+          width: at(GOAL_WIDTH),
+          paddingHorizontal: at(22),
+          paddingTop: at(15),
+          paddingBottom: at(17),
+          transform: [{ rotate: `${turn}deg` }],
+        }}>
+        <Svg
+          aria-hidden
+          width={at(w)}
+          height={at(h)}
+          viewBox={`0 0 ${w} ${h}`}
+          style={styles.goalPaper}>
+          <Path d={onionPath(w, h)} fill={colors.onion} />
+        </Svg>
+        <Tape left={36} width={80} turn={-6} />
+        <Tape left={236} width={80} turn={5} />
+        <View accessible style={{ paddingRight: at(56) }}>
+          <Text
+            {...FIXED_TEXT}
+            style={[styles.did, { fontSize: at(34), lineHeight: at(34 * HAND_LINE) }]}>
+            {`${name} did it!`}
+          </Text>
+          <Text {...FIXED_TEXT} style={[styles.goalTitle, { fontSize: at(16), lineHeight: at(21) }]}>
+            {`${title}, finished`}
+          </Text>
+        </View>
+        <View aria-hidden style={[styles.flag, { right: at(18), top: at(16) }]}>
+          <Flag width={at(56)} />
+        </View>
+        {pictures.length > 0 ? (
+          <View style={[styles.proofs, { gap: at(13), paddingTop: at(14), paddingBottom: at(8) }]}>
+            {pictures.map((path) => (
+              <Proof key={path} path={path} goal={goal} />
+            ))}
+          </View>
+        ) : null}
+        {facts || note ? (
+          <View accessible style={{ paddingTop: at(8) }}>
+            {facts ? (
+              <Text
+                {...FIXED_TEXT}
+                style={[styles.facts, { fontSize: at(20), lineHeight: at(20 * HAND_LINE) }]}>
+                {facts}
+              </Text>
+            ) : null}
+            {note ? <Note text={note} color={colors.white} /> : null}
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function Proof({ path, goal }: { path: string; goal: GoalMemory }) {
+  const { at } = useBoard();
+  const open = useOpenMemory();
+  const uri = usePicture(path);
+  const { whose } = useOwner(goal);
+  const size = { width: at(92), height: at(92) };
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={say(`${whose} picture`, goal.title)}
+      onPress={() => open('proof', path)}
+      style={usePressStyle(null)}>
+      <View
+        style={[styles.proof, size, { transform: [{ rotate: `${vary(path, 'turn', -4, 4)}deg` }] }]}>
+        {uri ? (
+          <Image
+            testID="taped-picture"
+            source={{ uri }}
+            resizeMode="cover"
+            resizeMethod="resize"
+            fadeDuration={0}
+            style={styles.fill}
+          />
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'flex-start' },
+  apart: { justifyContent: 'space-between' },
+  left: { justifyContent: 'flex-start' },
+  right: { justifyContent: 'flex-end' },
+  startsLeft: { alignItems: 'flex-start' },
+  startsRight: { alignItems: 'flex-end' },
+  label: { fontFamily: fonts.hand, color: colors.ink },
+  mood: { alignItems: 'center' },
+  name: { fontFamily: fonts.hand, color: colors.ink, textAlign: 'center' },
+  words: { fontFamily: fonts.hand, color: colors.inkSoft, textAlign: 'center' },
+  goalRow: { alignItems: 'center' },
+  goalPaper: { position: 'absolute', left: 0, top: 0 },
+  did: { fontFamily: fonts.hand, color: colors.white },
+  goalTitle: { fontFamily: fonts.semiBold, color: colors.white },
+  flag: { position: 'absolute', transform: [{ rotate: '8deg' }] },
+  proofs: { flexDirection: 'row' },
+  proof: { padding: 5, backgroundColor: colors.white },
+  fill: { flex: 1, backgroundColor: colors.pink },
+  facts: { fontFamily: fonts.hand, color: colors.white },
+});
