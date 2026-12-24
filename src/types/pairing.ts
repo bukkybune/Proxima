@@ -1,5 +1,6 @@
 // Shared contract types. Owned by the architect: see docs/contract.md before changing anything here.
 import type { GoalErrorCode } from './goals';
+import type { NoteErrorCode } from './notes';
 import type { Mood, Picture, SharingErrorCode } from './sharing';
 
 /** Codes from the four pairing functions. `not_signed_in` can come from any function. */
@@ -14,7 +15,7 @@ export type PairingErrorCode =
   | 'too_many_attempts';
 
 /** Every code a database function can return in `error`. */
-export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode | GoalErrorCode;
+export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode | GoalErrorCode | NoteErrorCode;
 
 /** Codes the app produces itself, from Supabase Auth errors, form checks or a failed request. */
 export type AppErrorCode =
@@ -54,6 +55,10 @@ export type PairingStatus = {
   invite: { code: string; expires_at: string } | null;
   /** Changes whenever get_goals would answer differently. */
   goals_version: string;
+  /** Changes with everything on the Notes page, except that an envelope was opened. */
+  notes_version: string;
+  /** Something for this person in Notes that they have not had on the screen, or can open now. */
+  notes_new: boolean;
   /** How far the database's migrations have got. Compare with NEEDED_DATABASE_LEVEL. */
   level: number;
 };
@@ -89,6 +94,9 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   too_many_goals: 'A list can hold 10 goals.',
   too_many_todos: "That's enough to-dos for now. Finish or remove one first.",
   too_many_suggestions: 'Wait for an answer to your other ideas first.',
+  note_too_long: 'Use up to 160 characters.',
+  day_invalid: 'Pick a day from tomorrow, up to a year ahead.',
+  too_many_sealed: 'You have 3 sealed notes waiting. Let one open first.',
   invalid_credentials: 'Wrong email or password.',
   email_not_confirmed: 'Confirm your email first. Open the link we sent you, then sign in.',
   email_taken: 'That email already has an account. Sign in instead.',

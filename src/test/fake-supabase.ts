@@ -179,6 +179,8 @@ export function unpaired(withCode = false): PairingStatus {
     pair: null,
     invite: withCode ? { code: CODE, expires_at: '2026-12-23T16:00:00.123456+00:00' } : null,
     goals_version: 'none',
+    notes_version: 'none',
+    notes_new: false,
     level: NEEDED_DATABASE_LEVEL,
   };
 }
@@ -192,6 +194,8 @@ export function paired(): PairingStatus {
     },
     invite: null,
     goals_version: 'none',
+    notes_version: 'none',
+    notes_new: false,
     level: NEEDED_DATABASE_LEVEL,
   };
 }
