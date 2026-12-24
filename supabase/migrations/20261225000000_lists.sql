@@ -568,7 +568,7 @@ begin
   update public.proofs set todo_id = null
     where todo_id in (select id from public.todos where goal_id = p_id and done_at is null);
   update public.todos set pair_id = v_pair_id, said_at = null
-    where goal_id = p_id and from_pair_id is null
+    where goal_id = p_id and (from_pair_id is null or from_pair_id = v_pair_id)
       and (done_at is null or (pair_id is null and checked_by = v_me));
   update public.goals set pair_id = v_pair_id where id = p_id;
 
