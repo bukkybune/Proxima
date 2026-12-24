@@ -57,6 +57,7 @@ const MOST_LISTS = 10;
 
 function SignedInGoals() {
   const router = useRouter();
+  const { at } = useBoard();
   const { status } = usePairingStatus();
   const { goals, loadError, side, setSide, store } = useGoals();
   const { act, busy, note, error } = useGoalActions(true);
@@ -122,6 +123,7 @@ function SignedInGoals() {
             icon="plus"
             label="Add something"
             onPress={() => setIsMenuOpen(true)}
+            style={{ marginTop: at(5) }}
           />
         ) : null
       }

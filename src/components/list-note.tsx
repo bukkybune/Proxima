@@ -41,14 +41,14 @@ export function ListNote({ name, index, reached, total, onPress }: ListNoteProps
         {...LOOKS[index % LOOKS.length]}
         width={WIDTH}
         minHeight={HEIGHT}
-        style={{ paddingLeft: at(16), paddingRight: at(12), paddingTop: at(16), paddingBottom: at(18) }}>
+        style={{ paddingLeft: at(16), paddingRight: at(12), paddingTop: at(13), paddingBottom: at(18) }}>
         <Text
           {...FIXED_TEXT}
           numberOfLines={2}
-          style={[styles.name, { fontSize: at(NAME), lineHeight: at(NAME_LINE) }]}>
+          style={[styles.name, { fontSize: at(NAME), lineHeight: at(NAME * HAND_LINE) }]}>
           {name}
         </Text>
-        <View style={[styles.hearts, { gap: at(5), paddingTop: at(8), paddingRight: at(6) }]}>
+        <View style={[styles.hearts, { gap: at(5), paddingTop: at(4) }]}>
           {Array.from({ length: total }, (_, heart) => (
             <CheckHeart key={heart} width={at(23)} state={heart < reached ? 'done' : 'open'} />
           ))}
@@ -59,8 +59,6 @@ export function ListNote({ name, index, reached, total, onPress }: ListNoteProps
 }
 
 const NAME = 25;
-/** Tighter than elsewhere, as on the board. Two lines fit above the hearts. */
-const NAME_LINE = 29;
 
 type DashedNoteProps = {
   title: string;

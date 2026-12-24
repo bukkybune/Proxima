@@ -125,7 +125,11 @@ export function Button({
       onPress={onPress}
       style={pressStyle}>
       {cutOut ? <CutOut fill={cutOut.fill} pen={cutOut.pen} height={cutOut.height} /> : null}
-      {icon ? <ButtonIcon name={icon} /> : null}
+      {icon ? (
+        <View>
+          <ButtonIcon name={icon} />
+        </View>
+      ) : null}
       <AppText
         style={[
           styles.buttonText,
@@ -191,21 +195,23 @@ export function Field({ label, ref, isSpaced = false, onFocus, onBlur, ...props 
           width={342}
           height={56}
         />
-        <TextInput
-          ref={ref}
-          accessibilityLabel={label}
-          selectionColor={colors.onion}
-          {...props}
-          onFocus={(event) => {
-            setIsFocused(true);
-            onFocus?.(event);
-          }}
-          onBlur={(event) => {
-            setIsFocused(false);
-            onBlur?.(event);
-          }}
-          style={[styles.input, isSpaced && styles.spaced]}
-        />
+        <View>
+          <TextInput
+            ref={ref}
+            accessibilityLabel={label}
+            selectionColor={colors.onion}
+            {...props}
+            onFocus={(event) => {
+              setIsFocused(true);
+              onFocus?.(event);
+            }}
+            onBlur={(event) => {
+              setIsFocused(false);
+              onBlur?.(event);
+            }}
+            style={[styles.input, isSpaced && styles.spaced]}
+          />
+        </View>
       </View>
     </View>
   );

@@ -180,27 +180,28 @@ export function PaperField({ label, onFocus, onBlur, ...props }: PaperFieldProps
       isOnlySheetTurned={IS_TYPING_STRAIGHT}
       style={[styles.form, { paddingHorizontal: at(20), paddingTop: at(16), paddingBottom: at(16) }]}>
       <PaperLabel text={label} />
-      <TextInput
-        accessibilityLabel={label}
-        multiline
-        scrollEnabled={false}
-        // Return ends it, because these are all one line of words.
-        submitBehavior="blurAndSubmit"
-        returnKeyType="done"
-        selectionColor={colors.onion}
-        cursorColor={colors.onion}
-        {...props}
-        onLayout={onLayout}
-        onFocus={(event) => {
-          setIsFocused(true);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setIsFocused(false);
-          onBlur?.(event);
-        }}
-        style={[styles.writing, { minHeight: at(2 * LINE), fontSize: at(WRITING), lineHeight: at(LINE) }]}
-      />
+      <View onLayout={onLayout}>
+        <TextInput
+          accessibilityLabel={label}
+          multiline
+          scrollEnabled={false}
+          // Return ends it, because these are all one line of words.
+          submitBehavior="blurAndSubmit"
+          returnKeyType="done"
+          selectionColor={colors.onion}
+          cursorColor={colors.onion}
+          {...props}
+          onFocus={(event) => {
+            setIsFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setIsFocused(false);
+            onBlur?.(event);
+          }}
+          style={[styles.writing, { minHeight: at(2 * LINE), fontSize: at(WRITING), lineHeight: at(LINE) }]}
+        />
+      </View>
     </Paper>
   );
 }
@@ -272,14 +273,16 @@ export function EmojiField({ label, ...props }: PaperFieldProps) {
       isOnlySheetTurned={IS_TYPING_STRAIGHT}
       style={[styles.emojiPaper, { paddingTop: at(16), paddingBottom: at(18) }]}>
       <PaperLabel text={label} />
-      <TextInput
-        {...FIXED_TEXT}
-        accessibilityLabel={label}
-        selectionColor={colors.onion}
-        {...props}
-        // Emoji are not in the app's fonts, and Android cuts them off in a tight line.
-        style={[styles.emoji, { fontSize: at(EMOJI), lineHeight: at(EMOJI * 1.3), minHeight: at(EMOJI * 1.4) }]}
-      />
+      <View style={styles.emojiBox}>
+        <TextInput
+          {...FIXED_TEXT}
+          accessibilityLabel={label}
+          selectionColor={colors.onion}
+          {...props}
+          // Emoji are not in the app's fonts, and Android cuts them off in a tight line.
+          style={[styles.emoji, { fontSize: at(EMOJI), lineHeight: at(EMOJI * 1.3), minHeight: at(EMOJI * 1.4) }]}
+        />
+      </View>
     </Paper>
   );
 }
@@ -299,5 +302,6 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   emojiPaper: { alignSelf: 'center', alignItems: 'center', marginTop: 12, marginBottom: 6 },
-  emoji: { alignSelf: 'stretch', padding: 0, textAlign: 'center', color: colors.ink },
+  emojiBox: { alignSelf: 'stretch' },
+  emoji: { padding: 0, textAlign: 'center', color: colors.ink },
 });
