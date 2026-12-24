@@ -222,7 +222,7 @@ Locks the caller's profile first. Returns `{ "remove": [names] }`, everything fr
 
 ## 4. App: data
 
-- **Load** when Memories comes into view, also when the app returns to it, and what is there is over 30 seconds old; on pull, also when it is empty; and after a delete. When a heart or the goals changed: once, at once if Memories is in view, otherwise the next time it is. **Never on every poll.** The next page when the end comes near. One call at a time, and each reads where it starts when its turn comes.
+- **Load** when Memories comes into view, also when the app returns to it, and what is there is over 30 seconds old; on pull, also when it is empty; and after a delete. When a heart or the goals changed: once, at once if Memories is in view, otherwise the next time it is. Also once when a status arrives whose heart is not the other person's newest thing on the page, because that may be deleted already. **Never on every poll.** The next page when the end comes near. One call at a time, and each reads where it starts when its turn comes.
 - **Start over from the top**, dropping older pages, on pull, after the goals changed (a goal's page can be on any day) and in another time zone.
 - Take everything named in `gone` out of all loaded days, not only the first page.
 - Keep what is there while loading, and when a reload fails. Clear it when the signed-in user or the pair changes, and throw away an answer that was asked for before that.

@@ -277,6 +277,19 @@ describe('loading', () => {
     expect(loads()).toBe(2);
   });
 
+  it('notices what was sent and deleted again between two polls, without loading on each', async () => {
+    // Loaded before any status named it, and gone by the next one.
+    has([picture('b', THEIRS), picture('old', THEIRS, 1)]);
+    await open();
+    has([picture('old', THEIRS, 1)], { gone: ['b.jpg'] });
+    supabase.rpc.mockImplementation(async () => ok(paired()));
+    await advance(16_000);
+    expect(screen.getAllByLabelText("Tolu's picture")).toHaveLength(1);
+    // What is left is not in the heart either, which is looked at once.
+    await advance(120_000);
+    expect(loads()).toBeLessThanOrEqual(3);
+  });
+
   it('says so when a pull fails, and keeps what is there', async () => {
     has([picture('a')]);
     await open();
