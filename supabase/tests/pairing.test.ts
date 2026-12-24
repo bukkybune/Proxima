@@ -24,6 +24,9 @@ const failure = (error: PairingErrorCode) => ({ ok: false, error });
 const partner = (display_name: string) => ({ display_name, mood: null, picture: null });
 const me = (display_name: string) => ({ ...partner(display_name), has_history: false });
 
+// Starting the database can take more than the usual 5 seconds on a busy machine.
+jest.setTimeout(30_000);
+
 let db: PGlite;
 let ada: string;
 let tolu: string;

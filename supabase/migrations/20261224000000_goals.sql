@@ -640,22 +640,53 @@ declare
   v_pair_id uuid;
   v_words text;
   v_error text;
+  v_day smallint := private.day_of(p_day);
+  v_goal_id uuid;
+  v_suggestion public.suggestions;
 begin
   perform 1 from public.profiles where id = v_me for no key update;
   if not found then
     return private.fail('not_signed_in');
   end if;
 
-  -- A retry of one that worked.
-  if exists (select 1 from public.suggestions where id = p_id and from_user = v_me) then
+  select pair_id into v_pair_id from public.pair_members where user_id = v_me;
+
+  -- One already sent. The same again is a retry, and other words or another day replace the old
+  -- ones until it is answered. It never counts as another one.
+  select goal_id into v_goal_id from public.suggestions where id = p_id and from_user = v_me;
+  if found then
+    perform 1 from public.goals where id = v_goal_id for key share;
+    perform 1 from public.suggestions where id = p_id for no key update;
+    select * into v_suggestion
+      from public.suggestions
+      where id = p_id and from_user = v_me and goal_id = p_goal_id;
+    if not found then
+      return private.fail('gone');
+    end if;
+
+    select words, error into v_words, v_error from private.goal_text(p_words);
+    if v_error is not null then
+      return private.fail(v_error);
+    end if;
+    if v_suggestion.words = v_words and v_suggestion.day is not distinct from v_day then
+      return private.goals_result(v_me);
+    end if;
+
+    if v_suggestion.answered_at is not null or not exists (
+        select 1 from public.goals
+        where id = p_goal_id and finished_at is null
+          and pair_id = v_pair_id and v_suggestion.pair_id = v_pair_id) then
+      return private.fail('gone');
+    end if;
+    update public.suggestions set words = v_words, day = v_day where id = p_id;
     return private.goals_result(v_me);
   end if;
+
   if exists (select 1 from public.suggestions where id = p_id)
       or exists (select 1 from public.todos where id = p_id) then
     return private.fail('gone');
   end if;
 
-  select pair_id into v_pair_id from public.pair_members where user_id = v_me;
   perform 1 from public.goals
     where id = p_goal_id and user_id <> v_me and pair_id = v_pair_id and finished_at is null
     for key share;
@@ -684,7 +715,7 @@ begin
 
   insert into public.suggestions (id, goal_id, from_user, pair_id, words, day)
   values (
-    coalesce(p_id, gen_random_uuid()), p_goal_id, v_me, v_pair_id, v_words, private.day_of(p_day))
+    coalesce(p_id, gen_random_uuid()), p_goal_id, v_me, v_pair_id, v_words, v_day)
   on conflict (id) do nothing;
   if not found then
     return private.fail('gone');
@@ -814,10 +845,12 @@ begin
   end if;
   v_is_mine := v_todo.owner_id = v_me;
 
-  -- Already as asked, such as a retry of one that worked.
-  if (p_action = 'did_it' and v_is_mine and v_todo.state = 'waiting' and (
-        p_proof_path is null
-        or exists (select 1 from public.proofs where picture_id = v_picture_id and todo_id = p_id)))
+  -- Already as asked, such as a retry of one that worked. For "I did it" that means with the same
+  -- picture, or still without one: a picture taken off the screen must not stay behind unnoticed.
+  if (p_action = 'did_it' and v_is_mine and v_todo.state = 'waiting' and case
+        when p_proof_path is null then not exists (select 1 from public.proofs where todo_id = p_id)
+        else exists (select 1 from public.proofs where picture_id = v_picture_id and todo_id = p_id)
+      end)
       or (p_action = 'take_back' and v_is_mine and v_todo.state = 'open')
       or (p_action = 'not_yet' and not v_is_mine and v_todo.state = 'open')
       or (p_action = 'check_off' and v_todo.state = 'done' and v_todo.checked_by = v_me)

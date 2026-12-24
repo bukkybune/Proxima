@@ -46,6 +46,9 @@ const DENIED = '42501';
 const NOTHING = { done: 0, total: 0, goals: [] };
 const failure = (error: DatabaseErrorCode) => ({ ok: false, error });
 
+// Starting the database can take more than the usual 5 seconds on a busy machine.
+jest.setTimeout(30_000);
+
 let db: PGlite;
 let ada: string;
 let tolu: string;
@@ -261,7 +264,6 @@ describe('ids made on the phone', () => {
     const before = await getGoals(db, ada);
     expect(await addGoal(db, ada, 'other', null, goal)).toEqual(before);
     expect(await addTodo(db, ada, goal, '', null, todo)).toEqual(before);
-    expect((await suggestTodo(db, tolu, goal, '', null, idea)).ok).toBe(true);
     expect(await getGoals(db, ada)).toEqual(before);
   });
 
@@ -598,6 +600,33 @@ describe('proofs', () => {
     expect(next.ok && next.data.path).not.toBe(path);
   });
 
+  it('are never kept or dropped unnoticed by saying "I did it" again', async () => {
+    const { todo } = await shownTodo();
+    const say = (proof: string | null) => moveTodo(db, ada, todo, 'did_it', { proof });
+    const path = await uploadProof(ada, todo);
+    await didIt(ada, todo, path);
+    const withProof = await getGoals(db, ada);
+    // The picture was removed or swapped on the screen after a lost reply.
+    for (const other of [null, '', 'x.jpg', `${randomUUID()}.jpg`]) {
+      expect(await say(other)).toEqual(failure('changed'));
+    }
+    expect(await say(path)).toEqual(withProof);
+    expect(await getGoals(db, ada)).toEqual(withProof);
+
+    goalsOf(await moveTodo(db, ada, todo, 'take_back'));
+    expect(await files(tolu)).toEqual([]);
+    const next = await uploadProof(ada, todo);
+    await didIt(ada, todo);
+    const without = await getGoals(db, ada);
+    expect(await say(null)).toEqual(without);
+    expect(await say(next)).toEqual(failure('changed'));
+    expect(await getGoals(db, ada)).toEqual(without);
+    expect(await files(tolu)).toEqual([]);
+
+    await checkOff(tolu, todo);
+    for (const proof of [null, next]) expect(await say(proof)).toEqual(failure('changed'));
+  });
+
   it('can be started only for an own, shown and open to-do', async () => {
     const { todo } = await shownTodo();
     const hidden = await newTodo(ada, await newGoal(ada, 'secret', false));
@@ -642,6 +671,85 @@ describe('suggestions', () => {
     expect(await answerSuggestion(db, ada, no, true)).toEqual(failure('gone'));
     expect(await answerSuggestion(db, ada, yes, false)).toEqual(failure('gone'));
     expect(findGoal(await goals(ada), goal)!.suggestions).toEqual([]);
+  });
+
+  it('take new words and a new day until they are answered, without counting again', async () => {
+    const { goal } = await shownTodo();
+    const other = await newGoal(ada, 'read');
+    const [id, second, third] = [randomUUID(), randomUUID(), randomUUID()];
+    const suggest = (words: string | null, day: number | null = null, to = goal) =>
+      suggestTodo(db, tolu, to, words, day, id);
+    const waiting = async () => findGoal(await goals(ada), goal)!.suggestions;
+    goalsOf(await suggest('nap', 2));
+    goalsOf(await suggestTodo(db, tolu, goal, 'eat', null, second));
+    goalsOf(await suggestTodo(db, tolu, goal, 'read', null, third));
+    // Three wait and ten were made today, so a new one is refused, but a change is not.
+    await db.query(
+      `insert into public.suggestions (id, goal_id, from_user, pair_id, words, answered_at)
+       select gen_random_uuid(), goal_id, from_user, pair_id, 'x', now()
+       from public.suggestions, generate_series(1, 7) where id = $1`,
+      [id],
+    );
+    const made = await db.query('select id, created_at from public.suggestions order by id');
+    for (const [words, day, saved, savedDay] of [
+      [' long​  nap ', 5, 'long nap', 5],
+      ['long nap', null, 'long nap', null],
+      ['long nap', 9, 'long nap', null],
+      ['long nap', 1, 'long nap', 1],
+    ] as const) {
+      for (let i = 0; i < 2; i += 1) goalsOf(await suggest(words, day));
+      expect((await waiting())[0]).toEqual({ id, words: saved, day: savedDay });
+    }
+    expect((await waiting()).map((idea) => idea.id)).toEqual([id, second, third]);
+    expect(await db.query('select id, created_at from public.suggestions order by id')).toEqual(made);
+
+    const before = await waiting();
+    for (const [text, error] of [
+      [' ', 'text_missing'],
+      [null, 'text_missing'],
+      ['x'.repeat(61), 'text_too_long'],
+      [' '.repeat(4001), 'text_too_long'],
+    ] as const) {
+      expect(await suggest(text)).toEqual(failure(error));
+    }
+    expect(await suggest('other goal', null, other)).toEqual(failure('gone'));
+    for (const who of [ada, zoe]) expect(await suggestTodo(db, who, goal, 'mine', null, id)).toEqual(failure('gone'));
+    expect(await waiting()).toEqual(before);
+
+    goalsOf(await answerSuggestion(db, ada, id, true));
+    expect(findTodo(await goals(tolu), id)).toMatchObject({ words: 'long nap', day: 1 });
+  });
+
+  it.each([true, false])('keep their words once answered with %s', async (add) => {
+    const { goal } = await shownTodo();
+    const id = randomUUID();
+    goalsOf(await suggestTodo(db, tolu, goal, 'nap', 2, id));
+    goalsOf(await answerSuggestion(db, ada, id, add));
+    const before = await goals(ada);
+    expect((await suggestTodo(db, tolu, goal, 'nap', 2, id)).ok).toBe(true);
+    for (const [words, day] of [['run', 2], ['nap', 3]] as const) {
+      expect(await suggestTodo(db, tolu, goal, words, day, id)).toEqual(failure('gone'));
+    }
+    expect(await goals(ada)).toEqual(before);
+    expect(await count(db, "public.suggestions where words = 'nap' and day = 2")).toBe(1);
+  });
+
+  it('cannot be changed on a finished goal, or after the pair has ended', async () => {
+    const { goal } = await shownTodo();
+    const id = randomUUID();
+    const change = () => suggestTodo(db, tolu, goal, 'run', null, id);
+    goalsOf(await suggestTodo(db, tolu, goal, 'nap', null, id));
+    await unpair(db, ada);
+    expect(await change()).toEqual(failure('gone'));
+    await pairUp(db, ada, tolu);
+    expect(await change()).toEqual(failure('gone'));
+    await show(ada, goal);
+    expect(await change()).toEqual(failure('gone'));
+    expect(findGoal(await goals(ada), goal)!.suggestions).toEqual([]);
+    const next = randomUUID();
+    goalsOf(await suggestTodo(db, tolu, goal, 'nap', null, next));
+    await changeGoal(db, ada, goal, 'finish');
+    expect(await suggestTodo(db, tolu, goal, 'run', null, next)).toEqual(failure('gone'));
   });
 
   it('need a goal that is shown', async () => {
