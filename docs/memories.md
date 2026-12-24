@@ -17,7 +17,7 @@ It builds on [contract.md](contract.md), [moods-and-pictures.md](moods-and-pictu
 
 **A reached goal** has a page on the day it was checked off, with up to three of its proof pictures. The other person sees it only if the goal was shown to them. Its to-dos, proofs and weeks count only from the moment the goal was shown to this person. So the page never says that a goal is older than the pair, or was private at first. Un-checking the goal takes the page away. Proof pictures appear nowhere else in Memories.
 
-**Deleting.** Only your own pictures, moods and proofs, after a question. It is gone for both people at once, and the file is removed. A deleted picture or mood also leaves the heart, which is then empty.
+**Deleting.** Only your own pictures, moods and proofs, after a question. It is gone for both people, and the file is removed. The other phone drops it at its next load or when its status changes, not on every poll. A deleted picture or mood also leaves the heart, which is then empty.
 
 **A proof that is not on a to-do any more is deleted too,** whoever took it off. If the other person takes back their check and then says "Not yet", the proof comes off and its file is removed, although the to-do had been done. That is accepted: "Not yet" means it has to be shown again.
 
@@ -222,22 +222,25 @@ Locks the caller's profile first. Returns `{ "remove": [names] }`, everything fr
 
 ## 4. App: data
 
-- **Load** when Memories gets focus and what is there is over 30 seconds old, on pull, and after a delete. **Never on a poll.** The next page when the end comes near. One call at a time.
+- **Load** when Memories comes into view, also when the app returns to it, and what is there is over 30 seconds old; on pull, also when it is empty; and after a delete. When a heart or the goals changed: once, at once if Memories is in view, otherwise the next time it is. **Never on every poll.** The next page when the end comes near. One call at a time, and each reads where it starts when its turn comes.
+- **Start over from the top**, dropping older pages, on pull, after the goals changed (a goal's page can be on any day) and in another time zone.
+- Take everything named in `gone` out of all loaded days, not only the first page.
 - Keep what is there while loading, and when a reload fails. Clear it when the signed-in user or the pair changes, and throw away an answer that was asked for before that.
-- After a delete: take it off the screen, refresh the status and the goals, since the heart or the to-dos may have changed, and call `remove`. If `delete_memory` got no reply, reload the page to see.
+- After a delete: take it off the screen, load the status and the goals again, since the heart or the to-dos may have changed, and call `remove`. An answer to a call sent before the delete is thrown away. If `delete_memory` got no reply, reload that day to see. If that is not possible either, it says that it failed.
 - Call `remove` with `data.remove` also after each first page. Failures are silent. The names come back next time.
 
 **Pictures on the phone.** No small versions: a picture is usually about 200 KB and each phone downloads it about once, so they would save little and need a second upload for each.
 
-- Load only what is on or near the screen. Ask for links with `createSignedUrls(paths, 60)`, at most 8 at a time and **just before** downloading, because the links are short. Then the same download, limits and JPEG check as today.
+- Load only what is on or near the screen. Ask for links with `createSignedUrls(paths, 60)`, at most 8 at a time and **just before** downloading, because the links are short. One that is slow or fails does not hold up the others. Then the same download, limits and JPEG check as today.
 - The same folder as today. A picture that leaves the heart is **kept** now, so Memories need not download it again.
 - At most 100 MB. Over that, delete those not shown for the longest time, never one the status or goals name.
-- Delete the names in `gone` at once. **When the pair changes, delete everything except what the new status and goals name. On sign-out, delete the folder.**
+- Delete the names in `gone` at once, and never download them again, also when an older status still names them.
+- The phone may clear the folder at any time, so look for the file before using its address. **When the pair changes, delete everything except what the new status and goals name. On sign-out, delete the folder.**
 - Draw with React Native's `Image`, `resizeMethod="resize"`, in a list that drops what is far off the screen. Forty full pictures in memory would close the app on a small Android phone.
 
 ## 5. App: screens
 
-The boards are `/home/claude/design/memories/MemoriesFun.dc.html` and `MemoriesPlus.dc.html`: colors, tape, paper, tilts, waves and doodles are exact there. The waves and doodles repeat down the page.
+The boards are `/home/claude/design/memories/MemoriesFun.dc.html` and `MemoriesPlus.dc.html`: colors, tape, paper, tilts, waves and doodles are exact there. The waves repeat down the page.
 
 ### `/memories`
 
@@ -249,13 +252,19 @@ The boards are `/home/claude/design/memories/MemoriesFun.dc.html` and `MemoriesP
 - **Without moods:** one picture is large, more go two by two; an odd last one is large.
 - **Only moods:** one row, up to four, then the next.
 - **A mood:** the bubble, "you" or the name, and its words under that in at most two lines. **A picture:** its caption in at most two lines, or none.
-- **Private,** while paired and own: "only you see this", small, in the second text color, under the caption, the words or the goal's last line.
+- **Private,** while paired and own: "only you see this", small, in the second text color, under the caption, the words or the goal's last line. When a whole day is private, once under its label instead.
+- **Doodles** have places of their own: beside the title, beside a label, on a row's empty side and after the last day. They never touch words, at any size.
+- "today" moves on at midnight and when the app returns.
+- Papers are ready about five screens ahead, pictures only a few rows ahead, so a quick scroll shows paper and not nothing.
+- Without a pair, nothing that is not theirs is drawn.
 - Tilts and sides follow from the entry's `id` and the day, so nothing jumps after a reload.
 
 | State | What shows |
 | --- | --- |
 | First load | the page with its title and background, and nothing else for the first second, then "Loading" |
 | First load failed | the message and "Try again" |
+| A pull failed | the message under the title, and what was there |
+| The next page failed | the message and "Try again" at the end |
 | A picture still on its way | its white paper with a pink inside, in the final size |
 | A refused file | the same, without trying again |
 | Empty | an empty taped paper with a drawn heart, "Your pictures and moods will gather here.", "Add a picture" to `/new-picture` |
@@ -269,7 +278,7 @@ A screen reader reads the label as a heading, a picture as "{who}'s picture, {ca
 
 Over the tabs, solo and paired. For a picture, a proof or a mood, by `kind` and `id` from what is loaded; if it is not there any more, go back. On the Memories background:
 
-- The picture large and whole on taped paper, or the emoji large in its bubble with the words under it.
+- The picture large and whole on taped paper, in its own shape from the start (one still on its way fits into a paper that keeps its size), or the emoji large in its bubble with the words under it.
 - The caption, and "You, December 21" or "{partner}, December 21". For a proof the goal's title takes the caption's place.
 - Own ones, at the bottom: the quiet cut-out button "Delete". It asks "Delete this picture?" or "Delete this mood?", then "It goes away for both of you." while it is shared, otherwise nothing more, with "Cancel" and "Delete". Then go back.
 
