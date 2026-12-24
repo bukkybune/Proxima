@@ -176,7 +176,6 @@ const SCRIBBLES: Omit<DoodlesProps, 'color' | 'opacity'>[] = [
   { items: [['heart', 38, 8, 0.9, 12]], dots: 'M22 36l.1.1' },
   { items: [['spark', 20, 12, 0.9]], dots: 'M44 38l.1.1' },
   { items: [], squiggle: 'M6 22c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0' },
-  { items: [['heart', 16, 12, 0.9, -12]], dots: 'M48 34l.1.1' },
 ];
 
 /** On the board. */
@@ -188,7 +187,7 @@ export function Scribble({ pick }: { pick: number }) {
   const { width, height } = SCRIBBLE;
   return (
     <Svg aria-hidden width={at(width)} height={at(height)} viewBox={`0 0 ${width} ${height}`}>
-      <Doodles {...ON_MEMORIES} {...SCRIBBLES[Math.floor(pick * SCRIBBLES.length)]} />
+      <Doodles {...ON_MEMORIES} {...SCRIBBLES[Math.floor(pick * SCRIBBLES.length + 0.001)]} />
     </Svg>
   );
 }

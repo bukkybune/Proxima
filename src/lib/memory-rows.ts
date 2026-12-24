@@ -18,7 +18,15 @@ export type MemoryRow = {
   /** Nobody else sees anything of this day, so its label says that once for all of it. */
   isPrivateDay: boolean;
 } & (
-  | { type: 'label'; text: string; side: Side; turn: number; isFirst: boolean }
+  | {
+      type: 'label';
+      text: string;
+      side: Side;
+      turn: number;
+      isFirst: boolean;
+      /** Which one goes beside it, from 0 up to 1. Null when the next row has one already. */
+      doodle: number | null;
+    }
   | { type: 'goal'; goal: GoalMemory }
   /** A large picture with up to two moods on its other side. */
   | { type: 'beside'; placed: PlacedPicture; moods: MoodMemory[] }
@@ -65,7 +73,6 @@ export function memoryRows(entries: Memory[], today: string, isNarrow = false): 
   return [...days].flatMap(([day, all], index) => {
     const isPrivateDay = all.every(({ mine, shared }) => mine && !shared);
     const rows = [
-      label(day, today, index === 0),
       ...all
         .filter((entry) => entry.kind === 'goal')
         .map((goal): Row => ({ type: 'goal', key: `goal ${goal.id}`, goal })),
@@ -76,7 +83,8 @@ export function memoryRows(entries: Memory[], today: string, isNarrow = false): 
         isNarrow
       ),
     ];
-    return rows.map((row): MemoryRow => ({ ...row, isPrivateDay }));
+    const first = label(day, today, index === 0, !hasFreeSide(rows[0]));
+    return [first, ...rows].map((row): MemoryRow => ({ ...row, isPrivateDay }));
   });
 }
 
@@ -84,10 +92,18 @@ export function memoryRows(entries: Memory[], today: string, isNarrow = false): 
 const sideOf = (day: string): Side => (dayNumber(day) % 2 === 0 ? 'left' : 'right');
 const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left');
 
-function label(day: string, today: string, isFirst: boolean): Row {
+/** Whether one side has nothing on it, so that a doodle fits there without touching any words. */
+export function hasFreeSide(row: Row): boolean {
+  if (row.type === 'pictures') return row.placed.length === 1;
+  return row.type === 'moods' && row.moods.length < MOODS_IN_A_ROW;
+}
+
+function label(day: string, today: string, isFirst: boolean, hasDoodle: boolean): Row {
   const side = sideOf(day);
   const turn = vary(day, 'label', 2, 3) * (side === 'left' ? -1 : 1);
-  return { type: 'label', key: `label ${day}`, text: dayLabel(day, today), side, turn, isFirst };
+  // Another one every day.
+  const doodle = hasDoodle ? (dayNumber(day) % 3) / 3 : null;
+  return { type: 'label', key: `label ${day}`, text: dayLabel(day, today), side, turn, isFirst, doodle };
 }
 
 function picturesAndMoods(

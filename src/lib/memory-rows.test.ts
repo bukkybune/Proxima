@@ -1,4 +1,4 @@
-import { chance, goalFacts, memoryDay, memoryRows, vary, type MemoryRow } from '@/lib/memory-rows';
+import { chance, goalFacts, hasFreeSide, memoryDay, memoryRows, vary, type MemoryRow } from '@/lib/memory-rows';
 import type { GoalMemory, Memory, MoodMemory, PictureMemory } from '@/types/memories';
 
 const TODAY = '2026-12-24';
@@ -104,6 +104,28 @@ it('names the days, and changes side from one day to the next', () => {
 it('uses the day on this phone, also just after midnight', () => {
   const late = { ...picture('a'), at: new Date(2026, 11, 24, 0, 0, 1).toISOString() };
   expect(memoryDay(late)).toBe('2026-12-24');
+});
+
+it('knows a day that is all private, and where there is room for a doodle', () => {
+  const hidden = { shared: false };
+  const rows = memoryRows(
+    [
+      { ...picture('a'), ...hidden },
+      { ...mood('m'), ...hidden },
+      { ...picture('b', '2026-12-23'), ...hidden },
+      { ...picture('c', '2026-12-23'), mine: false },
+      picture('d', '2026-12-22'),
+    ],
+    TODAY
+  );
+  const labels = rows.flatMap((row) => (row.type === 'label' ? [row] : []));
+  expect(labels.map(({ isPrivateDay }) => isPrivateDay)).toEqual([true, false, false]);
+  // The last day has one picture, and a doodle beside that.
+  expect(labels.map(({ doodle }) => doodle === null)).toEqual([false, false, true]);
+  expect(rows.map((row) => row.type !== 'label' && hasFreeSide(row))).toEqual([
+    ...[false, false, false, false, false],
+    true,
+  ]);
 });
 
 it('moves nothing when older days arrive or the page is loaded again', () => {
