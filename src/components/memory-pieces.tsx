@@ -50,7 +50,7 @@ export const MemoryPiece = memo(function MemoryPiece({ row }: { row: MemoryRow }
   const { at } = useBoard();
   switch (row.type) {
     case 'label':
-      return <DayLabel {...row} />;
+      return <DayLabel label={row} />;
     case 'goal':
       return <GoalPage goal={row.goal} />;
     case 'beside': {
@@ -118,9 +118,9 @@ const rowRoom = (at: (size: number) => number) => ({ paddingTop: at(15), padding
 const loneEdge = ({ picture, isLarge }: PlacedPicture) =>
   EDGE + vary(picture.id, 'place', 4, isLarge ? 60 : 40);
 
-type DayLabelProps = Extract<MemoryRow, { type: 'label' }>;
+type DayLabelProps = { label: Extract<MemoryRow, { type: 'label' }> };
 
-function DayLabel({ text, side, turn, isFirst }: DayLabelProps) {
+function DayLabel({ label: { text, side, turn, isFirst } }: DayLabelProps) {
   const { at } = useBoard();
   return (
     <View

@@ -53,11 +53,19 @@ export function MemoriesProvider({ children }: { children: ReactNode }) {
 
   // What is in the hearts or among the goals now may be new in here too.
   const hearts = [status?.me, status?.pair?.partner];
-  const news = [
-    ...hearts.flatMap((person) => [person?.picture?.path, person?.mood?.set_at]),
-    goals?.version,
-  ].join(' ');
-  useEffect(() => store.markOld(), [news, store]);
+  const news =
+    status && goals
+      ? [
+          ...hearts.flatMap((person) => [person?.picture?.path, person?.mood?.set_at]),
+          goals.version,
+        ].join(' ')
+      : null;
+  const lastNews = useRef(news);
+  useEffect(() => {
+    // The first of all is not news.
+    if (lastNews.current !== null && news !== lastNews.current) store.markOld();
+    lastNews.current = news;
+  }, [news, store]);
 
   return <MemoriesContext value={store}>{children}</MemoriesContext>;
 }

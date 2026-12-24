@@ -7,6 +7,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import { jpeg } from '@/test/fake-supabase';
 import type { Goals, TodoAction } from '@/types/goals';
+import type { MemoriesPage, MemoriesResult } from '@/types/memories';
 import type { PairingResult } from '@/types/pairing';
 import type { StartPictureResult } from '@/types/sharing';
 
@@ -141,6 +142,13 @@ export function otherPhone() {
       goals('suggest_todo', { p_id: randomUUID(), p_goal_id, p_words, p_day: null }),
     move: (p_id: string, p_action: TodoAction, p_seen: string | null) =>
       goals('move_todo', { p_id, p_action, p_seen, p_proof_path: null }),
+    reach: (p_id: string) =>
+      goals('change_goal', { p_id, p_action: 'finish', p_paired_at: null }),
+    getMemories: async (): Promise<MemoriesPage> => {
+      const reply = await call<MemoriesResult>('get_memories', { p_zone: 'UTC', p_before: null });
+      if (!reply.ok) throw new Error(reply.error);
+      return reply.data;
+    },
     /** The picture's bytes, or null if this person may not see it. */
     see: async (path: string) => {
       const { data } = await pictures.createSignedUrl(path, 60);
