@@ -11,7 +11,7 @@ import { Note, TapedPicture } from '@/components/taped-picture';
 import { FIXED_TEXT, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
 import { usePressStyle } from '@/components/ui';
 import { ONLY_YOU } from '@/lib/goal-words';
-import { chance, goalFacts, vary, type MemoryRow, type PlacedPicture } from '@/lib/memory-rows';
+import { chance, goalFacts, hasFreeSide, vary, type MemoryRow, type PlacedPicture } from '@/lib/memory-rows';
 import type { NearRows } from '@/state/near-rows';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSharing } from '@/state/sharing';
@@ -102,7 +102,14 @@ const Row = memo(function Row({ row }: { row: MemoryRow }) {
             { paddingHorizontal: at(second ? EDGE + 2 : loneEdge(first)) },
             rowRoom(at),
           ]}>
-          {second ? null : <FreePlace id={row.key} side={otherSide(first.side)} edge={8} />}
+          {hasFreeSide(row) ? (
+            <FreePlace
+              pick={chance(`doodle ${row.key}`)}
+              side={otherSide(first.side)}
+              edge={vary(row.key, 'edge', 8, 16)}
+              top={vary(row.key, 'top', 20, 60)}
+            />
+          ) : null}
           {row.placed.map((placed) => (
             <Picture key={placed.picture.id} {...placed} />
           ))}
@@ -117,8 +124,13 @@ const Row = memo(function Row({ row }: { row: MemoryRow }) {
             row.side === 'left' ? styles.left : styles.right,
             { paddingHorizontal: at(EDGE - 6), gap: at(8), paddingTop: at(4), paddingBottom: at(14) },
           ]}>
-          {row.moods.length < MOODS_WITHOUT_ROOM ? (
-            <FreePlace id={row.key} side={otherSide(row.side)} edge={24} />
+          {hasFreeSide(row) ? (
+            <FreePlace
+              pick={chance(`doodle ${row.key}`)}
+              side={otherSide(row.side)}
+              edge={vary(row.key, 'edge', 22, 34)}
+              top={vary(row.key, 'top', 8, 36)}
+            />
           ) : null}
           {row.moods.map((mood) => (
             <View
@@ -137,22 +149,26 @@ const Row = memo(function Row({ row }: { row: MemoryRow }) {
 
 const otherSide = (side: 'left' | 'right') => (side === 'left' ? 'right' : 'left');
 
-const MOODS_WITHOUT_ROOM = 4;
-
-type FreePlaceProps = { id: string; side: 'left' | 'right'; edge: number };
+type FreePlaceProps = {
+  /** Which doodle, from 0 up to 1. */
+  pick: number;
+  side: 'left' | 'right';
+  /** On the board. */
+  edge: number;
+  top: number;
+};
 
 /** A doodle on the side of a row where nothing else is, so it never runs into words. */
-function FreePlace({ id, side, edge }: FreePlaceProps) {
+function FreePlace({ pick, side, edge, top }: FreePlaceProps) {
   const { at } = useBoard();
-  const place = at(edge + vary(id, 'doodle place', 0, 12));
   return (
     <View
       style={[
         styles.freePlace,
-        { height: at(SCRIBBLE.height), top: at(vary(id, 'doodle top', 8, 40)) },
-        side === 'left' ? { left: place } : { right: place },
+        { height: at(SCRIBBLE.height), top: at(top) },
+        side === 'left' ? { left: at(edge) } : { right: at(edge) },
       ]}>
-      <Scribble pick={chance(`doodle ${id}`)} />
+      <Scribble pick={pick} />
     </View>
   );
 }
@@ -167,7 +183,7 @@ const loneEdge = ({ picture, isLarge }: PlacedPicture) =>
 type DayLabelProps = { label: Extract<MemoryRow, { type: 'label' }> };
 
 function DayLabel({ label }: DayLabelProps) {
-  const { key, text, side, turn, isFirst, isPrivateDay } = label;
+  const { key, text, side, turn, isFirst, isPrivateDay, doodle } = label;
   const { at } = useBoard();
   const isPaired = Boolean(usePairingStatus().status?.pair);
   return (
@@ -176,7 +192,14 @@ function DayLabel({ label }: DayLabelProps) {
         side === 'left' ? styles.startsLeft : styles.startsRight,
         { paddingHorizontal: at(26), paddingTop: at(isFirst ? 0 : 22) },
       ]}>
-      <FreePlace id={key} side={otherSide(side)} edge={16} />
+      {doodle === null ? null : (
+        <FreePlace
+          pick={doodle}
+          side={otherSide(side)}
+          edge={vary(key, 'edge', 16, 30)}
+          top={isFirst ? -6 : vary(key, 'top', 4, 16)}
+        />
+      )}
       <Text
         {...FIXED_TEXT}
         accessibilityRole="header"

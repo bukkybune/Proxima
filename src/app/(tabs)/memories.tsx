@@ -254,7 +254,8 @@ function Empty({ text, children }: { text: string; children: ReactNode }) {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.memories },
-  scroll: { flexGrow: 1, paddingBottom: 28 },
+  // The drawing behind it may be longer than the page.
+  scroll: { flexGrow: 1, paddingBottom: 28, overflow: 'hidden' },
   message: { padding: 20, gap: GAP },
   line: { fontFamily: fonts.hand, fontSize: 24, lineHeight: 24 * HAND_LINE },
   center: { textAlign: 'center' },

@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Blob, ClosingDoodles, MemoriesScene } from '@/components/drawing';
+import { Blob, ClosingDoodles, MEMORIES_SCENE, MemoriesScene } from '@/components/drawing';
 import { useOwner, usePicture } from '@/components/memory-pieces';
 import { Emoji, sayEmoji } from '@/components/mood';
 import { useGoBack } from '@/components/page';
@@ -62,13 +62,14 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
   return (
     <View style={styles.page}>
       <StatusBarOn background="light" />
-      <MemoriesScene hasHeart top={top} />
       <ScrollView
         bounces={false}
         contentContainerStyle={[
           styles.scroll,
           { paddingTop: top + at(20), paddingBottom: bottom + 24, paddingHorizontal: at(20) },
         ]}>
+        <MemoriesScene hasHeart top={top} />
+        <MemoriesScene top={top + at(MEMORIES_SCENE)} />
         <RoundButton isWhite icon="back" label="Back" onPress={onBack} style={styles.back} />
         <View style={[styles.memory, { paddingTop: at(34) }]}>
           {memory.kind === 'mood' ? (
@@ -127,7 +128,8 @@ function Words({ memory }: { memory: Memory }) {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.memories },
-  scroll: { flexGrow: 1, gap: GAP },
+  // The drawing behind it may be longer than the page.
+  scroll: { flexGrow: 1, gap: GAP, overflow: 'hidden' },
   back: { alignSelf: 'flex-start' },
   memory: { alignItems: 'center', gap: 6 },
   words: { marginTop: 12, fontFamily: fonts.hand, color: colors.ink, textAlign: 'center' },
