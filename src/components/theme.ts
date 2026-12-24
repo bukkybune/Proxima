@@ -13,6 +13,9 @@ export const colors = {
   memories: '#F6CFDA',
   memoriesPatch: '#FBE3EA',
   white: '#FFFFFF',
+  /** The folded corner of white and of pink paper. White paper is ruled in the same colour. */
+  fold: '#F0D5DE',
+  pinkFold: '#EDBCCB',
   /** The thin line between two rows, and the shadow and tape of a picture. */
   line: '#EFD3DD',
   shadow: 'rgba(74,31,54,0.18)',

@@ -27,8 +27,8 @@ export function useStillThere(isThere: boolean, reason: Reason | null = 'gone') 
   useEffect(() => {
     if (!isLoaded || isThere || isChanging || hasClosed.current) return;
     hasClosed.current = true;
-    if (reason && own.current?.reason === reason) setNote(own.current.note ?? null);
-    else if (reason) setNote(ERROR_MESSAGES[reason]);
+    if (reason && own.current?.reason === reason) setNote(own.current.note ?? null, true);
+    else if (reason) setNote(ERROR_MESSAGES[reason], true);
     router.dismissTo('/goals');
   }, [isChanging, isLoaded, isThere, reason, router, setNote]);
 

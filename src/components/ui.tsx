@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useIsFocused } from 'expo-router';
-import { useEffect, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useEffect, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -18,8 +18,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Blob, RoundIcon, type RoundIconName } from '@/components/drawing';
-import { FIXED_TEXT, GAP, MIN_TAP, colors, corners, fonts } from '@/components/theme';
+import { CutOut } from '@/components/cut-out';
+import { Blob, ButtonIcon, RoundIcon, type ButtonIconName, type RoundIconName } from '@/components/drawing';
+import { GAP, HAND_LINE, MIN_TAP, colors, corners, fonts } from '@/components/theme';
 import { useIsStill } from '@/state/reduce-motion';
 import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
 
@@ -64,37 +65,76 @@ export function usePressStyle(style: StyleProp<ViewStyle>, disabled = false) {
   ];
 }
 
+/** Pieces of cut-out paper with a pen line around them. */
+const CUT_OUTS = {
+  /** Once per screen at most. */
+  main: { fill: colors.ink, pen: colors.onion, color: colors.white, height: 64, size: 28 },
+  soft: { fill: colors.pink, pen: colors.onion, color: colors.ink, height: 52, size: 23 },
+  /** As wide as `main`, for what a screen of Goals is about. */
+  wide: { fill: colors.pink, pen: colors.onion, color: colors.ink, height: 64, size: 26 },
+  /** `wide`, once it is so. */
+  reached: { fill: colors.onion, pen: colors.onion, color: colors.white, height: 64, size: 26 },
+  /** Only the pen line. */
+  quiet: { fill: 'none', pen: colors.onion, color: colors.ink, height: 46, size: 21 },
+  /** On onion. */
+  paper: { fill: colors.white, pen: colors.pink, color: colors.ink, height: 44, size: 21 },
+} as const;
+
+type CutOutKind = keyof typeof CUT_OUTS;
+/** `small`, `smallSoft` and `white` are plain, next to or on top of something. */
+type PlainKind = 'small' | 'smallSoft' | 'white' | 'glass' | 'link';
+
 type ButtonProps = {
   title: string;
   onPress: () => void;
   disabled?: boolean;
-  /** `main` once per screen at most. `small` and `white` sit next to or on top of something. */
-  kind?: 'main' | 'soft' | 'small' | 'smallSoft' | 'white' | 'glass' | 'link';
-  /** Before the title. */
-  icon?: RoundIconName;
+  kind?: CutOutKind | PlainKind;
+  /** Before the title of a cut-out. */
+  icon?: ButtonIconName;
   /** When several on a screen have the same title. */
   label?: string;
+  /** For one that stays, and is on or off. */
+  isSelected?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ title, onPress, disabled = false, kind = 'soft', icon, label, style }: ButtonProps) {
+const isCutOut = (kind: CutOutKind | PlainKind): kind is CutOutKind => Object.hasOwn(CUT_OUTS, kind);
+
+export function Button({
+  title,
+  onPress,
+  disabled = false,
+  kind = 'soft',
+  icon = kind === 'main' ? 'heart' : undefined,
+  label,
+  isSelected,
+  style,
+}: ButtonProps) {
   const isLink = kind === 'link';
-  const pressStyle = usePressStyle([styles.button, styles[kind], icon && styles.withIcon, style], disabled);
+  const cutOut = isCutOut(kind) ? CUT_OUTS[kind] : null;
+  const pressStyle = usePressStyle(
+    [styles.button, styles[kind], cutOut && { minHeight: cutOut.height }, style],
+    disabled
+  );
   return (
     <Pressable
       accessibilityRole={isLink ? 'link' : 'button'}
       accessibilityLabel={label ?? title}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected: isSelected }}
       disabled={disabled}
       onPress={onPress}
       style={pressStyle}>
-      {icon ? <RoundIcon name={icon} /> : null}
+      {cutOut ? <CutOut fill={cutOut.fill} pen={cutOut.pen} height={cutOut.height} /> : null}
+      {icon ? <ButtonIcon name={icon} /> : null}
       <AppText
         style={[
           styles.buttonText,
-          (kind === 'main' || kind === 'small' || kind === 'glass') && styles.onInk,
-          kind === 'main' && styles.mainText,
+          (kind === 'small' || kind === 'glass') && styles.onInk,
           isLink && styles.linkText,
+          cutOut && [
+            styles.cutOutText,
+            { color: cutOut.color, fontSize: cutOut.size, lineHeight: cutOut.size * HAND_LINE },
+          ],
         ]}>
         {title}
       </AppText>
@@ -130,24 +170,43 @@ export type FieldRef = ComponentRef<typeof TextInput>;
 type FieldProps = Omit<TextInputProps, 'style'> & {
   label: string;
   ref?: Ref<FieldRef>;
-  isEmoji?: boolean;
+  /** For a code, with room between its letters. */
+  isSpaced?: boolean;
 };
 
-export function Field({ label, ref, isEmoji = false, ...props }: FieldProps) {
+/** For what must be read exactly: straight, with plain letters. */
+export function Field({ label, ref, isSpaced = false, onFocus, onBlur, ...props }: FieldProps) {
+  const [isFocused, setIsFocused] = useState(false);
   return (
     <View style={styles.field}>
       {/* The input carries the same label, so a screen reader would say it twice. */}
       <View aria-hidden>
         <AppText style={styles.label}>{label}</AppText>
       </View>
-      <TextInput
-        ref={ref}
-        accessibilityLabel={label}
-        selectionColor={colors.onion}
-        maxFontSizeMultiplier={isEmoji ? FIXED_TEXT.maxFontSizeMultiplier : undefined}
-        {...props}
-        style={[styles.input, isEmoji && styles.emojiInput]}
-      />
+      <View>
+        <CutOut
+          fill={colors.white}
+          pen={colors.onion}
+          penWidth={isFocused ? 3.6 : 1.8}
+          width={342}
+          height={56}
+        />
+        <TextInput
+          ref={ref}
+          accessibilityLabel={label}
+          selectionColor={colors.onion}
+          {...props}
+          onFocus={(event) => {
+            setIsFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setIsFocused(false);
+            onBlur?.(event);
+          }}
+          style={[styles.input, isSpaced && styles.spaced]}
+        />
+      </View>
     </View>
   );
 }
@@ -189,48 +248,38 @@ const styles = StyleSheet.create({
   pressedStill: { opacity: 0.7 },
   disabled: { opacity: 0.5 },
   button: {
-    minHeight: 58,
+    flexDirection: 'row',
+    gap: 9,
     paddingHorizontal: 18,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    ...corners(19, 16, 21, 17),
   },
-  withIcon: { flexDirection: 'row', gap: 4 },
-  main: { backgroundColor: colors.ink },
-  soft: { backgroundColor: colors.pink },
+  // The pen line goes a little further than the button.
+  main: { marginTop: 10, marginHorizontal: 4, marginBottom: 4 },
+  soft: { minWidth: 170, marginVertical: 4, marginHorizontal: 4, alignSelf: 'center' },
+  wide: { marginVertical: 4, marginHorizontal: 4 },
+  reached: { marginVertical: 4, marginHorizontal: 4 },
+  quiet: { marginVertical: 4, marginHorizontal: 4, paddingHorizontal: 26, alignSelf: 'flex-start' },
+  paper: { paddingVertical: 6 },
   small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },
   smallSoft: { minHeight: 46, backgroundColor: colors.pink, ...corners(14, 11, 15, 12) },
   white: { minHeight: 46, backgroundColor: colors.white, ...corners(14, 11, 15, 12) },
   glass: { minHeight: 46, backgroundColor: colors.glass, ...corners(14, 11, 15, 12) },
   link: { minHeight: MIN_TAP },
   buttonText: { fontFamily: fonts.semiBold, textAlign: 'center' },
-  mainText: { fontSize: 17 },
+  cutOutText: { flexShrink: 1, fontFamily: fonts.hand },
   onInk: { color: colors.white },
   linkText: { textDecorationLine: 'underline' },
-  field: { gap: 6 },
-  label: { fontFamily: fonts.semiBold },
+  field: { marginHorizontal: 4, gap: 4 },
+  label: { fontFamily: fonts.hand, fontSize: 20, lineHeight: 20 * HAND_LINE },
   input: {
-    minHeight: 52,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 1.5,
-    borderColor: colors.onion,
-    backgroundColor: colors.white,
+    minHeight: 56,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
     fontFamily: fonts.regular,
     fontSize: 17,
     color: colors.ink,
-    ...corners(14, 11, 15, 12),
   },
-  emojiInput: {
-    alignSelf: 'flex-start',
-    width: 84,
-    minHeight: 60,
-    paddingVertical: 6,
-    // Emoji are not in Figtree, and Android cuts them off in a tight line.
-    fontFamily: undefined,
-    fontSize: 30,
-    lineHeight: 40,
-    textAlign: 'center',
-  },
+  spaced: { fontFamily: fonts.semiBold, fontSize: 24, letterSpacing: 4 },
 });

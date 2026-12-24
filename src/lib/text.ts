@@ -1,5 +1,5 @@
 import { EMOJI_SOURCE } from '@/types/emoji';
-import { MAX_GOAL_TEXT_LENGTH } from '@/types/goals';
+import { MAX_GOAL_TEXT_LENGTH, MAX_LIST_NAME_LENGTH } from '@/types/goals';
 import type { ErrorCode } from '@/types/pairing';
 import { MAX_WORDS_LENGTH } from '@/types/sharing';
 
@@ -47,6 +47,13 @@ export function readGoalText(input: string): GoalTextResult {
   const text = tidyLine(input);
   if (!text) return { ok: false, error: 'text_missing' };
   if (lengthOf(text) > MAX_GOAL_TEXT_LENGTH) return { ok: false, error: 'text_too_long' };
+  return { ok: true, text };
+}
+
+export function readListName(input: string): GoalTextResult {
+  const text = tidyLine(input);
+  if (!text) return { ok: false, error: 'text_missing' };
+  if (lengthOf(text) > MAX_LIST_NAME_LENGTH) return { ok: false, error: 'words_too_long' };
   return { ok: true, text };
 }
 

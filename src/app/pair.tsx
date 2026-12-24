@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Alert, Share, StyleSheet } from 'react-native';
 
 import { FormPage } from '@/components/page';
-import { fonts } from '@/components/theme';
+import { PaperSheet } from '@/components/paper';
+import { colors, fonts } from '@/components/theme';
 import { Announcement, AppText, Button } from '@/components/ui';
 import { formatDateTime, parseTimestamp } from '@/lib/dates';
 import { formatInviteCode, inviteMessage } from '@/lib/invite-code';
@@ -58,15 +59,19 @@ export default function Pair() {
       <Announcement message={message ?? (code.error && ERROR_MESSAGES[code.error])} />
       {invite ? (
         <>
-          <AppText
-            selectable
-            adjustsFontSizeToFit
-            numberOfLines={1}
-            accessibilityLabel={`Your code: ${invite.code.split('').join(' ')}`}
-            style={styles.code}>
-            {formatInviteCode(invite.code)}
-          </AppText>
-          <AppText>{`Works until ${formatDateTime(invite.expires_at)}`}</AppText>
+          <PaperSheet>
+            <AppText
+              selectable
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              accessibilityLabel={`Your code: ${invite.code.split('').join(' ')}`}
+              style={styles.code}>
+              {formatInviteCode(invite.code)}
+            </AppText>
+            <AppText style={styles.until}>
+              {`Works until ${formatDateTime(invite.expires_at)}`}
+            </AppText>
+          </PaperSheet>
           <Button kind="main" title="Share" disabled={code.busy} onPress={() => share(invite)} />
           <Button title="Make a new code" disabled={code.busy} onPress={askToReplace} />
         </>
@@ -79,5 +84,7 @@ export default function Pair() {
 }
 
 const styles = StyleSheet.create({
-  code: { fontFamily: fonts.hand, fontSize: 44, lineHeight: 60 },
+  // Plain letters, so that none is mistaken for another.
+  code: { fontFamily: fonts.bold, fontSize: 42, lineHeight: 54, letterSpacing: 2, textAlign: 'center' },
+  until: { textAlign: 'center', color: colors.inkSoft },
 });

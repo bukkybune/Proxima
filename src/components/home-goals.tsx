@@ -154,10 +154,10 @@ function WeekRow({ words, onPress }: { words: string; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`This week's goals, ${words}`}
+      accessibilityLabel={`This week, ${words}`}
       onPress={onPress}
       style={usePressStyle(styles.week)}>
-      <AppText style={styles.weekTitle}>{"This week's goals"}</AppText>
+      <AppText style={styles.weekTitle}>This week</AppText>
       <AppText style={styles.weekLine}>{words}</AppText>
     </Pressable>
   );

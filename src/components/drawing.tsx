@@ -190,20 +190,40 @@ export function NotesScene({ top }: { top: number }) {
 }
 
 /** How tall the header is over a form. On Goals it is as tall as what is in it. */
-export const SHORT_HEADER = 120;
+export const SHORT_HEADER = 124;
+
+const HEADER_DOODLES = {
+  goals: [
+    ['heart', 214, 30, 0.8, 12],
+    ['spark', 172, 40, 0.8],
+    ['spark', 262, 54, 0.7],
+  ],
+  form: [
+    ['heart', 328, 64, 0.8, 12],
+    ['spark', 290, 78, 0.8],
+    ['spark', 352, 38, 0.7],
+  ],
+  list: [
+    ['heart', 328, 78, 0.8, 12],
+    ['spark', 290, 84, 0.8],
+  ],
+  goal: [
+    ['heart', 300, 30, 0.8, 12],
+    ['spark', 340, 52, 0.8],
+    ['spark', 276, 56, 0.7],
+  ],
+  none: [],
+} satisfies Record<string, Doodle[]>;
 
 /** The wavy onion header of the Goals board. `top` is the room above it for the status bar. */
 type HeaderSceneProps = {
   height: number;
   top: number;
-  /**
-   * `board` where they are drawn, `beside` without the one a button would cover, `aside` below the
-   * title of a form, or `none` for a long one.
-   */
-  doodles?: 'board' | 'beside' | 'aside' | 'none';
+  /** Each kind of page has its own place for them. `none` under a long title. */
+  doodles?: keyof typeof HEADER_DOODLES;
 };
 
-export function HeaderScene({ height, top, doodles = 'board' }: HeaderSceneProps) {
+export function HeaderScene({ height, top, doodles = 'goals' }: HeaderSceneProps) {
   const { width, scale, at } = useBoard();
   const clip = useSvgId();
   const above = top / scale;
@@ -229,18 +249,7 @@ export function HeaderScene({ height, top, doodles = 'board' }: HeaderSceneProps
             d="M-10 120C60 90 120 150 200 160S250 210 250 210H-10Z"
             fill={colors.patchLight}
           />
-          <G
-            transform={doodles === 'aside' ? 'translate(108 40)' : undefined}
-            opacity={doodles === 'none' ? 0 : 1}>
-            <Doodles
-              items={[
-                ['heart', 214, 30, 0.8, 12],
-                ['spark', 172, 40, 0.8],
-                ...when(doodles !== 'beside', [['spark', 262, 54, 0.7]]),
-              ]}
-              dots="M244 28l.1.1M196 62l.1.1"
-            />
-          </G>
+          <Doodles items={HEADER_DOODLES[doodles]} />
         </G>
       </Svg>
     </View>
@@ -361,19 +370,83 @@ export function RoundIcon({ name }: { name: RoundIconName }) {
   );
 }
 
-/** After the goal's title, for "there is more here". */
-export function TitleArrow() {
+/** After a title or a row, for "there is more here". */
+export function TitleArrow({ color = colors.pink }: { color?: string }) {
   const { at } = useBoard();
   return (
     <Svg width={at(14)} height={at(18)} viewBox="0 0 14 18">
       <Path
         d="M3.5 2.5C6 4.8 8.4 6.9 10.6 9.2C8.3 11.3 6.2 13.4 4 15.8"
         fill="none"
-        stroke={colors.pink}
+        stroke={color}
         strokeWidth={2.4}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </Svg>
+  );
+}
+
+const BIN =
+  'M4.5 7.5c5.5-.7 11.5-.7 17 0M10 7c-.2-3.5 6-3.7 6 0M6.5 8c.3 5.5.7 9.5 1.4 14 3.4.6 6.8.6 10.2 0 .7-4.5 1.1-8.5 1.4-14M11 12l.4 6M15 12l-.4 6';
+
+/** `open` is a heart to fill, and `heart` a filled one. */
+export type ButtonIconName = 'heart' | 'open' | 'bin';
+
+export function ButtonIcon({ name }: { name: ButtonIconName }) {
+  if (name === 'bin') {
+    return (
+      <Svg width={25} height={25} viewBox="0 0 26 26">
+        <Path
+          d={BIN}
+          fill="none"
+          stroke={colors.ink}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    );
+  }
+  const isOpen = name === 'open';
+  return (
+    <Svg width={28} height={26} viewBox="-1 -1 22 21">
+      <Path
+        d={SMALL_HEART}
+        fill={isOpen ? colors.white : colors.pink}
+        stroke={isOpen ? colors.onion : colors.pink}
+        strokeWidth={isOpen ? 1.5 : 0}
+      />
+    </Svg>
+  );
+}
+
+type CheckHeartProps = { state: 'open' | 'waiting' | 'done'; width?: number };
+
+/** Beside a to-do or a goal. Without a tick when it is small, on a note. */
+export function CheckHeart({ state, width = 34 }: CheckHeartProps) {
+  const isDone = state === 'done';
+  const isSmall = width < 30;
+  return (
+    <Svg width={width} height={(width * 21) / 22} viewBox="-1 -1 22 21">
+      <Path
+        d={SMALL_HEART}
+        fill={isDone ? colors.onion : 'none'}
+        stroke={colors.onion}
+        strokeWidth={isSmall ? 1.6 : 1.5}
+        strokeLinejoin="round"
+        strokeDasharray={state === 'waiting' ? [2.6, 2.8] : undefined}
+      />
+      {isDone && !isSmall ? (
+        <Path
+          d="M6 8.2l3 3.2 5.2-5.8"
+          fill="none"
+          stroke={colors.white}
+          strokeWidth={1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : null}
     </Svg>
   );
 }

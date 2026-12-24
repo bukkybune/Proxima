@@ -16,6 +16,7 @@ export default function EnterCode() {
   return (
     <FormPage title="Enter a code" fallback="/pair">
       <Field
+        isSpaced
         label="Code"
         value={code}
         onChangeText={setCode}

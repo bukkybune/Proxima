@@ -4,10 +4,11 @@ import { View } from 'react-native';
 
 import { Heart, heartHeight } from '@/components/heart';
 import { Beat } from '@/components/motion';
+import { PaperField } from '@/components/paper';
 import { PictureFrame } from '@/components/picture-page';
 import { PictureSources } from '@/components/picture-sources';
 import { useBoard } from '@/components/theme';
-import { Announcement, Button, ErrorText, Field } from '@/components/ui';
+import { Announcement, Button, ErrorText } from '@/components/ui';
 import { readWords } from '@/lib/text';
 import { useDraftPicture, type Draft } from '@/state/draft-picture';
 import { usePairingStatus } from '@/state/pairing-status';
@@ -64,12 +65,11 @@ export default function NewPicture() {
       }>
       {draft ? (
         <>
-          <Field
+          <PaperField
             label="Add a few words"
             value={caption}
             onChangeText={setCaption}
             editable={!busy}
-            returnKeyType="done"
           />
           <ErrorText code={error} />
           <Announcement message={isSending ? 'Sending' : null} />

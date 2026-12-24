@@ -18,6 +18,9 @@ export function useGoBack(fallback: Href = '/home') {
 
 type PageTitleProps = {
   title: string;
+  /** On the board. */
+  size?: number;
+  lines?: number;
   color?: string;
   underline?: string;
 };
@@ -25,10 +28,12 @@ type PageTitleProps = {
 /** Handwriting with a pen line under it. Shrinks to stay on one line. */
 const TITLE = 38;
 /** A longer title would run into the doodles of a form's header. */
-const ROOM_FOR_DOODLES = 12;
+const ROOM_FOR_DOODLES = 17;
 
 export function PageTitle({
   title,
+  size = TITLE,
+  lines = 1,
   color = colors.white,
   underline,
 }: PageTitleProps) {
@@ -40,11 +45,11 @@ export function PageTitle({
       <Text
         {...FIXED_TEXT}
         accessibilityRole="header"
-        numberOfLines={1}
-        adjustsFontSizeToFit
+        numberOfLines={lines}
+        adjustsFontSizeToFit={lines === 1}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width / scale)}
         minimumFontScale={0.6}
-        style={[styles.title, { fontSize: at(TITLE), lineHeight: at(TITLE * HAND_LINE), color }]}>
+        style={[styles.title, { fontSize: at(size), lineHeight: at(size * HAND_LINE), color }]}>
         {title}
       </Text>
       {/* Starts below the tails of y and g, and ends just past the last letter. */}
@@ -77,7 +82,7 @@ export function FormPage({ title, children, fallback, hasBack = true }: FormPage
           <HeaderScene
             height={SHORT_HEADER}
             top={insets.top}
-            doodles={title.length > ROOM_FOR_DOODLES ? 'none' : 'aside'}
+            doodles={title.length > ROOM_FOR_DOODLES ? 'none' : 'form'}
           />
           <View
             style={[

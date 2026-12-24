@@ -22,10 +22,15 @@ export function authErrorCode(error: unknown): ErrorCode {
   return 'unexpected';
 }
 
+/** The database lacks something this app needs. Only whoever builds the app can do anything about it. */
+export const outdatedErrorCode = (): ErrorCode => (__DEV__ ? 'update_database' : 'not_ready');
+
 /** Maps the HTTP status of a database function call that did not succeed. */
 export function requestErrorCode(status: number): ErrorCode {
   if (status === 0) return 'network';
   if (status === 401) return 'not_signed_in';
+  // No such function.
+  if (status === 404) return outdatedErrorCode();
   return 'unexpected';
 }
 

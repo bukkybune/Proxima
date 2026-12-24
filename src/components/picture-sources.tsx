@@ -27,5 +27,5 @@ export function PictureSources({ disabled, onPick }: PictureSourcesProps) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  button: { flexGrow: 1, flexBasis: 140, paddingHorizontal: 8 },
+  button: { flexGrow: 1, flexBasis: 140, minWidth: 0, paddingHorizontal: 8 },
 });

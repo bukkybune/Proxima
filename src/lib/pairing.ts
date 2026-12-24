@@ -1,5 +1,5 @@
 import { call, isObject, isPath, isText, isTextOrNull, type Reply } from '@/lib/rpc';
-import type { PairingStatus } from '@/types/pairing';
+import { NEEDED_DATABASE_LEVEL, type PairingStatus } from '@/types/pairing';
 
 export type PairingResponse = Reply<PairingStatus>;
 
@@ -54,7 +54,9 @@ function isPerson(value: unknown): value is Record<string, unknown> {
 }
 
 function isStatus(value: unknown): value is PairingStatus {
-  if (!isObject(value) || !isPerson(value.me)) return false;
+  if (!isObject(value)) return false;
+  if (typeof value.level !== 'number' || value.level < NEEDED_DATABASE_LEVEL) return false;
+  if (!isPerson(value.me)) return false;
   if (typeof value.me.has_history !== 'boolean' || !isText(value.goals_version)) return false;
   const { pair, invite } = value;
   const pairOk =
