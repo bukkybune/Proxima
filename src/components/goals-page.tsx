@@ -10,6 +10,9 @@ import { Announcement, AppText, ErrorText, RoundButton, StatusBarOn } from '@/co
 import { lengthOf } from '@/lib/text';
 import type { ErrorCode } from '@/types/pairing';
 
+/** A longer title of a goal runs into the doodles beside it. */
+const ROOM_FOR_DOODLES = 13;
+
 type GoalsPageProps = {
   title: string;
   /** Makes the title a button. */
@@ -50,6 +53,7 @@ export function GoalsPage({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const seen = useRef({ from: 0, height: 0, content: 0 });
   const length = lengthOf(title);
+  const isCrowded = doodles === 'goal' && length > ROOM_FOR_DOODLES;
   const size = length <= 12 ? 38 : length <= 24 ? 31 : 26;
   return (
     <View style={styles.page}>
@@ -77,15 +81,15 @@ export function GoalsPage({
             scroll.current?.scrollToEnd({ animated: false });
           }
         }}>
-        <HeaderScene height={height} top={top} doodles={doodles} />
+        <HeaderScene height={height} top={top} doodles={isCrowded ? 'none' : doodles} />
         <View
           onLayout={({ nativeEvent }) => setHeight((nativeEvent.layout.height - top) / scale)}
           style={{ minHeight: top + at(124), paddingTop: top + at(15), paddingBottom: at(27) }}>
-          <View style={[styles.titleRow, { paddingLeft: at(hasBack ? 18 : 22), paddingRight: at(18), gap: at(14) }]}>
+          <View style={[styles.titleRow, { paddingLeft: at(hasBack ? 18 : 22), paddingRight: at(18), gap: at(14), minHeight: at(65) }]}>
             {hasBack ? (
               <RoundButton icon="back" label="Back" onPress={goBack} style={{ marginTop: at(5) }} />
             ) : null}
-            <View style={styles.title}>
+            <View style={[styles.title, { marginTop: at((38 - size) * 0.7) }]}>
               {titleRow(<PageTitle title={title} size={size} lines={hasBack ? 3 : 1} />)}
             </View>
             {action}

@@ -112,13 +112,13 @@ function OpenGoal({ goal, side, isReached }: FoundGoal) {
       note={note}
       error={error}
       header={
-        <View style={{ paddingHorizontal: at(24), paddingTop: at(6) }}>
+        <View style={{ paddingHorizontal: at(24), paddingTop: at(3) }}>
           <Text
             {...FIXED_TEXT}
             style={[styles.from, { fontSize: at(21), lineHeight: at(21 * HAND_LINE) }]}>
             {`from ${list?.name}`}
           </Text>
-          <View style={[styles.count, { minHeight: at(54) }]}>
+          <View style={[styles.count, { minHeight: at(66) }]}>
             <Text {...FIXED_TEXT} style={[styles.countText, { fontSize: at(goal.total ? 22 : 19) }]}>
               {goal.total > 0 ? `${countWords(goal)} this week` : NO_TODOS}
             </Text>
@@ -173,7 +173,7 @@ function TitleButton({ title, onPress, children }: TitleButtonProps) {
 }
 
 const styles = StyleSheet.create({
-  title: { flexDirection: 'row', alignSelf: 'flex-start', gap: 8, minHeight: 44 },
+  title: { flexDirection: 'row', alignSelf: 'flex-start', maxWidth: '100%', gap: 8, minHeight: 44 },
   titleText: { flexShrink: 1 },
   from: { fontFamily: fonts.hand, color: colors.white },
   // Large text moves the button to a line of its own.
