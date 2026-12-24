@@ -305,7 +305,7 @@ describe('a sealed note', () => {
     }
   });
 
-  it.each(['UTC', 'America/Chicago'])('takes any minute after now, up to 366 days ahead, in %s', async (zone) => {
+  it.each(['UTC', 'America/Chicago'])('takes any minute after now, up to 367 days ahead, in %s', async (zone) => {
     await pairUp(db, ada, tolu);
     const pairAt = await pairedAt(db, ada);
     await db.exec(`set timezone to '${zone}'; begin`);
@@ -315,11 +315,11 @@ describe('a sealed note', () => {
         (await db.query<{ t: string }>("select (date_trunc('minute', now()) + $1::interval)::text as t", [plus])).rows[0]!.t;
       const add = async (plus: string) => sealNote(db, ada, 'x', await at(plus), { pairedAt: pairAt });
       for (const early of ['-1 minute', '0', '59.999 seconds', '-9000 hours']) expect([early, await add(early)]).toEqual([early, failure('time_passed')]);
-      for (const late of ['8784 hours 1 minute', '100000 hours']) expect([late, await add(late)]).toEqual([late, failure('day_invalid')]);
+      for (const late of ['8808 hours 1 minute', '100000 hours']) expect([late, await add(late)]).toEqual([late, failure('day_invalid')]);
       for (const odd of [null, 'infinity', '-infinity', '294276-12-31 23:59Z']) {
         expect(await sealNote(db, ada, 'x', odd, { pairedAt: pairAt })).toEqual(failure('day_invalid'));
       }
-      for (const [good, saved] of [['1 minute', '1 minute'], ['1 minute 42.5 seconds', '1 minute'], ['8784 hours', '8784 hours']] as const) {
+      for (const [good, saved] of [['1 minute', '1 minute'], ['1 minute 42.5 seconds', '1 minute'], ['8808 hours', '8808 hours']] as const) {
         expect((await add(good)).ok).toBe(true);
         expect(await count(db, "public.notes where opens_at = date_trunc('minute', now()) + $1::interval", [saved])).toBe(1);
         await db.exec('delete from public.notes');

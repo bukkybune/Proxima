@@ -120,8 +120,9 @@ declare
   v_opens_at timestamptz := date_trunc('minute', p_opens_at, 'UTC');
   v_error text;
 begin
-  -- In hours, because a day is not always 24 of them in the time zone of the session.
-  if v_opens_at is null or not isfinite(v_opens_at) or v_opens_at > now() + interval '8784 hours' then
+  -- 367 days, so that any time on the same day a year ahead fits, also after a 29 February. In
+  -- hours, because a day is not always 24 of them in the time zone of the session.
+  if v_opens_at is null or not isfinite(v_opens_at) or v_opens_at > now() + interval '8808 hours' then
     v_error := 'day_invalid';
   elsif v_opens_at <= now() then
     v_error := 'time_passed';

@@ -175,7 +175,7 @@ Set up like all others: `public`, `security definer`, `set search_path = ''`, `v
    `add_note` keeps this for the app that is already installed. The app now sends null here and seals with `seal_note`.
 6. 3 of the caller's waiting in this pair: `too_many_sealed`. 50 written in 24 hours, deleted ones counted: `daily_limit`.
 
-**`seal_note`** (in `20261228000000_sealed_times.sql`, level 7) is the same in the same order, except for step 5: `p_opens_at` is cut to the minute. Null, infinite or more than 366 days ahead: `day_invalid`. Not after now: `time_passed`. Both functions share one private function, so the rules stay in one place.
+**`seal_note`** (in `20261228000000_sealed_times.sql`, level 7) is the same in the same order, except for step 5: `p_opens_at` is cut to the minute. Null, infinite or more than 367 days ahead: `day_invalid`. That is a day more than `add_note` allows, so that any time on the same day a year ahead fits, also after a 29 February. Not after now: `time_passed`. Both functions share one private function, so the rules stay in one place.
 
 **`open_note`** sets `opened_at` once, only for the one who got it, in the current pair, on or after its moment. Anything else is a success with nothing done, so nobody can test ids. **It must not touch `changed_at`,** or the writer would see `notes_version` change.
 
@@ -254,7 +254,7 @@ The unpair question: "You each keep the memories you made." becomes "You each ke
 - after `open_note` nothing the writer can get has changed, `notes_version` included
 - who sees what: solo, paired, unpaired, a new person, the same person again, the old account deleted, a third person; waiting, ready and opened ones each time
 - deleting: own, theirs, waiting, ready, opened, from an old pair; sending the same id again brings nothing back
-- days: yesterday, today, tomorrow, 366 and 367 ahead, `infinity`, null, for `add_note`; for `seal_note` a minute ago, this minute, the next one, 366 days ahead and just over it, `infinity`, null, a retry after its time has passed; the 4th waiting, and after deleting one; 50 in a day with deleted ones
+- days: yesterday, today, tomorrow, 366 and 367 ahead, `infinity`, null, for `add_note`; for `seal_note` a minute ago, this minute, the next one, 367 days ahead and just over it, `infinity`, null, a retry after its time has passed; the 4th waiting, and after deleting one; 50 in a day with deleted ones
 - order and paging: every note once, envelopes that open between two pages, equal moments, someone else's id
 - `notes_new`: a note, an envelope, one that opens, one deleted before it was seen, own ones, a new pair; next pages do not mark
 - the migration on a database in use; the changed shapes and counts: 32 public functions, still three in `private`
