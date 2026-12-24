@@ -28,6 +28,8 @@ export type AppErrorCode =
   | 'rate_limited'
   | 'camera_not_allowed'
   | 'picture_unreadable'
+  | 'update_database'
+  | 'not_ready'
   | 'network'
   | 'unexpected';
 
@@ -52,7 +54,12 @@ export type PairingStatus = {
   invite: { code: string; expires_at: string } | null;
   /** Changes whenever get_goals would answer differently. */
   goals_version: string;
+  /** How far the database's migrations have got. Compare with NEEDED_DATABASE_LEVEL. */
+  level: number;
 };
+
+/** This app needs a database at least this new. Raise it with every migration the app relies on. */
+export const NEEDED_DATABASE_LEVEL = 4;
 
 /** What the pairing, mood and picture functions return, except start_picture. */
 export type PairingResult =
@@ -77,8 +84,10 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   changed: 'That just changed. Take another look.',
   text_missing: 'Write a few words first.',
   text_too_long: 'Use up to 60 characters.',
-  too_many_goals: 'You can have 5 goals at a time.',
-  too_many_todos: 'A goal can have 10 to-dos at a time.',
+  too_many_lists: 'You can have 10 lists.',
+  list_not_empty: 'Move or remove its goals first.',
+  too_many_goals: 'A list can hold 10 goals.',
+  too_many_todos: "That's enough to-dos for now. Finish or remove one first.",
   too_many_suggestions: 'Wait for an answer to your other ideas first.',
   invalid_credentials: 'Wrong email or password.',
   email_not_confirmed: 'Confirm your email first. Open the link we sent you, then sign in.',
@@ -90,6 +99,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   rate_limited: 'Too many tries. Wait a few minutes and try again.',
   camera_not_allowed: "Proxima can't use the camera. Turn it on in your phone's settings.",
   picture_unreadable: "That picture can't be opened. Choose a different one.",
+  update_database: 'The app is newer than the database. Run the latest SQL file in Supabase.',
+  not_ready: 'Proxima is being updated. Try again in a little while.',
   network: "Can't connect. Check your internet and try again.",
   unexpected: 'Something went wrong. Please try again.',
 };

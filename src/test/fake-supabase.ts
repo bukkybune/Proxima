@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File, Paths } from 'expo-file-system';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import type { Goal, Goals, GoalsSide, Todo } from '@/types/goals';
-import type { PairingStatus } from '@/types/pairing';
+import type { Goal, Goals, GoalsSide, List, Todo } from '@/types/goals';
+import { NEEDED_DATABASE_LEVEL, type PairingStatus } from '@/types/pairing';
 
 /** Stands in for `@/lib/supabase`: jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase')) */
 
@@ -157,6 +157,7 @@ export function unpaired(withCode = false): PairingStatus {
     pair: null,
     invite: withCode ? { code: CODE, expires_at: '2026-12-23T16:00:00.123456+00:00' } : null,
     goals_version: 'none',
+    level: NEEDED_DATABASE_LEVEL,
   };
 }
 
@@ -169,10 +170,20 @@ export function paired(): PairingStatus {
     },
     invite: null,
     goals_version: 'none',
+    level: NEEDED_DATABASE_LEVEL,
   };
 }
 
-const NO_SIDE: GoalsSide = { done: 0, total: 0, goals: [] };
+export const LIST: List = { id: 'list-my-goals', name: 'My goals' };
+
+export const NO_SIDE: GoalsSide = {
+  done: 0,
+  total: 0,
+  lists: [],
+  goals: [],
+  reached: [],
+  loose: { todos: [], suggestions: [] },
+};
 
 /** `none` is the version every status here names, unless a test says otherwise. */
 export function goals(part: Partial<Goals> = {}): Goals {
@@ -181,7 +192,7 @@ export function goals(part: Partial<Goals> = {}): Goals {
 
 export function sideOf(...all: Goal[]): GoalsSide {
   const sum = (count: 'done' | 'total') => all.reduce((total, goal) => total + goal[count], 0);
-  return { done: sum('done'), total: sum('total'), goals: all };
+  return { ...NO_SIDE, done: sum('done'), total: sum('total'), lists: [LIST], goals: all };
 }
 
 const idOf = (kind: string, words: string) => `${kind}-${words.replaceAll(' ', '-')}`;
@@ -189,7 +200,17 @@ const idOf = (kind: string, words: string) => `${kind}-${words.replaceAll(' ', '
 export function goalOf(title: string, todos: Todo[], part: Partial<Goal> = {}): Goal {
   const done = todos.filter(({ state }) => state === 'done').length;
   const id = idOf('goal', title);
-  return { id, title, shared: true, done, total: todos.length, todos, suggestions: [], ...part };
+  return {
+    id,
+    list_id: LIST.id,
+    title,
+    shared: true,
+    done,
+    total: todos.length,
+    todos,
+    suggestions: [],
+    ...part,
+  };
 }
 
 export function todoOf(words: string, part: Partial<Todo> = {}): Todo {

@@ -42,7 +42,7 @@ it.each([
 });
 
 it("says the week on Home, and leaves out a side with nothing", () => {
-  const some = { done: 3, total: 5, goals: [] };
+  const some = { ...sideOf(), done: 3, total: 5 };
   const nothing = sideOf();
   expect(weekWords(some, { ...some, done: 2 }, 'Tolu')).toBe('You 3 of 5, Tolu 2 of 5');
   expect(weekWords(some, nothing, 'Tolu')).toBe('You 3 of 5');
