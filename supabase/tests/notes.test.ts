@@ -21,6 +21,7 @@ import {
   pairUp,
   redeemInvite,
   runAs,
+  sealNote,
   sendPicture,
   setMood,
   signUp,
@@ -76,7 +77,7 @@ const isNew = async (who: string) => (await status(who)).notes_new;
 
 it('says not_signed_in, and has the exact shapes', async () => {
   for (const id of [null, randomUUID()]) {
-    for (const result of [await getNotes(db, id), await getNotes(db, id, randomUUID()), await addNote(db, id, 'x'), await openNote(db, id, randomUUID()), await deleteNote(db, id, randomUUID())]) {
+    for (const result of [await getNotes(db, id), await getNotes(db, id, randomUUID()), await addNote(db, id, 'x'), await sealNote(db, id, 'x', null), await openNote(db, id, randomUUID()), await deleteNote(db, id, randomUUID())]) {
       expect(result).toEqual(failure('not_signed_in'));
     }
   }
@@ -170,7 +171,7 @@ describe('a sealed note', () => {
     const { rows } = await db.query<{ name: string; types: string[] }>(`
       select proname as name, array(select t::regtype::text from unnest(proargtypes) t) as types
       from pg_proc where pronamespace = 'public'::regnamespace order by proname = 'unpair', proname`);
-    expect(rows).toHaveLength(32);
+    expect(rows).toHaveLength(33);
     const at = await pairedAt(db, who);
     const values: Record<string, unknown> = {
       uuid: id, text: `${id}`, integer: 1, boolean: true, date: null, 'timestamp with time zone': at,
@@ -191,6 +192,20 @@ describe('a sealed note', () => {
     await pairUp(db, ada, tolu);
     const id = await seal(ada, 'xylophone', { quote: true, saidBy: 'Quetzalcoatl' });
     const { rows } = await db.query<{ made: string }>("select to_json(created_at) #>> '{}' as made from public.notes");
+    for (const answer of await everyAnswer(tolu, id)) {
+      for (const secret of ['xylophone', 'Quetzalcoatl', rows[0]!.made]) expect(answer).not.toContain(secret);
+    }
+  });
+
+  it('sealed for a time tells no more, also to someone who seals with its id', async () => {
+    await pairUp(db, ada, tolu);
+    const pairAt = await pairedAt(db, ada);
+    const id = randomUUID();
+    const opensAt = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 3_600_000).toISOString();
+    notesOf(await sealNote(db, ada, 'xylophone', opensAt, { id, quote: true, saidBy: 'Quetzalcoatl', pairedAt: pairAt }));
+    expect(await sealNote(db, tolu, 'x', opensAt, { id, pairedAt: pairAt })).toEqual(failure('gone'));
+    const { rows } = await db.query<{ made: string }>("select to_json(created_at) #>> '{}' as made from public.notes");
+    expect((await page(tolu)).notes).toEqual([{ kind: 'envelope', id, opens_at: expect.any(String) }]);
     for (const answer of await everyAnswer(tolu, id)) {
       for (const secret of ['xylophone', 'Quetzalcoatl', rows[0]!.made]) expect(answer).not.toContain(secret);
     }
@@ -288,6 +303,102 @@ describe('a sealed note', () => {
     } finally {
       await db.exec(source);
     }
+  });
+
+  it.each(['UTC', 'America/Chicago'])('takes any minute after now, up to 366 days ahead, in %s', async (zone) => {
+    await pairUp(db, ada, tolu);
+    const pairAt = await pairedAt(db, ada);
+    await db.exec(`set timezone to '${zone}'; begin`);
+    try {
+      /** From the start of this minute. now() stands still in the transaction. */
+      const at = async (plus: string) =>
+        (await db.query<{ t: string }>("select (date_trunc('minute', now()) + $1::interval)::text as t", [plus])).rows[0]!.t;
+      const add = async (plus: string) => sealNote(db, ada, 'x', await at(plus), { pairedAt: pairAt });
+      for (const early of ['-1 minute', '0', '59.999 seconds', '-9000 hours']) expect([early, await add(early)]).toEqual([early, failure('time_passed')]);
+      for (const late of ['8784 hours 1 minute', '100000 hours']) expect([late, await add(late)]).toEqual([late, failure('day_invalid')]);
+      for (const odd of [null, 'infinity', '-infinity', '294276-12-31 23:59Z']) {
+        expect(await sealNote(db, ada, 'x', odd, { pairedAt: pairAt })).toEqual(failure('day_invalid'));
+      }
+      for (const [good, saved] of [['1 minute', '1 minute'], ['1 minute 42.5 seconds', '1 minute'], ['8784 hours', '8784 hours']] as const) {
+        expect((await add(good)).ok).toBe(true);
+        expect(await count(db, "public.notes where opens_at = date_trunc('minute', now()) + $1::interval", [saved])).toBe(1);
+        await db.exec('delete from public.notes');
+      }
+    } finally {
+      await db.exec('rollback; reset timezone');
+    }
+  });
+
+  it('checks the words and the pair before the time, and the time before the limits', async () => {
+    const past = '2020-01-01T00:00Z';
+    expect(await sealNote(db, ada, 'x', past)).toEqual(failure('not_paired'));
+    await pairUp(db, ada, tolu);
+    const pairAt = await pairedAt(db, ada);
+    expect(await sealNote(db, ada, 'x', past)).toEqual(failure('changed'));
+    const add = (words: string, opensAt: string | null, options = {}) => sealNote(db, ada, words, opensAt, { pairedAt: pairAt, ...options });
+    expect(await add(' ', past)).toEqual(failure('text_missing'));
+    expect(await add('x'.repeat(161), past)).toEqual(failure('note_too_long'));
+    expect(await add('x', past, { quote: true, saidBy: 'x'.repeat(41) })).toEqual(failure('words_too_long'));
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    for (let i = 0; i < 3; i += 1) notesOf(await add('x', later));
+    expect(await add('x', past)).toEqual(failure('time_passed'));
+    expect(await add('x', null)).toEqual(failure('day_invalid'));
+    expect(await add('x', later)).toEqual(failure('too_many_sealed'));
+    // Both ways of sealing count together.
+    expect(await addNote(db, ada, 'x', { opensOn: day(3), pairedAt: pairAt })).toEqual(failure('too_many_sealed'));
+    await db.query(
+      `insert into public.notes (id, user_id, pair_id, words) select gen_random_uuid(), user_id, pair_id, 'x'
+       from public.notes, generate_series(1, 16) where user_id = $1`,
+      [ada],
+    );
+    await db.exec("update public.notes set opens_at = null");
+    expect(await add('x', later)).toEqual(failure('daily_limit'));
+  });
+
+  it('sent again after its time has passed is still a success', async () => {
+    await pairUp(db, ada, tolu);
+    const id = randomUUID();
+    const opensAt = new Date(Date.now() + 3_600_000).toISOString();
+    const send = async () => sealNote(db, ada, 'once', opensAt, { id, pairedAt: await pairedAt(db, ada) });
+    notesOf(await send());
+    await comes(id);
+    expect(says(notesOf(await sealNote(db, ada, 'other', '2020-01-01T00:00Z', { id })))).toEqual(['me* once']);
+    expect(await sees(tolu)).toEqual(['ready once']);
+    notesOf(await deleteNote(db, ada, id));
+    expect(says(notesOf(await send()))).toEqual([]);
+  });
+
+  it('two a minute apart open one after the other, each with a new version', async () => {
+    await pairUp(db, ada, tolu);
+    const pairAt = await pairedAt(db, ada);
+    const opensAt = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+    // The later one is sealed first.
+    const [late, early] = [randomUUID(), randomUUID()];
+    notesOf(await sealNote(db, ada, 'late', opensAt(11), { id: late, pairedAt: pairAt }));
+    notesOf(await sealNote(db, ada, 'early', opensAt(10), { id: early, pairedAt: pairAt }));
+    await dayPasses();
+    const versions = new Set<string>();
+    const look = async () => {
+      const { notes_version, notes_new } = await status(tolu);
+      expect((await status(ada)).notes_version).toBe(notes_version);
+      versions.add(notes_version);
+      return [notes_new, ...(await sees(tolu))];
+    };
+    await page(tolu);
+    expect(await look()).toEqual([false, 'envelope', 'envelope']);
+    const pass = (minutes: number) => db.exec(`update public.notes set opens_at = opens_at - interval '${minutes} minutes'`);
+    await pass(10);
+    expect(await look()).toEqual([true, 'ready early', 'envelope']);
+    notesOf(await openNote(db, tolu, early));
+    notesOf(await openNote(db, tolu, late));
+    expect(await look()).toEqual([false, 'them* early', 'envelope']);
+    expect(await sees(ada)).toEqual(['me* early', 'me* waiting late']);
+    await pass(1);
+    expect(await look()).toEqual([true, 'ready late', 'them* early']);
+    notesOf(await openNote(db, tolu, late));
+    expect(await look()).toEqual([false, 'them* late', 'them* early']);
+    expect(await sees(ada)).toEqual(['me* late', 'me* early']);
+    expect(versions.size).toBe(3);
   });
 
   it('can wait three at a time from each person', async () => {
@@ -589,8 +700,29 @@ it('the migration changes nothing in a database in use, or keeps nothing if it f
     // Pasted again by mistake.
     await expect(old.exec(sql)).rejects.toMatchObject({ code: '42P07' });
     expect([await rows(), await statuses()]).toEqual(before);
-    expect((await addNote(old, one, 'hello', { pairedAt: await pairedAt(old, one) })).ok).toBe(true);
+    const pairAt = await pairedAt(old, one);
+    expect((await addNote(old, one, 'hello', { pairedAt: pairAt })).ok).toBe(true);
+
+    // The next one, with notes there: sealed, ready and plain ones stay as they are.
+    for (const words of ['closed', 'ready']) notesOf(await addNote(old, one, words, { opensOn: day(5), pairedAt: pairAt }));
+    await old.exec("update public.notes set opens_at = now() where words = 'ready'");
+    const noted = async () => [
+      (await old.query('select * from public.notes order by id')).rows,
+      await getNotes(old, one),
+      notesOf(await getNotes(old, two)),
+    ];
+    const kept = await noted();
+    const times = read(join(folder, '20261228000000_sealed_times.sql'));
+    await expect(old.exec(`${times}\nselect 1 / 0;`)).rejects.toMatchObject({ code: '22012' });
+    expect(dataOf(await getMyStatus(old, one)).level).toBe(6);
+    await old.exec(times);
+    await expect(old.exec(times)).rejects.toMatchObject({ code: '42723' });
+    expect(dataOf(await getMyStatus(old, one)).level).toBe(7);
+    expect(await noted()).toEqual(kept);
+    notesOf(await addNote(old, one, 'old app', { opensOn: day(1), pairedAt: pairAt }));
+    expect(await count(old, "public.notes where words = 'old app' and opens_at = ($1::date + time '12:00') at time zone 'utc'", [day(1)])).toBe(1);
     expect(dataOf(await getMyStatus(old, two)).notes_new).toBe(true);
+    expect((await sealNote(old, one, 'new app', new Date(Date.now() + 3_600_000).toISOString(), { pairedAt: pairAt })).ok).toBe(true);
     expect((await unpair(old, one)).ok).toBe(true);
     expect(await redeemInvite(old, three, '22222222')).toEqual(failure('code_not_found'));
   } finally {
