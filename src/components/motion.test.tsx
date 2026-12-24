@@ -90,7 +90,7 @@ it.each([
   ['keeps the trail still when motion is reduced', true],
 ])('%s', async (_name, isStill) => {
   const repeat = jest.spyOn(Reanimated, 'withRepeat').mockClear();
-  await open(isStill, '/goals/goal?id=goal-Read-more', async (name) => {
+  await open(isStill, '/goals', async (name) => {
     const state = name === 'move_todo' ? 'done' : 'open';
     return okGoals(
       goals({ mine: sideOf(goalOf('Read more', [todoOf('10 pages', { shared: false, state })])) })
