@@ -5,11 +5,13 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 - **This file:** accounts, pairing, errors, navigation, screens, polling, file ownership.
 - **[moods-and-pictures.md](moods-and-pictures.md):** the look, moods, pictures, storage, using the app before signing up, the encrypted session, and the tests for all of it.
 - **[goals.md](goals.md):** lists, goals, to-dos, suggestions and proof pictures, and what happens when the app is newer than the database.
+- **[memories.md](memories.md):** the scrapbook, deleting memories and their files.
 
 **Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
 **Built (slice 2, live):** the approved look, using the app as a guest, moods, pictures, the bottom bar, settings, the encrypted session.
 **Built (slice 3, live):** goals and weekly to-dos.
-**Now (slice 4):** lists of goals, to-dos without a goal, checking off goals, the paper look for forms.
+**Built (slice 4, live):** lists of goals, to-dos without a goal, checking off goals, the paper look for forms.
+**Now (slice 5):** Memories.
 **Not yet:** password reset, changing a name, deleting an account, cancelling a code without replacing it, push notifications, and everything listed as left out in moods-and-pictures.md.
 
 ## 1. Who owns which files
@@ -27,7 +29,8 @@ supabase/
   migrations/20261222000000_pairing.sql              slice 1. Already run: never edit it
   migrations/20261223000000_moods_and_pictures.sql   slice 2. Already run: never edit it
   migrations/20261224000000_goals.sql                slice 3. Already run: never edit it
-  migrations/20261225000000_lists.sql                slice 4
+  migrations/20261225000000_lists.sql                slice 4. Already run: never edit it
+  migrations/20261226000000_memories.sql             slice 5
   tests/auth-stub.sql, tests/storage-stub.sql        stand-ins for Supabase
   tests/db.ts                                        test helper: openDb, runAs, and one call per function
   tests/*.test.ts
@@ -35,6 +38,7 @@ src/
   types/pairing.ts        status, results and all error messages (architect)
   types/sharing.ts        moods, pictures and limits (architect)
   types/goals.ts          goals, to-dos and suggestions (architect)
+  types/memories.ts       the scrapbook's entries (architect)
   types/emoji.ts          the emoji rule and the six quick moods (architect)
   lib/supabase.ts         the client
   lib/secure-session.ts   encrypted storage for the session
@@ -300,8 +304,8 @@ A guest starts on Sign in, with no way back from it: Android's Back closes the a
 | Loading | fonts or saved session not read yet, or signed in with no status yet | none | the splash screen; "Loading" only after it is gone |
 | Load failed | the saved session could not be renewed, or the first status call failed | none | message, Try again, Sign out |
 | Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email` | `/sign-in`, on top of `/home` |
-| Solo | session, `pair` is null | everyone's, `/settings`, the goal screens, `/pair`, `/enter-code` | `/home` |
-| Paired | session, `pair` is set | everyone's, `/settings`, the goal screens, `/picture/them` | `/home` |
+| Solo | session, `pair` is null | everyone's, `/settings`, the goal screens, `/memory`, `/pair`, `/enter-code` | `/home` |
+| Paired | session, `pair` is set | everyone's, `/settings`, the goal screens, `/memory`, `/picture/them` | `/home` |
 
 **The splash screen** stays up at launch until fonts are ready and the first answer is in: no session (and Sign in is showing), the first status, or a failure. It never stays longer than 5 seconds. "Loading" is for a wait past that, and for signing in later.
 
@@ -329,12 +333,13 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 | --- | --- |
 | `/home` | See moods-and-pictures.md, and goals.md for the light panel. Hearts open `/picture/me` and `/picture/them`; an own heart with no picture opens `/new-picture` instead. A person's own name, words and mood badge open `/mood`. "Invite" goes to `/pair`, or `/sign-up` for a guest. A guest has "Sign in" where the gear is. The gear ("Settings") goes to `/settings`. |
 | `/goals` and the goal screens | See goals.md, section 6. |
-| `/memories`, `/notes` | The page header and one line. |
+| `/memories`, `/memory` | See memories.md, section 5. |
+| `/notes` | The page header and one line. |
 | `/mood` | "How are you?". "Any emoji", the six quick ones, "A few words", "Save", then back. |
 | `/picture/me` | Own picture, caption, "You, {time ago}", button "New picture". |
 | `/picture/them` | Their picture, mood and caption, "{partner}, {time ago}", button "Send a picture back". With no picture: "No picture yet" and "Send a picture". The buttons go to `/new-picture`. |
 | `/new-picture` | An empty dashed heart, "Take a picture" and "Choose a picture". Then the picture in the heart, "Add a few words", and "Send" when paired or "Save" when not. The first two stay, to pick again. While it goes: "Sending". When done, `/home`. If it fails, stay here with everything kept. |
-| `/settings` | "Settings". Paired: both names, "Paired since {local date}", "Unpair", "Sign out". Solo: own name, "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you. To pair again, you'll need a new code." with "Cancel" and "Unpair". |
+| `/settings` | "Settings". Paired: both names, "Paired since {local date}", "Unpair", "Sign out". Solo: own name, "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you. You each keep the memories you made. To pair again, you'll need a new code." with "Cancel" and "Unpair". |
 | `/sign-up` | "Create an account". "Your name", "Email", "Password (at least 8 characters)", "Create account", links "I already have an account" and "I have a code". Reached from Invite, it first says "Create an account to invite someone." Tapping the last one shows "Create your account first, then enter the code." and remembers it. |
 | `/sign-in` | "Sign in". Email, password, "Sign in", link "Create an account". When the app starts or after a sign-out it has no back button, and a link "Continue as guest" to `/home`. Opened from Home, it has a back button and not that link. Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
 | `/check-email` | "Check your email". "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." |
@@ -419,7 +424,6 @@ Nothing here is built yet. It only explains why the data has this shape.
 - Anything shared (nudges, notes, quotes, distance) gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
 - New tables, views and functions start closed: the first migration revokes default privileges. Views use `security_invoker`.
 - The app reaches shared data through functions that check `pair_members`, so access ends the moment a pair does.
-- Memories: every mood and picture is kept with its `pair_id`. The storage policy shows the other person only the current picture, so Memories will need a wider one, limited to the current pair. Finished goals are kept with their dates, done to-dos and proofs.
 - Personal settings such as quiet hours hang off `profiles`.
 - Before deleting accounts from the app: also remove that person's stored files, which the database cannot do by itself. A link signed while they were paired keeps working until the file is gone, even after the account is.
 - Old `pairs` rows stay so later slices can decide what happens to shared memories after an unpair.

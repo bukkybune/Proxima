@@ -1,6 +1,6 @@
 # Contract: look, moods and pictures
 
-Second slice, live. **Its migration has been run: never edit it.** [goals.md](goals.md) says what slice 3 replaces: `status_of`, `can_read_picture`, `can_write_picture` and the limits in `start_picture`.
+Second slice, live. **Its migration has been run: never edit it.** [memories.md](memories.md) says what slice 5 changes: older pictures of the current pair can be read, own ones can be deleted, and pictures stay on the phone longer. [goals.md](goals.md) says what slice 3 replaces: `status_of`, `can_read_picture`, `can_write_picture` and the limits in `start_picture`.
 
 It builds on [contract.md](contract.md), which still covers accounts, pairing, errors, navigation, screens and polling. Types: `src/types/sharing.ts` and `src/types/emoji.ts`. If something here is wrong or missing, raise it with the architect.
 
@@ -215,7 +215,7 @@ create policy "Replace the picture you started" on storage.objects
 - `user_metadata` may be at most 100 bytes, or it could be used to store other things for free. The app sends none: never pass `metadata` to `upload()`.
 - `can_write_picture`: the name is the caller's slot in `picture_uploads`. Once a picture is finished, nobody can change it.
 - `can_read_picture`: the caller's own finished or started picture, or the one picture the other person is showing right now. Check the name's shape before casting to uuid, so an odd name gives false, not an error.
-- There is no delete policy. Every picture is kept.
+- Deleting: only files that nothing shows any more, only by their owner. See memories.md, section 2.
 - `storage` belongs to Supabase. Only insert the bucket and create policies: no `alter table`, triggers, indexes, functions or deletes there.
 
 **Reading uses signed URLs that last 60 seconds.** Do not use `download()` or the `/authenticated/` address: Supabase's cache can go on answering those until the person's token expires, up to an hour after an unpair.
@@ -253,7 +253,7 @@ Then remove them in the dashboard's Storage page, never with SQL.
 
 A failed upload maps to `network` if it never got through, otherwise `unexpected`.
 
-**Showing.** For each `path` in the status not yet on the phone: `createSignedUrl(path, 60)`, then `File.downloadFileAsync`, given up after 60 seconds, to a temporary name in `Paths.cache`, check it, then move it to `pictures/{user id}/{path}`. A path never changes content, so a file is downloaded once. If any step fails, show the heart without a picture and try again at the next status. The person's own missing picture keeps polling going: see contract.md. After **every** status, delete each file there that the status does not name. On sign-out, delete the folder. After sending, put the uploaded bytes there under the new path, so it need not be downloaded.
+**Showing.** For each `path` in the status not yet on the phone: `createSignedUrl(path, 60)`, then `File.downloadFileAsync`, given up after 60 seconds, to a temporary name in `Paths.cache`, check it, then move it to `pictures/{user id}/{path}`. A path never changes content, so a file is downloaded once. If any step fails, show the heart without a picture and try again at the next status. The person's own missing picture keeps polling going: see contract.md. Which files stay is in memories.md, section 4. On sign-out, delete the folder. After sending, put the uploaded bytes there under the new path, so it need not be downloaded.
 
 **Check before saving or drawing.** The bucket believes whatever type the sender claims, so a changed app could send anything. Read the downloaded bytes, at most 1,048,576 of them. They must start as a JPEG, and the size in the JPEG's own frame header must be 1 to 1080 on both sides. Read that header in JavaScript; do not decode the picture to find out. Anything else: delete the file, show the heart without a picture, and do not download that path again until the app restarts.
 
@@ -351,7 +351,7 @@ With reduce motion on, all of it is still, and the badge just changes. Read the 
 
 ### Everything else
 
-- **Memories, Notes:** the approved background, title and underline, then one line: "Memories aren't here yet.", "Notes aren't here yet." No plus button, tabs or cards.
+- **Notes:** the approved background, title and underline, then one line: "Notes aren't here yet." No plus button, tabs or cards.
 - **Picture:** as `PictureFun`, without the nudges.
 - **Forms and other screens without a board:** the paper look, below.
 

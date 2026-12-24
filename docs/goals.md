@@ -3,12 +3,12 @@
 It builds on [contract.md](contract.md) and [moods-and-pictures.md](moods-and-pictures.md). Types: `src/types/goals.ts`. If something here is wrong or missing, raise it with the architect.
 
 - **Live (slice 3):** goals, weekly to-dos, suggestions, proof pictures. Migration `20261224000000_goals.sql`, already run: **never edit it**.
-- **Now (slice 4):** lists of goals, to-dos without a goal, goals that can be checked off and un-checked, and the paper look for every form. Migration `20261225000000_lists.sql`.
+- **Live (slice 4):** lists of goals, to-dos without a goal, goals that can be checked off and un-checked, and the paper look for every form. Migration `20261225000000_lists.sql`, already run: **never edit it**.
 - **What people see is simpler than the data (Bukky, December 24):** a goal is only something to check off, and there is one list of to-dos. The database still keeps a to-do under a goal. Section 6 is what counts for the screens.
 
 This file describes how everything works **after slice 4**. "New" marks what slice 4 adds or changes in the database.
 
-**Not here yet, with no button or line in its place:** nudges, notifications, countdowns, the "both up" sign, check-in times, repeating to-dos, the Memories page, hiding a goal again, showing a private loose to-do, sharing a list as a whole, reordering.
+**Not here yet, with no button or line in its place:** nudges, notifications, countdowns, the "both up" sign, check-in times, repeating to-dos, hiding a goal again, showing a private loose to-do, sharing a list as a whole, reordering.
 
 ## 1. The rules
 
@@ -268,7 +268,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 - **`save_goal`:** title and list together, for a goal that is reached or not. Its `pair_id` never changes. 10 goals already in another list: `too_many_goals`.
 - **`change_goal` `show`:** as built, but what the current person suggested is shown too. What someone in an earlier pair suggested never is. A reached goal: `gone`.
 - **`finish`:** sets `finished_at`. **`reopen`** (new) clears it, unless its open to-dos would take the person over 100: `too_many_todos`. Either one twice is a success.
-- **`remove`:** as built. A reached goal is `gone`, because it is kept for Memories: un-check it first.
+- **`remove`:** as built. A reached goal is `gone`, because it has a page in Memories: un-check it first.
 - **`add_goal`** (old app): the same, into the person's oldest list named "My goals" with room, or a new one with that name. Never another list, whose name the old app would not warn about. The old limit of 5 goals is gone.
 
 ### To-dos
