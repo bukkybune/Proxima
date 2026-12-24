@@ -1,8 +1,8 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { TitleArrow } from '@/components/drawing';
-import { GoalsPage } from '@/components/goals-page';
+import { GoalsPage, NoGoalsYet } from '@/components/goals-page';
 import { HeartRow } from '@/components/heart-row';
 import { Paper } from '@/components/paper';
 import { GAP, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
@@ -15,8 +15,7 @@ import { useFreshStatus, usePairingStatus } from '@/state/pairing-status';
 export default function ListPage() {
   const { id = '', of } = useLocalSearchParams<{ id?: string; of?: string }>();
   const { goals } = useGoals();
-  // Goals says that it is loading, or that it cannot.
-  return goals ? <OpenList id={id} side={of === 'them' ? 'them' : 'me'} /> : <Redirect href="/goals" />;
+  return goals ? <OpenList id={id} side={of === 'them' ? 'them' : 'me'} /> : <NoGoalsYet />;
 }
 
 function OpenList({ id, side }: { id: string; side: 'me' | 'them' }) {

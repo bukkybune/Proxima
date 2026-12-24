@@ -1,9 +1,9 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TitleArrow } from '@/components/drawing';
-import { GoalsPage } from '@/components/goals-page';
+import { GoalsPage, NoGoalsYet } from '@/components/goals-page';
 import { IdeaCard, PinkCard, SuggestionCard } from '@/components/pink-card';
 import { FIXED_TEXT, GAP, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
 import { Trail } from '@/components/trail';
@@ -17,8 +17,7 @@ import { useTodoRows } from '@/state/todo-rows';
 export default function GoalPage() {
   const { id = '' } = useLocalSearchParams<{ id?: string }>();
   const { goals } = useGoals();
-  // Goals says that it is loading, or that it cannot.
-  return goals ? <MaybeGoal id={id} /> : <Redirect href="/goals" />;
+  return goals ? <MaybeGoal id={id} /> : <NoGoalsYet />;
 }
 
 function MaybeGoal({ id }: { id: string }) {

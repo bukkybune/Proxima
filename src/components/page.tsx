@@ -28,7 +28,7 @@ type PageTitleProps = {
 /** Handwriting with a pen line under it. Shrinks to stay on one line. */
 const TITLE = 38;
 /** A longer title would run into the doodles of a form's header. */
-const ROOM_FOR_DOODLES = 17;
+const ROOM_FOR_DOODLES = 16;
 
 export function PageTitle({
   title,
