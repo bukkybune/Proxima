@@ -61,8 +61,3 @@ export function momentOf(
     .sort((a, b) => a - b);
   return moments.find((one) => one > now) ?? moments[0] ?? asUtc + before * MINUTE_MS;
 }
-
-/** The database takes nothing further ahead. */
-const FURTHEST_MS = 366 * DAY_MS;
-
-export const isTooFar = (moment: number, now = Date.now()): boolean => moment - now > FURTHEST_MS;

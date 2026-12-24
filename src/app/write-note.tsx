@@ -12,7 +12,7 @@ import { GAP, HAND_LINE, fonts } from '@/components/theme';
 import { AppText, Button, ErrorText } from '@/components/ui';
 import { sealRange } from '@/lib/calendar';
 import { openMoment } from '@/lib/note-words';
-import { firstTime, isTooFar, momentOf } from '@/lib/seal-time';
+import { firstTime, momentOf } from '@/lib/seal-time';
 import { isBlank, readNote, readWords } from '@/lib/text';
 import type { NewNote } from '@/lib/notes';
 import { useHasPassed } from '@/state/has-passed';
@@ -159,10 +159,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   let wrongTime: ErrorCode | null = null;
   if (picked && !day) wrongTime = 'day_invalid';
   // While it is being sent, only the answer counts.
-  else if (moment !== null && !busy) {
-    if (hasPassed) wrongTime = 'time_passed';
-    else if (isTooFar(moment)) wrongTime = 'day_invalid';
-  }
+  else if (hasPassed && !busy) wrongTime = 'time_passed';
   const isAboutTime = error === 'time_passed' || error === 'day_invalid';
   const isOld = isNameTooLong || (isAboutTime && triedAt !== opensAt);
   // What is under the time keeps its room, so that nothing moves under a finger on the arrows.
