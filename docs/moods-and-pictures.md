@@ -56,7 +56,7 @@ RLS on, no policies, all grants revoked from `public`, `anon` and `authenticated
 **`pair_id` is the whole privacy rule.** It holds the pair the thing was made in. Null means made while solo and never shown to anyone.
 
 - It has **no foreign key, on purpose**. Deleting an account deletes its pairs. `on delete set null` would make the survivor's old things look solo, and show them to the next person. `cascade` would delete the survivor's own things.
-- **When a pair starts**, each person's newest mood and newest picture get the new `pair_id`, if it is still null. A trigger does this: `private.share_current()`, after insert on `public.pairs`, for each row. Older solo ones stay null for good.
+- **When a pair starts**, each person's newest mood and newest picture get the new `pair_id`, if it is still null and it was not deleted. A trigger does this: `private.share_current()`, after insert on `public.pairs`, for each row. Older solo ones stay null for good.
 - So the other person may see one thing only: the newest row, if its `pair_id` is the current pair. No dates are compared. Pairing again, even with the same person, starts clean.
 - "Newest" is always the highest `seq`, never `created_at`.
 
@@ -228,7 +228,7 @@ What an unpair cuts off, and when:
 | A signed URL already made by our app | works for up to 60 seconds |
 | The copy on the other phone | deleted when that phone hears of the unpair: within 15 seconds if open, otherwise when next opened, before anything is shown |
 
-**A link can outlive all of this.** Someone who changes the app can sign a link with a much longer life while they are paired. It then goes on working after the unpair, and even after the account that sent the picture is deleted, **until the file itself is removed**. It only reaches pictures they had already been shown and could have saved, so this slice accepts it.
+**A link can outlive all of this.** Someone who changes the app can sign a link with a much longer life while they are paired. It then goes on working after the unpair, and even after the account that sent the picture is deleted, **until the file itself is removed**. Since Memories they can do that for **every** picture the other person sent in this pair and has not deleted, and for the proofs on goal pages, not only for the one in the heart. It still only reaches pictures they could see and could have saved, so this is accepted. Deleting a picture removes its file, and with it every link.
 
 **Deleting an account** in the Supabase dashboard removes its rows, not its files. Nobody can read those files through the app, but a link signed earlier still opens them. Note the file names first, because the rows that say whose they are go too:
 
@@ -464,6 +464,7 @@ After running it, check:
 2. `select policyname from pg_policies where schemaname = 'storage';` lists the three.
 3. Send a picture from one phone and see it on another. If sending always ends in `picture_not_uploaded`, the function cannot see `storage.objects`: tell the architect. If the upload itself is refused, the operation may have another name there: tell the architect too.
 4. On a real iPhone and Android, download a sent picture from the dashboard and check that it has no location.
+5. Object versioning is off for the bucket. Keep it off, or deleted pictures are kept: see memories.md, section 8.
 
 ## 10. Order of work
 

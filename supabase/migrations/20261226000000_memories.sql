@@ -9,6 +9,55 @@ alter table public.pictures add column deleted_at timestamptz;
 create index moods_user_id_created_at_idx on public.moods (user_id, created_at desc);
 create index pictures_user_id_created_at_idx on public.pictures (user_id, created_at desc);
 
+-- When a goal was shown to the pair it has now. The other person's page counts from here, so it says
+-- nothing about the time before. A trigger keeps it, whichever function shows the goal.
+alter table public.goals add column shown_at timestamptz;
+
+-- Nobody wrote this down before. The first thing the other person did on a goal, or was asked to,
+-- proves that it was shown by then. With nothing of the kind, it counts as shown now.
+update public.goals g set shown_at = coalesce(
+  least(
+    (select min(least(t.said_at, case when t.checked_by <> g.user_id then t.done_at end))
+      from public.todos t where t.goal_id = g.id and t.pair_id = g.pair_id),
+    (select min(s.created_at) from public.suggestions s
+      where s.goal_id = g.id and s.pair_id = g.pair_id)),
+  now())
+where g.pair_id is not null;
+
+create function private.mark_shown() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.pair_id is not null and (tg_op = 'INSERT' or new.pair_id is distinct from old.pair_id) then
+    -- The clock, not the start of the transaction: this may have waited while a to-do was done.
+    new.shown_at := clock_timestamp();
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.mark_shown() from public, anon, authenticated;
+
+create trigger on_goal_shown
+  before insert or update of pair_id on public.goals
+  for each row execute function private.mark_shown();
+
+-- As before, but what was already deleted is not marked for the new pair.
+create or replace function private.share_current() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_user uuid;
+begin
+  foreach v_user in array array[new.user_a, new.user_b] loop
+    update public.moods set pair_id = new.id
+      where seq = (select max(seq) from public.moods where user_id = v_user)
+        and pair_id is null and deleted_at is null;
+    update public.pictures set pair_id = new.id
+      where seq = (select max(seq) from public.pictures where user_id = v_user)
+        and pair_id is null and deleted_at is null;
+  end loop;
+  return new;
+end;
+$$;
+
 create or replace function private.database_level() returns integer
 language sql immutable set search_path = '' as 'select 5';
 
@@ -69,7 +118,8 @@ language sql stable set search_path = '' as $$
   from used;
 $$;
 
--- What this person did for a reached goal, as far as p_viewer may know.
+-- What this person did for a reached goal, as far as p_viewer may know. For the other person that is
+-- only what was done after the goal was shown to them.
 create function private.goal_steps(p_viewer uuid, p_goal public.goals, p_pair uuid)
 returns table (todo_id uuid, done_at timestamptz, picture_id uuid)
 language sql stable set search_path = '' as $$
@@ -77,7 +127,9 @@ language sql stable set search_path = '' as $$
   from public.todos t
   left join public.proofs p on p.todo_id = t.id and (p_viewer = p_goal.user_id or p.pair_id = p_pair)
   where t.goal_id = p_goal.id and t.done_at is not null
-    and (p_viewer = p_goal.user_id or (p_goal.pair_id = p_pair and t.pair_id = p_pair));
+    and (p_viewer = p_goal.user_id or (
+      p_goal.pair_id = p_pair and t.pair_id = p_pair and t.done_at >= p_goal.shown_at
+      and t.done_at >= (select created_at from public.pairs where id = p_pair)));
 $$;
 
 -- Your own files, and what the other person made for this pair and still shows.
@@ -244,9 +296,9 @@ begin
     select (g.finished_at at time zone v_zone)::date, g.finished_at, g.id::text, jsonb_build_object(
         'kind', 'goal', 'id', g.id, 'at', g.finished_at, 'mine', g.user_id = v_me,
         'shared', coalesce(g.pair_id = v_pair, false), 'title', g.title,
-        -- The other person never learns that a goal is older than the pair.
+        -- The other person never learns that a goal is older than the pair, or was private at first.
         'weeks', greatest(0, extract(epoch from g.finished_at - case when g.user_id = v_me
-          then g.created_at else greatest(g.created_at, v_paired_at) end)::bigint / 604800),
+          then g.created_at else greatest(g.created_at, g.shown_at, v_paired_at) end)::bigint / 604800),
         'todos', (select count(*) from private.goal_steps(v_me, g, v_pair)),
         'pictures', (select coalesce(jsonb_agg(s.picture_id || '.jpg' order by s.done_at, s.todo_id), '[]')
           from (select * from private.goal_steps(v_me, g, v_pair) where picture_id is not null
@@ -271,14 +323,16 @@ begin
         or (select day from cut) is not null
       then coalesce((select oldest from page), (select day + 1 from cut)) end,
     'remove', private.files_to_remove(v_me),
+    -- The latest 300: by when a picture was deleted, and by when a proof was sent.
     'gone', case when p_before is null then coalesce((
-      select jsonb_agg(d.id || '.jpg' order by d.id) from (
-        select p.id from public.pictures p
-          -- Pairing marks the newest one even if it was already deleted. That is not theirs to know.
-          where p.user_id = v_them and p.pair_id = v_pair and p.deleted_at > v_paired_at
-        union all
-        select p.picture_id from public.proofs p
-          where p.user_id = v_them and p.pair_id = v_pair and p.todo_id is null) d), '[]')
+      select jsonb_agg(d.id || '.jpg' order by d.at desc, d.id) from (
+        select * from (
+          select p.id, p.deleted_at as at from public.pictures p
+            where p.user_id = v_them and p.pair_id = v_pair and p.deleted_at is not null
+          union all
+          select p.picture_id, p.created_at from public.proofs p
+            where p.user_id = v_them and p.pair_id = v_pair and p.todo_id is null) x
+        order by x.at desc, x.id limit 300) d), '[]')
       else '[]' end)) into v_result;
   return v_result;
 end;

@@ -13,11 +13,13 @@ It builds on [contract.md](contract.md), [moods-and-pictures.md](moods-and-pictu
 - The other person's: only what has the current pair's `pair_id`, so nothing from before it or from another pair. The one thing from before pairing they see is the mood and picture that were in the heart when you paired, as before.
 - After an unpair each person keeps what they made and neither sees the other's.
 
-**Moods stay calm.** People tap many in a row. For each person and day the page shows the last mood, and the last one with each different words, **three at most**. The rest stay in the database.
+**Moods stay calm.** People tap many in a row. For each person and day the page shows the last mood, and the last one with each different words, **three at most**. The rest stay in the database. A day is the phone's own, so in two time zones the same taps can fall on different days, and each person may see different ones of them. That is accepted: every one of them was shared when it was set.
 
-**A reached goal** has a page on the day it was checked off, with up to three of its proof pictures. The other person sees it only if the goal was shown to them. Its numbers count only what they may know: to-dos and proofs from this pair, and weeks from the start of the pair if the goal is older, so nobody learns that. Un-checking the goal takes the page away. Proof pictures appear nowhere else in Memories.
+**A reached goal** has a page on the day it was checked off, with up to three of its proof pictures. The other person sees it only if the goal was shown to them. Its to-dos, proofs and weeks count only from the moment the goal was shown to this person. So the page never says that a goal is older than the pair, or was private at first. Un-checking the goal takes the page away. Proof pictures appear nowhere else in Memories.
 
 **Deleting.** Only your own pictures, moods and proofs, after a question. It is gone for both people at once, and the file is removed. A deleted picture or mood also leaves the heart, which is then empty.
+
+**A proof that is not on a to-do any more is deleted too,** whoever took it off. If the other person takes back their check and then says "Not yet", the proof comes off and its file is removed, although the to-do had been done. That is accepted: "Not yet" means it has to be shown again.
 
 ## 2. Data model
 
@@ -33,6 +35,41 @@ create index moods_user_id_created_at_idx on public.moods (user_id, created_at d
 create index pictures_user_id_created_at_idx on public.pictures (user_id, created_at desc);
 ```
 
+```sql
+-- When a goal was shown to the pair it has now. The other person's page counts from here, so it says
+-- nothing about the time before. A trigger keeps it, whichever function shows the goal.
+alter table public.goals add column shown_at timestamptz;
+
+-- Nobody wrote this down before. The first thing the other person did on a goal, or was asked to,
+-- proves that it was shown by then. With nothing of the kind, it counts as shown now.
+update public.goals g set shown_at = coalesce(
+  least(
+    (select min(least(t.said_at, case when t.checked_by <> g.user_id then t.done_at end))
+      from public.todos t where t.goal_id = g.id and t.pair_id = g.pair_id),
+    (select min(s.created_at) from public.suggestions s
+      where s.goal_id = g.id and s.pair_id = g.pair_id)),
+  now())
+where g.pair_id is not null;
+
+create function private.mark_shown() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.pair_id is not null and (tg_op = 'INSERT' or new.pair_id is distinct from old.pair_id) then
+    -- The clock, not the start of the transaction: this may have waited while a to-do was done.
+    new.shown_at := clock_timestamp();
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.mark_shown() from public, anon, authenticated;
+
+create trigger on_goal_shown
+  before insert or update of pair_id on public.goals
+  for each row execute function private.mark_shown();
+```
+
+`change_goal`, `add_list_goal` and the old `add_goal` stay as they are. **Goals that were already shared when this runs** get the first moment that proves it: the first "I did it", check by the other person or suggestion on that goal in that pair. All they took part in is counted, and nothing from before it. With no such moment, `shown_at` is the time of the migration, because everything done there so far was done alone.
+
 **Never delete the row of a mood or picture.** The newest row decides what is in the heart, and what is shared when a pair starts. Without the emptied row, an older private one would become the newest and could reach the next person. This was tested.
 
 ### Private functions
@@ -40,6 +77,8 @@ create index pictures_user_id_created_at_idx on public.pictures (user_id, create
 | Function | Change |
 | --- | --- |
 | `database_level()` | Returns `5` |
+| `mark_shown` | New. The trigger above. |
+| `share_current` | Does not mark a deleted mood or picture for the new pair. It still never takes the one before it. |
 | `mood_of`, `picture_of` | Null when the newest one is deleted. Never the one before it. |
 | `picture_limit` | A dead file counts towards the 250 MB only while it is still in `storage.objects`. The 30 a day count everything sent, deleted or not. |
 | `dead_files`, `files_to_remove` | New. The second is the first, only those still in storage, at most 100, as a JSON list of names. |
@@ -59,7 +98,8 @@ language sql stable set search_path = '' as $$
 $$;
 ```
 ```sql
--- What this person did for a reached goal, as far as p_viewer may know.
+-- What this person did for a reached goal, as far as p_viewer may know. For the other person that is
+-- only what was done after the goal was shown to them.
 create function private.goal_steps(p_viewer uuid, p_goal public.goals, p_pair uuid)
 returns table (todo_id uuid, done_at timestamptz, picture_id uuid)
 language sql stable set search_path = '' as $$
@@ -67,7 +107,9 @@ language sql stable set search_path = '' as $$
   from public.todos t
   left join public.proofs p on p.todo_id = t.id and (p_viewer = p_goal.user_id or p.pair_id = p_pair)
   where t.goal_id = p_goal.id and t.done_at is not null
-    and (p_viewer = p_goal.user_id or (p_goal.pair_id = p_pair and t.pair_id = p_pair));
+    and (p_viewer = p_goal.user_id or (
+      p_goal.pair_id = p_pair and t.pair_id = p_pair and t.done_at >= p_goal.shown_at
+      and t.done_at >= (select created_at from public.pairs where id = p_pair)));
 $$;
 ```
 
@@ -141,7 +183,9 @@ create policy "Remove your own files that nothing shows" on storage.objects
   using (bucket_id = 'pictures' and private.can_delete_picture(name));
 ```
 
-This is the only new policy. It allows only dead files, so a changed app cannot remove a picture that is still shown. A link made in the last 60 seconds may still work until the file is gone.
+This is the only new policy. It allows only dead files, so a changed app cannot remove a picture that is still shown. A link made earlier may still work until the file is gone: 60 seconds for our app's links, longer for one a changed app asked for.
+
+**Keep object versioning off for the `pictures` bucket.** With it on, Supabase keeps old versions, so a deleted picture would still exist.
 
 ## 3. Functions
 
@@ -165,7 +209,7 @@ Set up like all others: `public`, `security definer`, `set search_path = ''`, ca
 - Per person read at most 1,000 moods and 200 pictures before `p_before`. If one of those limits is reached, the oldest day read may be incomplete: leave it out and let the next page start with it. The daily limits keep that far above one day.
 - `next` is the oldest day on the page if anything is older, otherwise null.
 - A mood's `id` is its `client_id`, a picture's is its file name.
-- `gone`: on the first page, the names of the other person's deleted pictures and detached proofs of this pair, without what was deleted before pairing. Otherwise empty.
+- `gone`: on the first page, the names of the other person's deleted pictures and detached proofs of this pair, the latest 300: by when a picture was deleted, and by when a proof was sent. Otherwise empty. A copy that is not named goes with the 100 MB limit or when the pair changes.
 
 ### `delete_memory(p_kind text, p_id text, p_zone text)`, volatile
 
@@ -250,8 +294,8 @@ Pictures sent in the current pair before this slice also appear, for both people
 - **deleting everything newer, then pairing with someone new: they see nothing older.** The same for moods.
 - the heart, for both people, after deleting its picture or mood; `set_mood` and `finish_picture` sent again after a delete bring nothing back
 - choosing moods: same words, no words, over three, deleted ones, a day's edge in two time zones, a change to summer time, an unknown zone
-- goal pages: private, shown, shown late, un-checked and checked again, with proofs and to-dos from an earlier pair, more than three proofs, a deleted proof
-- paging: every entry once, whole days, a day with over 30, the 1,000 and 200 limits, `next` null at the end
+- goal pages: private, shown, shown late (weeks, to-dos and proofs from before it stay unknown), un-checked and checked again, with proofs and to-dos from an earlier pair, more than three proofs, a deleted proof
+- paging: every entry once, whole days, a day with over 30, the 1,000 and 200 limits, `next` null at the end, `gone` at most 300
 - files: only dead ones can be deleted, only by their owner, not by `anon`; the space count before and after; `remove` naming what is left; nobody else reads a dead file
 - the changed counts in `schema.test.ts`: 28 public functions, three that `authenticated` can run in `private`, four storage policies
 
@@ -262,3 +306,5 @@ Pictures sent in the current pair before this slice also appear, for both people
 The backend builder commits the migration first; only the app's integration tests need it. No new packages.
 
 **After running it live:** `select policyname, cmd from pg_policies where schemaname = 'storage';` shows four. Then delete one test picture in the app and check that its file is gone in the dashboard's Storage page. If the picture disappears but the file stays, tell the architect.
+
+**Versioning must be off:** `select id, to_jsonb(b) ->> 'versioning_status' as versioning from storage.buckets b where id = 'pictures';` shows `DISABLED`, or nothing in an older project. Anything else: tell the architect, and do not turn it on in the dashboard.
