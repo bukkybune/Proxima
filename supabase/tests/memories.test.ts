@@ -266,6 +266,8 @@ describe('deleting', () => {
     dataOf(await setMood(db, ada, '🔥', 'again', client));
     for (const who of [ada, tolu]) expect(await heart(who)).toEqual([null, null, null, null]);
     expect(await sees(tolu)).toEqual(['them* 😴before', 'them* before']);
+    expect(dataOf(await getMyStatus(db, ada)).me).toMatchObject({ mood: null, picture: null });
+    expect(dataOf(await getMyStatus(db, tolu)).pair!.partner).toMatchObject({ mood: null, picture: null });
     expect((await memoriesOf(db, tolu)).gone).toEqual([path]);
     expect((await memoriesOf(db, ada)).gone).toEqual([]);
     expect((await memoriesOf(db, tolu, 'UTC', '2030-01-01')).gone).toEqual([]);
@@ -541,6 +543,17 @@ describe('goal pages', () => {
     expect(await files(tolu)).toEqual([]);
     expect(await page(ada, goal)).toMatchObject({ shared: false, todos: 5 });
   });
+});
+
+it('a proof from another pair is never on the other person\'s page, even if a row said so', async () => {
+  await pairUp(db, ada, tolu);
+  const goal = await newGoal(ada, 'Save');
+  await step(ada, tolu, goal);
+  goalsOf(await changeGoal(db, ada, goal, 'finish'));
+  // The functions never leave rows like this one.
+  await db.exec('update public.proofs set pair_id = gen_random_uuid()');
+  expect((await memoriesOf(db, tolu)).entries).toMatchObject([{ kind: 'goal', todos: 1, pictures: [] }]);
+  expect(await files(tolu)).toEqual([]);
 });
 
 describe('paging', () => {

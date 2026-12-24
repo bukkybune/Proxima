@@ -154,7 +154,7 @@ $$;
 -- At most three. What one delete emptied keeps its place in the count, so nothing older comes up
 -- instead. There is always a row: is_partial_before counts even when no mood is left to show.
 create function private.memory_moods(
-  p_users uuid[], p_viewer uuid, p_pair uuid, p_zone text, p_before timestamptz, p_before_day date)
+  p_users uuid[], p_viewer uuid, p_pair uuid, p_zone text, p_before timestamptz)
 returns table (user_id uuid, client_id uuid, emoji text, words text, created_at timestamptz,
   pair_id uuid, day date, is_partial_before date)
 language sql stable set search_path = '' as $$
@@ -175,8 +175,6 @@ language sql stable set search_path = '' as $$
         partition by r.user_id, r.day, r.deleted_at, r.words order by r.seq desc) as in_words,
       row_number() over (partition by r.user_id, r.day order by r.seq desc) as in_day
     from raw r
-    -- Where clocks go back at midnight, the start of a day comes twice.
-    where r.day < p_before_day
   ), picked as (
     select k.*, row_number() over (partition by k.user_id, k.day order by k.seq desc) as place
     from ranked k
@@ -216,7 +214,7 @@ begin
 
   with moods as materialized (
     select * from private.memory_moods(
-      array_remove(array[v_me, v_them], null), v_me, v_pair, v_zone, v_before, v_before_day)
+      array_remove(array[v_me, v_them], null), v_me, v_pair, v_zone, v_before)
   ), pictures_raw as materialized (
     -- Read like the moods: the last 200 for each person, and their oldest day waits.
     select p.*, (p.created_at at time zone v_zone)::date as day
@@ -258,6 +256,7 @@ begin
   ), days as (
     select e.day, sum(count(*)) over (order by e.day desc) - count(*) as before_it
     from entries e, cut c
+    -- Where clocks go back at midnight the start of a day comes twice, so v_before is not enough.
     where (c.day is null or e.day > c.day) and e.day < v_before_day
     group by e.day
   ), page as (
