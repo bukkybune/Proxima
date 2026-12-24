@@ -19,7 +19,8 @@ export type MemoryRow = { key: string } & (
   /** A large picture with up to two moods on its other side. */
   | { type: 'beside'; placed: PlacedPicture; moods: MoodMemory[] }
   | { type: 'pictures'; placed: PlacedPicture[] }
-  | { type: 'moods'; moods: MoodMemory[]; side: Side }
+  /** `isWide` gives large words more room. */
+  | { type: 'moods'; moods: MoodMemory[]; side: Side; isWide: boolean }
 );
 
 /** A number from 0 up to 1 that is always the same for the same text. */
@@ -97,7 +98,13 @@ function picturesAndMoods(
   });
   const moodRows = (some: MoodMemory[]) =>
     inGroups(some, isNarrow ? BESIDE : MOODS_IN_A_ROW).map(
-      (group): MemoryRow => ({ type: 'moods', key: `moods ${group[0].id}`, moods: group, side })
+      (group): MemoryRow => ({
+        type: 'moods',
+        key: `moods ${group[0].id}`,
+        moods: group,
+        side,
+        isWide: isNarrow,
+      })
     );
 
   if (isNarrow) {

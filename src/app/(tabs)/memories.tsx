@@ -159,15 +159,15 @@ function Scrapbook({ entries }: { entries: Memory[] }) {
 }
 
 /** The title, and behind everything the drawing that repeats down the page. */
-function Header({ scene = 0 }: { scene?: number }) {
+function Header({ scene = 0, isCalm }: { scene?: number; isCalm?: boolean }) {
   const { top } = useSafeAreaInsets();
   const { at } = useBoard();
   // The one showing, and those a quick scroll could reach before the next look.
-  const scenes = [scene - 1, scene, scene + 1, scene + 2].filter((one) => one >= 0);
+  const scenes = isCalm ? [0] : [scene - 1, scene, scene + 1, scene + 2].filter((one) => one >= 0);
   return (
     <View style={{ paddingTop: top + at(15), paddingLeft: at(22), paddingBottom: at(12) }}>
       {scenes.map((one) => (
-        <MemoriesScene key={one} top={top + one * at(MEMORIES_SCENE)} />
+        <MemoriesScene key={one} isCalm={isCalm} top={top + one * at(MEMORIES_SCENE)} />
       ))}
       <PageTitle title="Memories" color={colors.ink} underline={colors.onion} />
     </View>
@@ -180,7 +180,7 @@ function Page({ children }: { children: ReactNode }) {
     <View style={styles.page}>
       <StatusBarOn background="light" />
       <ScrollView bounces={false} contentContainerStyle={styles.scroll}>
-        <Header />
+        <Header isCalm />
         {children}
       </ScrollView>
     </View>
@@ -199,7 +199,7 @@ function Empty({ text, children }: { text: string; children: ReactNode }) {
         tape={{ left: 74, width: 74, turn: -4 }}>
         <EmptyHeart width={at(96)} />
       </TapedPicture>
-      <AppText style={[styles.line, styles.center, { paddingTop: at(16) }]}>{text}</AppText>
+      <AppText style={[styles.line, styles.center, { maxWidth: at(300), paddingTop: at(16) }]}>{text}</AppText>
       <View style={styles.actions}>{children}</View>
     </View>
   );

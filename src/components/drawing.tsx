@@ -142,7 +142,13 @@ export function PictureScene({ top, isCrowded }: PictureSceneProps) {
 /** After this it starts again, and the second one goes on where the first one ended. */
 export const MEMORIES_SCENE = 844;
 
-export function MemoriesScene({ top }: { top: number }) {
+type MemoriesSceneProps = {
+  top: number;
+  /** Keeps the middle clear, for a page with words there. */
+  isCalm?: boolean;
+};
+
+export function MemoriesScene({ top, isCalm = false }: MemoriesSceneProps) {
   return (
     <Scene height={MEMORIES_SCENE} top={top}>
       <Path
@@ -156,14 +162,31 @@ export function MemoriesScene({ top }: { top: number }) {
       <Doodles
         color={colors.onion}
         opacity={0.55}
-        items={[
-          ['heart', 338, 112, 0.9, 12],
-          ['spark', 352, 262, 0.9],
-          ['heart', 26, 352, 0.9, -12],
-          ['spark', 36, 574, 0.8],
-        ]}
-        squiggle="M210 366c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0"
-        dots="M330 144l.1.1M60 376l.1.1M364 292l.1.1"
+        // The first heart is clear of the first day's label and moods, on either side.
+        items={
+          isCalm
+            ? [
+                ['heart', 336, 42, 0.9, 12],
+                ['heart', 32, 706, 0.9, -12],
+                ['spark', 346, 678, 0.8],
+              ]
+            : [
+                ['heart', 336, 42, 0.9, 12],
+                ['spark', 352, 262, 0.9],
+                ['heart', 22, 372, 0.9, -12],
+                ['spark', 36, 574, 0.8],
+              ]
+        }
+        squiggle={
+          isCalm
+            ? 'M286 740c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0'
+            : 'M210 366c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0'
+        }
+        dots={
+          isCalm
+            ? 'M322 72l.1.1M66 728l.1.1M362 708l.1.1'
+            : 'M322 72l.1.1M56 392l.1.1M364 292l.1.1'
+        }
       />
     </Scene>
   );

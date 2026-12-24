@@ -99,7 +99,10 @@ export const MemoryPiece = memo(function MemoryPiece({ row }: { row: MemoryRow }
           {row.moods.map((mood) => (
             <View
               key={mood.id}
-              style={{ width: at(MOOD_ROOM), paddingTop: at(vary(mood.id, 'drop', 0, 16)) }}>
+              style={{
+                width: at(row.isWide ? WIDE_MOOD_ROOM : MOOD_ROOM),
+                paddingTop: at(vary(mood.id, 'drop', 0, 16)),
+              }}>
               <Mood mood={mood} />
             </View>
           ))}
@@ -175,6 +178,7 @@ function Picture({ picture, isLarge, side }: PlacedPicture) {
 }
 
 const MOOD_ROOM = 82;
+const WIDE_MOOD_ROOM = 120;
 const BUBBLE = 60;
 
 function Mood({ mood }: { mood: MoodMemory }) {
@@ -201,14 +205,14 @@ function Mood({ mood }: { mood: MoodMemory }) {
         <Text
           {...FIXED_TEXT}
           numberOfLines={2}
-          style={[styles.words, { fontSize: at(16), lineHeight: at(16 * 1.25) }]}>
+          style={[styles.words, { fontSize: at(16), lineHeight: at(16 * HAND_LINE) }]}>
           {words}
         </Text>
       ) : null}
       {note ? (
         <Text
           {...FIXED_TEXT}
-          style={[styles.words, { fontSize: at(15), lineHeight: at(15 * 1.25) }]}>
+          style={[styles.words, { fontSize: at(15), lineHeight: at(15 * HAND_LINE) }]}>
           {note}
         </Text>
       ) : null}
@@ -306,7 +310,9 @@ function Proof({ path, goal }: { path: string; goal: GoalMemory }) {
             fadeDuration={0}
             style={styles.fill}
           />
-        ) : null}
+        ) : (
+          <View style={styles.fill} />
+        )}
       </View>
     </Pressable>
   );

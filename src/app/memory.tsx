@@ -61,7 +61,7 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
   return (
     <View style={styles.page}>
       <StatusBarOn background="light" />
-      <MemoriesScene top={top} />
+      <MemoriesScene isCalm top={top} />
       <ScrollView
         bounces={false}
         contentContainerStyle={[
