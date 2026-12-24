@@ -147,19 +147,65 @@ export const moveTodo = (
   { seen = null as Id, proof = null as Id } = {},
 ) => callGoals(db, userId, 'select public.move_todo($1, $2, $3, $4) as result', [id, action, seen, proof]);
 
+export const addList = (db: PGlite, userId: Id, name: Id, id: Id = randomUUID()) =>
+  callGoals(db, userId, 'select public.add_list($1, $2) as result', [id, name]);
+export const editList = (db: PGlite, userId: Id, id: Id, name: Id) =>
+  callGoals(db, userId, 'select public.edit_list($1, $2) as result', [id, name]);
+export const removeList = (db: PGlite, userId: Id, id: Id) =>
+  callGoals(db, userId, 'select public.remove_list($1) as result', [id]);
+export const addListGoal = (
+  db: PGlite,
+  userId: Id,
+  listId: Id,
+  title: Id,
+  pairedAt: Id = null,
+  id: Id = randomUUID(),
+) => callGoals(db, userId, 'select public.add_list_goal($1, $2, $3, $4) as result', [id, listId, title, pairedAt]);
+export const saveGoal = (db: PGlite, userId: Id, id: Id, title: Id, listId: Id) =>
+  callGoals(db, userId, 'select public.save_goal($1, $2, $3) as result', [id, title, listId]);
+export const addWeekTodo = (
+  db: PGlite,
+  userId: Id,
+  words: Id,
+  day: number | null = null,
+  pairedAt: Id = null,
+  id: Id = randomUUID(),
+) => callGoals(db, userId, 'select public.add_week_todo($1, $2, $3, $4) as result', [id, words, day, pairedAt]);
+export const saveTodo = (
+  db: PGlite,
+  userId: Id,
+  id: Id,
+  words: Id,
+  day: number | null = null,
+  goalId: Id = null,
+) => callGoals(db, userId, 'select public.save_todo($1, $2, $3, $4) as result', [id, words, day, goalId]);
+export const suggestWeekTodo = (
+  db: PGlite,
+  userId: Id,
+  words: Id,
+  day: number | null = null,
+  pairedAt: Id = null,
+  id: Id = randomUUID(),
+) => callGoals(db, userId, 'select public.suggest_week_todo($1, $2, $3, $4) as result', [id, words, day, pairedAt]);
+
+const goalsIn = ({ mine, theirs }: Goals): Goal[] =>
+  [mine, theirs].flatMap((side) => (side ? [...side.goals, ...side.reached] : []));
+
 /** The goals from a call that must have worked. */
 export function goalsOf(result: GoalsResult): Goals {
   if (!result.ok) throw new Error(`Expected success, got ${result.error}`);
   return result.data;
 }
 
+/** A goal on either side, reached or not. */
 export function findGoal(goals: Goals, id: string): Goal | undefined {
-  return [...goals.mine.goals, ...(goals.theirs?.goals ?? [])].find((goal) => goal.id === id);
+  return goalsIn(goals).find((goal) => goal.id === id);
 }
 
+/** A to-do on either side, in any goal or in none. */
 export function findTodo(goals: Goals, id: string): Todo | undefined {
-  return [...goals.mine.goals, ...(goals.theirs?.goals ?? [])]
-    .flatMap((goal) => goal.todos)
+  return [...goalsIn(goals), goals.mine.loose, ...(goals.theirs ? [goals.theirs.loose] : [])]
+    .flatMap(({ todos }) => todos)
     .find((todo) => todo.id === id);
 }
 
