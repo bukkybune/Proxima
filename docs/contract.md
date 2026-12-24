@@ -4,11 +4,12 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 
 - **This file:** accounts, pairing, errors, navigation, screens, polling, file ownership.
 - **[moods-and-pictures.md](moods-and-pictures.md):** the look, moods, pictures, storage, using the app before signing up, the encrypted session, and the tests for all of it.
-- **[goals.md](goals.md):** goals, weekly to-dos, suggestions and proof pictures.
+- **[goals.md](goals.md):** lists, goals, to-dos, suggestions and proof pictures, and what happens when the app is newer than the database.
 
 **Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
 **Built (slice 2, live):** the approved look, using the app as a guest, moods, pictures, the bottom bar, settings, the encrypted session.
-**Now (slice 3):** goals and weekly to-dos.
+**Built (slice 3, live):** goals and weekly to-dos.
+**Now (slice 4):** lists of goals, to-dos without a goal, checking off goals, the paper look for forms.
 **Not yet:** password reset, changing a name, deleting an account, cancelling a code without replacing it, push notifications, and everything listed as left out in moods-and-pictures.md.
 
 ## 1. Who owns which files
@@ -25,7 +26,8 @@ All packages both sides need are installed. Ask before adding one.
 supabase/
   migrations/20261222000000_pairing.sql              slice 1. Already run: never edit it
   migrations/20261223000000_moods_and_pictures.sql   slice 2. Already run: never edit it
-  migrations/20261224000000_goals.sql                slice 3
+  migrations/20261224000000_goals.sql                slice 3. Already run: never edit it
+  migrations/20261225000000_lists.sql                slice 4
   tests/auth-stub.sql, tests/storage-stub.sql        stand-ins for Supabase
   tests/db.ts                                        test helper: openDb, runAs, and one call per function
   tests/*.test.ts
@@ -230,8 +232,10 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `changed` | That just changed. Take another look. |
 | `text_missing` | Write a few words first. |
 | `text_too_long` | Use up to 60 characters. |
-| `too_many_goals` | You can have 5 goals at a time. |
-| `too_many_todos` | A goal can have 10 to-dos at a time. |
+| `too_many_lists` | You can have 10 lists. |
+| `list_not_empty` | Move or remove its goals first. |
+| `too_many_goals` | A list can hold 10 goals. |
+| `too_many_todos` | That's enough to-dos for now. Finish or remove one first. |
 | `too_many_suggestions` | Wait for an answer to your other ideas first. |
 | `invalid_credentials` | Wrong email or password. |
 | `email_not_confirmed` | Confirm your email first. Open the link we sent you, then sign in. |
@@ -243,10 +247,12 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `rate_limited` | Too many tries. Wait a few minutes and try again. |
 | `camera_not_allowed` | Proxima can't use the camera. Turn it on in your phone's settings. |
 | `picture_unreadable` | That picture can't be opened. Choose a different one. |
+| `update_database` | The app is newer than the database. Run the latest SQL file in Supabase. |
+| `not_ready` | Proxima is being updated. Try again in a little while. |
 | `network` | Can't connect. Check your internet and try again. |
 | `unexpected` | Something went wrong. Please try again. |
 
-The first twenty come from the database. The app produces the rest:
+The first 22 come from the database. The app produces the rest:
 
 | Source | Becomes |
 | --- | --- |
@@ -264,7 +270,8 @@ The first twenty come from the database. The app produces the rest:
 | Picture upload: refused because the token expired | refresh the session and retry once |
 | Auth or function call with status 0 (request never got through) | `network` |
 | Function call with HTTP status 401 | refresh the session and retry once. Still 401: `not_signed_in`. The refresh itself could not get through: `network` |
-| Anything else, including a function result in an unknown shape | `unexpected` |
+| A status whose `level` is missing or too low, a function that does not exist (HTTP 404), or an `ok: true` answer in the wrong shape | `update_database` in development, otherwise `not_ready`. See goals.md, section 4. |
+| Anything else, including an unknown error code | `unexpected` |
 
 What the app does beyond showing the message:
 
@@ -281,7 +288,7 @@ What the app does beyond showing the message:
 
 ### Wrappers (`src/lib/pairing.ts`)
 
-`getMyStatus()`, `createInvite()`, `redeemInvite(code: string)`, `unpair()`, `setMood(clientId, emoji, words)`, `startPicture()`, `finishPicture(path, caption)`. Each calls `supabase.rpc(...)` and returns `Promise<{ ok: true; data: PairingStatus } | { ok: false; error: ErrorCode }>`, or `{ path }` as `data` for `startPicture`. A status without the slice 2 fields is `unexpected`. They never throw. `redeemInvite` sends `{ p_code: code }`.
+`getMyStatus()`, `createInvite()`, `redeemInvite(code: string)`, `unpair()`, `setMood(clientId, emoji, words)`, `startPicture()`, `finishPicture(path, caption)`. Each calls `supabase.rpc(...)` and returns `Promise<{ ok: true; data: PairingStatus } | { ok: false; error: ErrorCode }>`, or `{ path }` as `data` for `startPicture`. The status's `level` is checked first. They never throw. `redeemInvite` sends `{ p_code: code }`.
 
 ### Navigation states
 
@@ -300,7 +307,7 @@ A guest starts on Sign in, with no way back from it: Android's Back closes the a
 
 **Everyone's:** the tabs `/home`, `/goals`, `/memories` and `/notes`, plus `/picture/me`, `/mood` and `/new-picture`. The tabs are a route group with a custom bottom bar; the other routes sit on top of them and have no bar.
 
-**The goal screens:** `/goal-list`, `/edit-goal`, `/edit-todo`, `/did-it` and `/todo`. See goals.md.
+**The goal screens:** `/goals/list`, `/goals/goal`, `/edit-list`, `/edit-goal`, `/edit-todo`, `/did-it` and `/todo`. See goals.md.
 
 Keep the `Stack.Protected` guards and the unguarded `index.tsx`. A route that stops being allowed goes to `/home`, with these exceptions:
 
@@ -321,7 +328,7 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 | Route | Contents |
 | --- | --- |
 | `/home` | See moods-and-pictures.md, and goals.md for the light panel. Hearts open `/picture/me` and `/picture/them`; an own heart with no picture opens `/new-picture` instead. A person's own name, words and mood badge open `/mood`. "Invite" goes to `/pair`, or `/sign-up` for a guest. A guest has "Sign in" where the gear is. The gear ("Settings") goes to `/settings`. |
-| `/goals` and the goal screens | See goals.md, section 5. |
+| `/goals` and the goal screens | See goals.md, section 6. |
 | `/memories`, `/notes` | The page header and one line. |
 | `/mood` | "How are you?". "Any emoji", the six quick ones, "A few words", "Save", then back. |
 | `/picture/me` | Own picture, caption, "You, {time ago}", button "New picture". |
@@ -368,7 +375,7 @@ The app calls `get_my_status()`:
 - something made before signing up is still waiting to be sent after `network`
 - a reload of the goals failed
 
-Also once whenever the app returns to the foreground, or Home or Goals gets focus. One timer near the root does this, not one per screen. New moods and pictures arrive the same way. For goals the status only says that they changed: see goals.md, section 4.
+Also once whenever the app returns to the foreground, or Home or Goals gets focus. One timer near the root does this, not one per screen. New moods and pictures arrive the same way. For goals the status only says that they changed: see goals.md, section 5.
 
 Never in the background, and never while another status call is running. If a create, redeem, unpair, mood or `finish_picture` starts after a poll was sent, throw that poll's answer away. `start_picture` and the upload do not block polling. Every request, including reading the reply body, gives up after 15 seconds, or 60 for storage, downloads included. A queued action must never run for a different signed-in user than the one who started it.
 
