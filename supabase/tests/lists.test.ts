@@ -563,6 +563,24 @@ describe('moving a to-do', () => {
     await expectHidden(tolu, ['WORDS', proof]);
   });
 
+  it('shows the current person their own idea again when its goal is shown', async () => {
+    await pairUp(db, ada, tolu);
+    const goal = await newGoal(ada, await newList(ada), 'SECRET', false);
+    const idea = randomUUID();
+    goalsOf(await suggestWeekTodo(db, tolu, 'IDEA', null, await at(tolu), idea));
+    goalsOf(await answerSuggestion(db, ada, idea, true));
+    goalsOf(await saveTodo(db, ada, idea, 'IDEA', null, goal));
+    await expectHidden(tolu, ['IDEA', 'SECRET']);
+    goalsOf(await changeGoal(db, ada, goal, 'show', await at(ada)));
+    expect(findTodo(await goals(tolu), idea)).toMatchObject({ words: 'IDEA', state: 'open' });
+
+    // The next person never gets it.
+    await unpair(db, ada);
+    await pairUp(db, ada, zoe);
+    goalsOf(await changeGoal(db, ada, goal, 'show', await at(ada)));
+    await expectHidden(zoe, ['IDEA']);
+  });
+
   it('refuses another person, their goal, and a to-do that is waiting or done', async () => {
     await pairUp(db, ada, tolu);
     const [mine, theirs] = [await newGoal(ada, await newList(ada)), await newGoal(tolu, await newList(tolu))];

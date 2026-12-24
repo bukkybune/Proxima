@@ -26,7 +26,7 @@ This file describes how everything works **after slice 4**. "New" marks what sli
 **Privacy**
 - Goals and to-dos carry a `pair_id`. The other person sees a to-do only if its `pair_id` is the current pair, and its goal's too when it has one. No foreign key, for the same reason as `moods`: deleting an account must never expose or delete the survivor's things.
 - A goal or loose to-do made while paired is shared from the start, and the screen says so before saving.
-- **When a pair starts, nothing is shared.** A goal stays private until its owner taps "Show" and confirms. A loose to-do made alone, or in an earlier pair, stays private for good, marked "only you see this".
+- **When a pair starts, nothing is shared.** A goal stays private until its owner taps "Show" and confirms. A loose to-do made alone, or in an earlier pair, stays private, marked "only you see this". The one way out is its owner: an open to-do in a private goal is shown together with that goal.
 - Showing a goal shares its title, its list's name, and the to-dos its owner wrote: the open ones, and those they checked off alone. Never what was done in an earlier pair, a proof from one, or a to-do that an earlier person suggested.
 - **A list has no privacy of its own.** The other person sees its name once it holds a goal they can see, and only those goals in it. The heart count they see leaves the others out.
 - **Moving a to-do never reveals it.** After a move the other person sees it only if they saw it before **and** they see the new place. Otherwise it is private.
@@ -265,7 +265,7 @@ All in `public`, `security definer`, `set search_path = ''`, `volatile` (`get_go
 
 - **`add_list_goal`:** into an own list. Shared only if `p_paired_at` equals the current pair's `created_at`, otherwise private.
 - **`save_goal`:** title and list together, for a goal that is reached or not. Its `pair_id` never changes. 10 goals already in another list: `too_many_goals`.
-- **`change_goal` `show`:** as built. A reached goal: `gone`.
+- **`change_goal` `show`:** as built, but what the current person suggested is shown too. What someone in an earlier pair suggested never is. A reached goal: `gone`.
 - **`finish`:** sets `finished_at`. **`reopen`** (new) clears it, unless its open to-dos would take the person over 100: `too_many_todos`. Either one twice is a success.
 - **`remove`:** as built. A reached goal is `gone`, because it is kept for Memories: un-check it first.
 - **`add_goal`** (old app): the same, into the person's oldest list named "My goals" with room, or a new one with that name. Never another list, whose name the old app would not warn about. The old limit of 5 goals is gone.
