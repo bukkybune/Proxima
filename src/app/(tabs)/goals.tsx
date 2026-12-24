@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -231,6 +231,8 @@ function GoalsPage({ plus, header, note = null, error = null, children }: GoalsP
   // The wave goes under whatever is in the header.
   const [height, setHeight] = useState(136);
   const [steps, setSteps] = useState(0);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const seen = useRef({ from: 0, height: 0, content: 0 });
   return (
     <View style={styles.page}>
       <StatusBarOn background="dark" />
@@ -238,11 +240,26 @@ function GoalsPage({ plus, header, note = null, error = null, children }: GoalsP
         testID="goals-scroll"
         bounces={false}
         contentContainerStyle={styles.scroll}
+        ref={scroll}
         scrollEventThrottle={100}
-        onScroll={({ nativeEvent }) =>
-          setSteps(Math.max(0, Math.floor(nativeEvent.contentOffset.y / SCROLL_STEP)))
-        }>
-        <HeaderScene height={height} top={top} />
+        onScroll={({ nativeEvent }) => {
+          seen.current.from = nativeEvent.contentOffset.y;
+          setSteps(Math.max(0, Math.floor(nativeEvent.contentOffset.y / SCROLL_STEP)));
+        }}
+        onContentSizeChange={(_width, content) => {
+          // Nothing has a size while another screen covers this one.
+          if (content > 0) seen.current.content = content;
+        }}
+        onLayout={({ nativeEvent }) => {
+          // A message takes room at the bottom. Whoever was at the end still sees all of the card.
+          if (nativeEvent.layout.height === 0) return;
+          const { from, height: before, content } = seen.current;
+          seen.current.height = nativeEvent.layout.height;
+          if (before > 0 && from + before >= content - 5) {
+            scroll.current?.scrollToEnd({ animated: false });
+          }
+        }}>
+        <HeaderScene height={height} top={top} doodles={plus ? 'beside' : 'board'} />
         <View
           onLayout={({ nativeEvent }) => setHeight((nativeEvent.layout.height - top) / scale)}
           style={{ paddingTop: top + at(15), paddingBottom: at(27) }}>
@@ -313,7 +330,7 @@ function SwitchButton({ name, uri, isChosen, onPress }: SwitchButtonProps) {
       style={usePressStyle([
         styles.switchButton,
         { minHeight: Math.max(at(54), 48), paddingHorizontal: at(12), gap: at(8) },
-        { backgroundColor: isChosen ? colors.white : colors.patchDark },
+        isChosen ? styles.chosenSide : styles.otherSide,
       ])}>
       <View style={styles.switchHeart}>
         <Heart isSmall width={at(42)} uri={uri} />
@@ -481,8 +498,12 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    borderWidth: 1.5,
     ...corners(20, 16, 22, 17),
   },
+  chosenSide: { backgroundColor: colors.white, borderColor: colors.white },
+  // The edge shows where the header behind it is just as dark.
+  otherSide: { backgroundColor: colors.patchDark, borderColor: colors.glass },
   switchHeart: { transform: [{ rotate: '-4deg' }] },
   switchName: { flex: 1, fontFamily: fonts.semiBold },
   // A long title pushes the count to a line of its own.

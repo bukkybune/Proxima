@@ -196,8 +196,11 @@ export const SHORT_HEADER = 120;
 type HeaderSceneProps = {
   height: number;
   top: number;
-  /** `board` where they are drawn, `aside` below the title of a form, or `none` for a long one. */
-  doodles?: 'board' | 'aside' | 'none';
+  /**
+   * `board` where they are drawn, `beside` without the one a button would cover, `aside` below the
+   * title of a form, or `none` for a long one.
+   */
+  doodles?: 'board' | 'beside' | 'aside' | 'none';
 };
 
 export function HeaderScene({ height, top, doodles = 'board' }: HeaderSceneProps) {
@@ -233,7 +236,7 @@ export function HeaderScene({ height, top, doodles = 'board' }: HeaderSceneProps
               items={[
                 ['heart', 214, 30, 0.8, 12],
                 ['spark', 172, 40, 0.8],
-                ['spark', 262, 54, 0.7],
+                ...when(doodles !== 'beside', [['spark', 262, 54, 0.7]]),
               ]}
               dots="M244 28l.1.1M196 62l.1.1"
             />

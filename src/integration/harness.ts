@@ -129,6 +129,12 @@ export function otherPhone() {
       return call('finish_picture', { p_path: path, p_caption });
     },
     getGoals: () => goals('get_goals'),
+    /** Shows it to the person they are paired with now. */
+    addGoal: async (p_title: string) => {
+      const status = await call('get_my_status');
+      const p_paired_at = status.ok ? (status.data.pair?.paired_at ?? null) : null;
+      return goals('add_goal', { p_id: randomUUID(), p_title, p_paired_at });
+    },
     suggest: (p_goal_id: string, p_words: string) =>
       goals('suggest_todo', { p_id: randomUUID(), p_goal_id, p_words, p_day: null }),
     move: (p_id: string, p_action: TodoAction, p_seen: string | null) =>
