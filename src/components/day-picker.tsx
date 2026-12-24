@@ -17,7 +17,7 @@ import type { Day } from '@/types/goals';
 
 type DayPickerProps = { day: Day | null; onChange: (day: Day | null) => void };
 
-const HEART =
+export const HEART =
   'M52 88C24 67 3 50 4 28C5 13 17 4 28 4C39 4 47 11 50 20C54 10 63 3 75 4C88 5 97 16 96 30C95 50 78 66 52 88Z';
 const TURNS = [-5, 3, -2, 4, -4, 3, -3];
 

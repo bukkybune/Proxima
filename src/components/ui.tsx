@@ -74,13 +74,15 @@ const CUT_OUTS = {
   wide: { fill: colors.pink, pen: colors.onion, color: colors.ink, height: 64, size: 26 },
   /** Only the pen line. */
   quiet: { fill: 'none', pen: colors.onion, color: colors.ink, height: 46, size: 21 },
+  /** `main`, on onion. */
+  bright: { fill: colors.white, pen: colors.pink, color: colors.ink, height: 60, size: 27 },
   /** Lies over other things. */
   tag: { fill: colors.white, pen: colors.onion, color: colors.ink, height: 46, size: 23 },
 } as const;
 
 type CutOutKind = keyof typeof CUT_OUTS;
 /** `small`, `smallSoft` and `white` are plain, next to or on top of something. */
-type PlainKind = 'small' | 'smallSoft' | 'white' | 'glass' | 'link';
+type PlainKind = 'small' | 'smallSoft' | 'white' | 'glass' | 'link' | 'lightLink';
 
 type ButtonProps = {
   title: string;
@@ -88,7 +90,7 @@ type ButtonProps = {
   disabled?: boolean;
   kind?: CutOutKind | PlainKind;
   /** Before the title of a cut-out. */
-  icon?: ButtonIconName;
+  icon?: ButtonIconName | null;
   /** When several on a screen have the same title. */
   label?: string;
   style?: StyleProp<ViewStyle>;
@@ -105,7 +107,7 @@ export function Button({
   label,
   style,
 }: ButtonProps) {
-  const isLink = kind === 'link';
+  const isLink = kind === 'link' || kind === 'lightLink';
   const cutOut = isCutOut(kind) ? CUT_OUTS[kind] : null;
   const pressStyle = usePressStyle(
     [styles.button, styles[kind], cutOut && { minHeight: cutOut.height }, style],
@@ -128,7 +130,7 @@ export function Button({
       <AppText
         style={[
           styles.buttonText,
-          (kind === 'small' || kind === 'glass') && styles.onInk,
+          (kind === 'small' || kind === 'glass' || kind === 'lightLink') && styles.onInk,
           isLink && styles.linkText,
           cutOut && [
             styles.cutOutText,
@@ -263,12 +265,14 @@ const styles = StyleSheet.create({
   soft: { minWidth: 170, marginVertical: 4, marginHorizontal: 4, alignSelf: 'center' },
   wide: { marginVertical: 4, marginHorizontal: 4 },
   quiet: { marginVertical: 4, marginHorizontal: 4, paddingHorizontal: 26, alignSelf: 'flex-start' },
+  bright: { marginVertical: 4, marginHorizontal: 4, minWidth: 190, alignSelf: 'center' },
   tag: { paddingVertical: 6 },
   small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },
   smallSoft: { minHeight: 46, backgroundColor: colors.pink, ...corners(14, 11, 15, 12) },
   white: { minHeight: 46, backgroundColor: colors.white, ...corners(14, 11, 15, 12) },
   glass: { minHeight: 46, backgroundColor: colors.glass, ...corners(14, 11, 15, 12) },
   link: { minHeight: MIN_TAP },
+  lightLink: { minHeight: MIN_TAP },
   buttonText: { fontFamily: fonts.semiBold, textAlign: 'center' },
   cutOutText: { flexShrink: 1, fontFamily: fonts.hand },
   onInk: { color: colors.white },

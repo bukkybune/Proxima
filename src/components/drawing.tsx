@@ -6,7 +6,7 @@ import { BOARD_WIDTH, colors, useBoard } from '@/components/theme';
 
 // Every shape is copied from the approved boards. Coordinates are the boards' own.
 
-const SMALL_HEART =
+export const SMALL_HEART =
   'M10 18C4 14 0 10 .4 5.5 1 .8 7.5-.2 10 5c2.6-5 9.2-4 9.6.6.3 4.4-3.8 8.5-9.6 12.4Z';
 const SPARK = 'M8 0c.4 4.5 2.8 7 8 8-5 .8-7.6 3.3-8 8-.6-4.7-3-7.2-8-8 5-1 7.4-3.5 8-8Z';
 
@@ -171,6 +171,7 @@ export function MemoriesScene({ top, hasHeart = false }: MemoriesSceneProps) {
 }
 
 const ON_MEMORIES = { color: colors.onion, opacity: 0.55 };
+const ON_ONION = { color: colors.pink, opacity: 0.5 };
 
 const SCRIBBLES: Omit<DoodlesProps, 'color' | 'opacity'>[] = [
   { items: [['heart', 38, 8, 0.9, 12]], dots: 'M22 36l.1.1' },
@@ -181,19 +182,19 @@ const SCRIBBLES: Omit<DoodlesProps, 'color' | 'opacity'>[] = [
 /** On the board. */
 export const SCRIBBLE = { width: 72, height: 44 };
 
-/** A doodle for a free place between the memories. `pick` is from 0 up to 1. */
-export function Scribble({ pick }: { pick: number }) {
+/** A doodle for a free place between other things. `pick` is from 0 up to 1. */
+export function Scribble({ pick, isOnOnion = false }: { pick: number; isOnOnion?: boolean }) {
   const { at } = useBoard();
   const { width, height } = SCRIBBLE;
   return (
     <Svg aria-hidden width={at(width)} height={at(height)} viewBox={`0 0 ${width} ${height}`}>
-      <Doodles {...ON_MEMORIES} {...SCRIBBLES[Math.floor(pick * SCRIBBLES.length + 0.001)]} />
+      <Doodles {...(isOnOnion ? ON_ONION : ON_MEMORIES)} {...SCRIBBLES[Math.floor(pick * SCRIBBLES.length + 0.001)]} />
     </Svg>
   );
 }
 
 /** Doodles with a place of their own, after everything else. */
-export function ClosingDoodles() {
+export function ClosingDoodles({ isOnOnion = false }: { isOnOnion?: boolean }) {
   const { width, at } = useBoard();
   return (
     <Svg
@@ -202,7 +203,7 @@ export function ClosingDoodles() {
       height={at(CLOSING)}
       viewBox={`0 0 ${BOARD_WIDTH} ${CLOSING}`}>
       <Doodles
-        {...ON_MEMORIES}
+        {...(isOnOnion ? ON_ONION : ON_MEMORIES)}
         items={[
           ['heart', 32, 42, 0.9, -12],
           ['spark', 346, 14, 0.8],
@@ -216,9 +217,12 @@ export function ClosingDoodles() {
 
 const CLOSING = 100;
 
+/** After this it starts again. */
+export const NOTES_SCENE = 844;
+
 export function NotesScene({ top }: { top: number }) {
   return (
-    <Scene height={844} top={top}>
+    <Scene height={NOTES_SCENE} top={top}>
       <Path
         d="M-10 70C70 30 160 110 250 90S400 160 400 160V400C300 360 210 440 110 400S-10 420-10 420Z"
         fill={colors.patchLight}
@@ -227,18 +231,70 @@ export function NotesScene({ top }: { top: number }) {
         d="M400 430C330 420 260 480 200 520S90 600 110 680 250 780 400 770Z"
         fill={colors.patchDark}
       />
-      <Doodles
-        items={[
-          ['heart', 330, 116, 0.9, 14],
-          ['spark', 300, 84, 0.9],
-          ['heart', 28, 276, 0.8, -12],
-          ['spark', 26, 430, 0.9],
-          ['spark', 344, 420, 0.8],
-          ['heart', 346, 506, 0.8, 10],
-        ]}
-        dots="M24 334l.1.1M356 466l.1.1M40 470l.1.1"
-      />
     </Scene>
+  );
+}
+
+const QUOTE_MARK =
+  'M13.6 3.4C6.8 7 3 12.8 3.2 19.2 3.4 24.8 7.4 27.8 11.6 26.8 15.8 25.8 17 20.4 13.8 17.4 12 15.8 9.8 15.8 8.2 16.8 8.6 12.4 11.2 8.8 15.4 6.4 16.4 5.6 15.2 2.8 13.6 3.4Z';
+
+/** One end of a quote, drawn with a thick pen. */
+export function QuoteMark({ width, isClosing = false }: { width: number; isClosing?: boolean }) {
+  return (
+    <Svg aria-hidden width={width} height={width * 0.79} viewBox="0 0 38 30">
+      <G transform={isClosing ? 'rotate(180 19 15)' : undefined} fill={colors.pink}>
+        <Path d={QUOTE_MARK} />
+        <Path d={QUOTE_MARK} transform="translate(18.5 -1) rotate(4 10 15)" />
+      </G>
+    </Svg>
+  );
+}
+
+/** What keeps a sealed note shut. Also the tiny one that says that something is new. */
+export function SealHeart({ width, isTiny = false }: { width: number; isTiny?: boolean }) {
+  return (
+    <Svg aria-hidden width={width} height={(width * 21) / 22} viewBox="-1 -1 22 21">
+      <Path
+        d={SMALL_HEART}
+        fill={isTiny ? colors.pink : colors.onion}
+        stroke={isTiny ? colors.ink : colors.white}
+        strokeWidth={isTiny ? 2.2 : 0.9}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/** The short pen line before a name, or beside a word. */
+export function PenDash({ width, color = colors.inkSoft }: { width: number; color?: string }) {
+  return (
+    <Svg aria-hidden width={width} height={width * 0.3} viewBox="0 0 24 7">
+      <Path
+        d="M2 4.4C8 2.4 14 5.2 22 3"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+/** To another month. */
+export function PenArrow({ isBack = false }: { isBack?: boolean }) {
+  return (
+    <Svg
+      aria-hidden
+      width={30}
+      height={30}
+      viewBox="0 0 26 26"
+      fill="none"
+      stroke={colors.ink}
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round">
+      <Path d={ARROW} transform={isBack ? undefined : 'translate(26 0) scale(-1 1)'} />
+    </Svg>
   );
 }
 

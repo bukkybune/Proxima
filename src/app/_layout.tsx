@@ -15,6 +15,7 @@ import { isConfigured } from '@/lib/supabase';
 import { useBackToLeave } from '@/state/back-to-leave';
 import { GoalsProvider, useGoals } from '@/state/goals';
 import { MemoriesProvider } from '@/state/memories';
+import { NotesProvider } from '@/state/notes';
 import { PairingStatusProvider, StatusPolling, usePairingStatus } from '@/state/pairing-status';
 import { ReduceMotionProvider } from '@/state/reduce-motion';
 import { SessionProvider, useSession } from '@/state/session';
@@ -49,7 +50,9 @@ export default function RootLayout() {
           <GoalsProvider>
             <SharingProvider>
               <MemoriesProvider>
-                <Navigation isLate={isLate} />
+                <NotesProvider>
+                  <Navigation isLate={isLate} />
+                </NotesProvider>
               </MemoriesProvider>
             </SharingProvider>
           </GoalsProvider>
@@ -160,6 +163,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
           </Stack.Protected>
           <Stack.Protected guard={isPaired} redirectTo="(tabs)">
             <Stack.Screen name="picture/them" options={{ title: 'Picture' }} />
+            <Stack.Screen name="write-note" options={{ title: 'Write a note' }} />
           </Stack.Protected>
         </Stack>
       </View>

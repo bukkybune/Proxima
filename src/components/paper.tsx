@@ -131,23 +131,23 @@ export function Paper({
 }
 
 /** The sheet of a form. */
-const FORM = {
+export const FORM = {
   width: 350,
   minHeight: 142,
   turn: -1.2,
   tape: { left: 134, width: 84, turn: -4 },
 } as const;
 
-const WRITING = 29;
+export const WRITING = 29;
 /** From one ruled line to the next. */
-const LINE = WRITING * HAND_LINE;
+export const LINE = WRITING * HAND_LINE;
 /** The rule is a little above the end of the line, just under the letters. */
 const UNDER_LETTERS = 3;
 
 type WritingProps = { y: number; height: number };
 
 /** Where the ruled lines go, under writing that starts at `y`. At least two. */
-function useRules(least: number) {
+export function useRules(least: number) {
   const { scale } = useBoard();
   const { fontScale } = useWindowDimensions();
   const step = LINE * fontScale;
@@ -165,7 +165,7 @@ function useRules(least: number) {
 type PaperFieldProps = Omit<TextInputProps, 'style' | 'multiline'> & { label: string };
 
 /** Android draws typing, its cursor and its handles less well on something turned. */
-const IS_TYPING_STRAIGHT = Platform.OS === 'android';
+export const IS_TYPING_STRAIGHT = Platform.OS === 'android';
 
 /** Something short to write on ruled paper. It grows with the words. */
 export function PaperField({ label, onFocus, onBlur, ...props }: PaperFieldProps) {
@@ -207,7 +207,7 @@ export function PaperField({ label, onFocus, onBlur, ...props }: PaperFieldProps
 }
 
 /** The input carries the same label, so a screen reader would say it twice. */
-function PaperLabel({ text }: { text: string }) {
+export function PaperLabel({ text }: { text: string }) {
   const { at } = useBoard();
   return (
     <Text aria-hidden style={[styles.label, { fontSize: at(19), lineHeight: at(19 * HAND_LINE) }]}>

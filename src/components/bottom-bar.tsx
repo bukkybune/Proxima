@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BarLine, Blob, TabIcon, type TabName } from '@/components/drawing';
+import { BarLine, Blob, SealHeart, TabIcon, type TabName } from '@/components/drawing';
 import { Wiggle } from '@/components/motion';
 import { FIXED_TEXT, colors, fonts } from '@/components/theme';
+import { useHasNewNotes } from '@/state/notes';
 
 const LABELS: Record<TabName, string> = {
   home: 'Home',
@@ -23,6 +24,7 @@ const BOARD_SPACE = 9;
 
 export function BottomBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const hasNewNotes = useHasNewNotes();
   return (
     <View
       accessibilityRole="tablist"
@@ -46,21 +48,27 @@ export function BottomBar({ state, emitter, navigateToTab }: BottomTabBarProps) 
           if (!isChosen && !event.defaultPrevented) navigateToTab(route.key);
         };
         return (
-          <Tab key={route.key} name={route.name as TabName} isChosen={isChosen} onPress={open} />
+          <Tab
+            key={route.key}
+            name={route.name as TabName}
+            isChosen={isChosen}
+            isNew={route.name === 'notes' && hasNewNotes && !isChosen}
+            onPress={open}
+          />
         );
       })}
     </View>
   );
 }
 
-type TabProps = { name: TabName; isChosen: boolean; onPress: () => void };
+type TabProps = { name: TabName; isChosen: boolean; isNew: boolean; onPress: () => void };
 
-function Tab({ name, isChosen, onPress }: TabProps) {
+function Tab({ name, isChosen, isNew, onPress }: TabProps) {
   const [presses, setPresses] = useState(0);
   return (
     <Pressable
       accessibilityRole="tab"
-      accessibilityLabel={LABELS[name]}
+      accessibilityLabel={isNew ? `${LABELS[name]}, something new` : LABELS[name]}
       accessibilityState={{ selected: isChosen }}
       onPressIn={() => setPresses((count) => count + 1)}
       onPress={onPress}
@@ -70,6 +78,11 @@ function Tab({ name, isChosen, onPress }: TabProps) {
       ) : null}
       <Wiggle count={presses} style={styles.icon}>
         <TabIcon name={name} isChosen={isChosen} />
+        {isNew ? (
+          <View testID="something-new" style={styles.isNew}>
+            <SealHeart isTiny width={15} />
+          </View>
+        ) : null}
       </Wiggle>
       <Text {...FIXED_TEXT} numberOfLines={1} style={styles.label}>
         {LABELS[name]}
@@ -83,5 +96,6 @@ const styles = StyleSheet.create({
   tab: { flex: 1, minHeight: 70, paddingBottom: 5, alignItems: 'center' },
   chosen: { position: 'absolute', top: 0, transform: [{ rotate: '-4deg' }] },
   icon: { marginTop: 5 },
+  isNew: { position: 'absolute', right: -5, top: -3, transform: [{ rotate: '10deg' }] },
   label: { marginTop: 6, fontFamily: fonts.hand, fontSize: 18, lineHeight: 22, color: colors.ink },
 });
