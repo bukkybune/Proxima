@@ -9,7 +9,17 @@ import {
   startPicture,
   unpair,
 } from '@/lib/pairing';
-import { failed, fakeSession, ok, paired, refused, resetFakes, supabase } from '@/test/fake-supabase';
+import {
+  failed,
+  fakeSession,
+  ok,
+  paired,
+  refused,
+  resetFakes,
+  supabase,
+  unpaired,
+} from '@/test/fake-supabase';
+import { NEEDED_DATABASE_LEVEL } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
@@ -116,21 +126,43 @@ it('returns the path to upload to', async () => {
   supabase.rpc.mockResolvedValue({ data: { ok: true, data: { path: 'a.jpg' } }, error: null, status: 200 });
   expect(await startPicture()).toEqual({ ok: true, data: { path: 'a.jpg' } });
   supabase.rpc.mockResolvedValue(ok(paired()));
-  expect(await startPicture()).toEqual({ ok: false, error: 'unexpected' });
+  expect(await startPicture()).toEqual({ ok: false, error: 'update_database' });
 });
 
-it('does not accept a status from before moods and pictures', async () => {
-  const old = { me: { display_name: 'Ada' }, pair: null, invite: null };
-  supabase.rpc.mockResolvedValue({ data: { ok: true, data: old }, error: null, status: 200 });
-  expect(await getMyStatus()).toEqual({ ok: false, error: 'unexpected' });
+describe('a database that is older than the app', () => {
+  const answers = {
+    'has no level': { ...unpaired(), level: undefined },
+    'has a low level': { ...unpaired(), level: NEEDED_DATABASE_LEVEL - 1 },
+    'answers in the wrong shape': { level: NEEDED_DATABASE_LEVEL, me: { display_name: 'Ada' } },
+  };
+
+  afterEach(() => {
+    Object.assign(globalThis, { __DEV__: true });
+  });
+
+  it.each([
+    [true, 'update_database'],
+    [false, 'not_ready'],
+  ])('is noticed, and named when __DEV__ is %s as %s', async (isDev, error) => {
+    Object.assign(globalThis, { __DEV__: isDev });
+    for (const data of Object.values(answers)) {
+      supabase.rpc.mockResolvedValue({ data: { ok: true, data }, error: null, status: 200 });
+      expect(await getMyStatus()).toEqual({ ok: false, error });
+    }
+    supabase.rpc.mockResolvedValue(failed(404));
+    expect(await getMyStatus()).toEqual({ ok: false, error });
+  });
+
+  it('may well be newer', async () => {
+    supabase.rpc.mockResolvedValue(ok({ ...unpaired(), level: NEEDED_DATABASE_LEVEL + 1 }));
+    expect(await getMyStatus()).toMatchObject({ ok: true });
+  });
 });
 
 it.each([
   null,
   'text',
   {},
-  { ok: true },
-  { ok: true, data: { me: { display_name: 'Ada' } } },
   { ok: false, error: 'made_up' },
 ])('maps the unknown shape %j to unexpected', async (data) => {
   supabase.rpc.mockResolvedValue({ data, error: null, status: 200 });

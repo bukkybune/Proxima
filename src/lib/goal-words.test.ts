@@ -47,12 +47,12 @@ it("says the week on Home, and leaves out a side with nothing", () => {
   expect(weekWords(some, { ...some, done: 2 }, 'Tolu')).toBe('You 3 of 5, Tolu 2 of 5');
   expect(weekWords(some, nothing, 'Tolu')).toBe('You 3 of 5');
   expect(weekWords(nothing, some, 'Tolu')).toBe('Tolu 3 of 5');
-  expect(weekWords(nothing, nothing, 'Tolu')).toBe('Add a goal');
+  expect(weekWords(nothing, nothing, 'Tolu')).toBe('Add a to-do');
   const goalOnly = sideOf(goalOf('one', []));
   expect(weekWords(goalOnly, nothing, 'Tolu')).toBe('Add a to-do');
   expect(weekWords(goalOnly, null, null)).toBe('Add a to-do');
   expect(weekWords(some, null, null)).toBe('3 of 5');
-  expect(weekWords(nothing, null, null)).toBe('Add a goal');
+  expect(weekWords(nothing, null, null)).toBe('Add a to-do');
 });
 
 it('finds the one that has waited longest', () => {
