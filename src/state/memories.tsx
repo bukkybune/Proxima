@@ -10,12 +10,15 @@ import {
   type ReactNode,
 } from 'react';
 
+import { parseTimestamp } from '@/lib/dates';
 import { useForeground } from '@/state/foreground';
 import { useGoals } from '@/state/goals';
 import { MemoriesStore } from '@/state/memories-store';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSession } from '@/state/session';
 import { useSharing } from '@/state/sharing';
+import type { Memory } from '@/types/memories';
+import type { PairingStatus } from '@/types/pairing';
 
 const MemoriesContext = createContext<MemoriesStore | null>(null);
 
@@ -59,10 +62,34 @@ export function MemoriesProvider({ children }: { children: ReactNode }) {
         .join(' ')
     : null;
   useOnChange(hearts, () => store.markOld());
+  // The page can hear of something of theirs before the hearts do. If that was deleted again by the
+  // next status, the hearts never changed.
+  const lastDoubt = useRef<string | null>(null);
+  useEffect(() => {
+    const doubt = doubtOf(store.getSnapshot().entries, status?.pair?.partner);
+    // Once for each, or what stays different would load on every poll.
+    if (doubt !== null && doubt !== lastDoubt.current) store.markOld();
+    lastDoubt.current = doubt;
+  }, [status, store]);
   // A goal can be on any day.
   useOnChange(goals?.version ?? null, () => store.markOld(true));
 
   return <MemoriesContext value={store}>{children}</MemoriesContext>;
+}
+
+type Partner = NonNullable<PairingStatus['pair']>['partner'];
+
+/** What the page has as their newest, when that is not what is in their heart. */
+function doubtOf(entries: Memory[] | null, them: Partner | undefined): string | null {
+  if (!entries || !them) return null;
+  const theirs = entries.filter(({ mine }) => !mine);
+  const picture = theirs.find(({ kind }) => kind === 'picture')?.id;
+  const mood = theirs.find(({ kind }) => kind === 'mood')?.at;
+  const time = (at: string | undefined) => (at ? parseTimestamp(at) : null);
+  const isSame =
+    (!picture || picture === them.picture?.path) &&
+    (!mood || time(mood) === time(them.mood?.set_at));
+  return isSame ? null : [picture, mood, them.picture?.path, them.mood?.set_at].join(' ');
 }
 
 /** Not for the first value of all, which is no news. */
