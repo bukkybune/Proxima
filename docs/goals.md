@@ -270,7 +270,7 @@ Adding a suggestion counts as a new to-do for its owner.
 
 ## 4. App: data
 
-- **Polling does not change.** The status now has `goals_version`. When it differs from the `version` in hand, call `get_goals()`, once at a time. So a poll stays small, and the goals are sent only after a change. They are usually up to about 20 KB. In an extreme week, with the most to-dos done every day, a side can reach about 140 KB, which is accepted. Also load them after the first status, and refresh the status whenever Goals or Home gets focus.
+- **Polling is the same as before, with one addition:** someone solo who has a goal polls every 15 seconds on Home and Goals, so a new week shows. The status now has `goals_version`. When it differs from the `version` in hand, call `get_goals()`, once at a time. So a poll stays small, and the goals are sent only after a change. They are usually up to about 20 KB. In an extreme week, with the most to-dos done every day, a side can reach about 140 KB, which is accepted. Also load them after the first status, and refresh the status whenever Goals or Home gets focus.
 - Every goal function answers with fresh goals. Use them at once.
 - Goals have their own queue, one change at a time, apart from moods and pairing. If a change starts after a `get_goals` was sent, throw that answer away. Clear everything when the signed-in user changes, and drop `theirs` as soon as a status says the pair ended.
 - **`gone` and `changed`:** show the message and load the goals. **`network`:** the same as for a mood, so it counts as unresolved and polls every 15 seconds, also when solo. **A reload of the goals that failed** is unresolved too, until one works.
@@ -322,7 +322,7 @@ All in the plain form look (`FormPage`), on top of the tabs. Allowed for solo an
 
 | Route | Contents |
 | --- | --- |
-| `/goal-list?of=me` or `them` | "Your goals" or "{partner}'s goals". Each goal with its count; a tap shows it on Goals. Own ones also have "Edit", and "only you see this" while paired and not shown. At the end "New goal". |
+| `/goal-list?of=me` or `them` | "Your goals" or "{partner}'s goals". Each goal with its count; a tap shows it on Goals. Own ones also have "Edit", and "only you see this" while paired and not shown. "New goal" comes first, on the own list. |
 | `/edit-goal`, or `?id=` | "New goal" or "Edit goal". "What do you want to get done?", "Save". For a new one while paired: "{partner} will see this goal." For an existing one: "Mark as finished" and "Remove". |
 | `/edit-todo?goal=`, or `?id=` | "New to-do", "Edit to-do", or "Suggest a to-do" on their goal. "One small thing", seven day buttons under "By a day, if you like" where a second tap clears it, then "Save" or "Suggest". For an existing one: "Remove". |
 | `/did-it?id=` | "I did it". The words, "Add a picture if you like", "Take a picture", "Choose a picture", the picked one taped as on the board, "Remove the picture", and the main button "Tell {partner}". While it goes: "Sending". |
