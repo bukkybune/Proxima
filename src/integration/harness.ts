@@ -8,6 +8,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { jpeg } from '@/test/fake-supabase';
 import type { Goals, TodoAction } from '@/types/goals';
 import type { MemoriesPage, MemoriesResult } from '@/types/memories';
+import type { NotesResult } from '@/types/notes';
 import type { PairingResult } from '@/types/pairing';
 import type { StartPictureResult } from '@/types/sharing';
 
@@ -96,7 +97,7 @@ export function otherPhone() {
   });
   const call = async <Result = PairingResult,>(
     name: string,
-    args?: Record<string, string | number | null>
+    args?: Record<string, string | number | boolean | null>
   ): Promise<Result> => {
     const { data, error } = await client.rpc(name, args);
     if (error) throw new Error(error.message);
@@ -151,6 +152,24 @@ export function otherPhone() {
     },
     deletePicture: (p_id: string) =>
       call('delete_memory', { p_kind: 'picture', p_id, p_zone: 'UTC' }),
+    addNote: async (p_words: string, part: { saidBy?: string; opensOn?: string } = {}) => {
+      const status = await call('get_my_status');
+      const reply = await call<NotesResult>('add_note', {
+        p_id: randomUUID(),
+        p_words,
+        p_is_quote: part.saidBy !== undefined,
+        p_said_by: part.saidBy ?? null,
+        p_opens_on: part.opensOn ?? null,
+        p_paired_at: status.ok ? (status.data.pair?.paired_at ?? null) : null,
+      });
+      if (!reply.ok) throw new Error(reply.error);
+      return reply.data;
+    },
+    getNotes: async () => {
+      const reply = await call<NotesResult>('get_notes', { p_after: null });
+      if (!reply.ok) throw new Error(reply.error);
+      return reply.data;
+    },
     /** The picture's bytes, or null if this person may not see it. */
     see: async (path: string) => {
       const { data } = await pictures.createSignedUrl(path, 60);
