@@ -6,7 +6,11 @@ import type { PGlite } from '@electric-sql/pglite';
 
 import { QUICK_MOODS } from '../../src/types/emoji';
 import { EMOJI, NOT_EMOJI } from '../../src/types/emoji-cases';
-import type { DatabaseErrorCode, PairingResult } from '../../src/types/pairing';
+import {
+  NEEDED_DATABASE_LEVEL,
+  type DatabaseErrorCode,
+  type PairingResult,
+} from '../../src/types/pairing';
 import {
   count,
   createInvite,
@@ -31,6 +35,7 @@ import {
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/;
 const PATH = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg$/;
 const DENIED = '42501';
+const level = NEEDED_DATABASE_LEVEL;
 const goals_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const failure = (error: DatabaseErrorCode) => ({ ok: false, error });
 
@@ -202,6 +207,7 @@ describe('set_mood', () => {
         },
         pair: null,
         invite: null,
+        level,
         goals_version,
       },
     });
@@ -340,6 +346,7 @@ describe('finish_picture', () => {
         },
         pair: null,
         invite: null,
+        level,
         goals_version,
       },
     });
@@ -422,12 +429,14 @@ describe('who sees what', () => {
         me: { display_name: 'Ada', ...shown, has_history: true },
         pair: { paired_at, partner: { display_name: 'Tolu', ...nothing } },
         invite: null,
+        level,
         goals_version,
       },
       [tolu]: {
         me: { display_name: 'Tolu', ...nothing, has_history: false },
         pair: { paired_at, partner: { display_name: 'Ada', ...shown } },
         invite: null,
+        level,
         goals_version,
       },
     };

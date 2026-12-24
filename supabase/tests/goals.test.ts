@@ -43,7 +43,8 @@ import {
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/;
 const VERSION = /^[0-9a-f]{32}$/;
 const DENIED = '42501';
-const NOTHING = { done: 0, total: 0, goals: [] };
+const EMPTY = { lists: [], goals: [], reached: [], loose: { todos: [], suggestions: [] } };
+const NOTHING = { done: 0, total: 0, ...EMPTY };
 const failure = (error: DatabaseErrorCode) => ({ ok: false, error });
 
 // Starting the database can take more than the usual 5 seconds on a busy machine.
@@ -171,6 +172,7 @@ describe('exact shapes', () => {
     await didIt(ada, done);
     await checkOff(tolu, done);
     await suggestTodo(db, tolu, goal, 'nap', 2, waitingIdea);
+    const list = (await goals(ada)).mine.lists[0]!.id;
     const todos = (checkedBy: string) => [
       { id: done, words: 'laces', day: 7, state: 'done', shared: true, said_at: null, checked_by: checkedBy, proof: null },
       { id: todo, words: 'shoes', day: null, state: 'waiting', shared: true, said_at: expect.stringMatching(ISO_TIME), checked_by: null, proof: path },
@@ -179,7 +181,11 @@ describe('exact shapes', () => {
     const side = (checkedBy: string, suggestions: unknown[]) => ({
       done: 1,
       total: 3,
-      goals: [{ id: goal, title: 'run', shared: true, done: 1, total: 3, todos: todos(checkedBy), suggestions }],
+      ...EMPTY,
+      lists: [{ id: list, name: 'My goals' }],
+      goals: [
+        { id: goal, list_id: list, title: 'run', shared: true, done: 1, total: 3, todos: todos(checkedBy), suggestions },
+      ],
     });
     const version = expect.stringMatching(VERSION);
     const mine = await getGoals(db, ada);
@@ -352,8 +358,10 @@ describe('goals', () => {
     await didIt(ada, todo);
     await checkOff(tolu, todo);
     for (let i = 0; i < 2; i += 1) goalsOf(await changeGoal(db, ada, goal, 'finish'));
-    expect((await goals(ada)).mine).toEqual({ done: 1, total: 1, goals: [] });
-    expect((await goals(tolu)).theirs).toEqual({ done: 1, total: 1, goals: [] });
+    for (const side of [(await goals(ada)).mine, (await goals(tolu)).theirs!]) {
+      expect(side).toMatchObject({ done: 1, total: 1, goals: [], reached: [{ id: goal, done: 1, total: 1, suggestions: [] }] });
+      expect(side.reached[0]!.todos.map(({ id }) => id)).toEqual([todo]);
+    }
     for (const result of [
       await editGoal(db, ada, goal, 'x'),
       await changeGoal(db, ada, goal, 'show', await pairedAt(db, ada)),
@@ -685,8 +693,8 @@ describe('suggestions', () => {
     goalsOf(await suggestTodo(db, tolu, goal, 'read', null, third));
     // Three wait and ten were made today, so a new one is refused, but a change is not.
     await db.query(
-      `insert into public.suggestions (id, goal_id, from_user, pair_id, words, answered_at)
-       select gen_random_uuid(), goal_id, from_user, pair_id, 'x', now()
+      `insert into public.suggestions (id, goal_id, to_user, from_user, pair_id, words, answered_at)
+       select gen_random_uuid(), goal_id, to_user, from_user, pair_id, 'x', now()
        from public.suggestions, generate_series(1, 7) where id = $1`,
       [id],
     );
@@ -790,19 +798,15 @@ describe('suggestions', () => {
 });
 
 describe('limits', () => {
-  it('allows 5 active goals and 20 a day', async () => {
-    const ids: string[] = [];
-    for (let i = 0; i < 5; i += 1) ids.push(await newGoal(ada));
-    expect(await addGoal(db, ada, 'x')).toEqual(failure('too_many_goals'));
-    expect((await addGoal(db, tolu, 'x')).ok).toBe(true);
-    for (let made = 5; made < 20; made += 1) {
-      await changeGoal(db, ada, ids.shift()!, 'finish');
-      ids.push(await newGoal(ada));
-    }
-    await changeGoal(db, ada, ids.shift()!, 'finish');
+  it('allows 20 new goals a day, and the app from before lists fills lists named "My goals"', async () => {
+    for (let i = 0; i < 20; i += 1) await newGoal(ada);
     expect(await addGoal(db, ada, 'x')).toEqual(failure('daily_limit'));
+    expect((await addGoal(db, tolu, 'x')).ok).toBe(true);
     await db.exec("update public.goals set created_at = created_at - interval '1 day'");
-    expect((await addGoal(db, ada, 'x')).ok).toBe(true);
+    await newGoal(ada);
+    const { mine } = await goals(ada);
+    expect(mine.lists.map(({ name }) => name)).toEqual(['My goals', 'My goals', 'My goals']);
+    expect(mine.lists.map(({ id }) => mine.goals.filter((goal) => goal.list_id === id).length)).toEqual([10, 10, 1]);
   });
 
   it('does not let undo go past 10 to-dos not done', async () => {
@@ -825,9 +829,9 @@ describe('limits', () => {
     expect(await answerSuggestion(db, ada, idea, true)).toEqual(failure('too_many_todos'));
     const second = await newGoal(ada);
     await db.query(
-      `insert into public.todos (id, goal_id, words, done_at)
-       select gen_random_uuid(), $1, 'x', now() from generate_series(1, 40)`,
-      [second],
+      `insert into public.todos (id, user_id, goal_id, words, done_at)
+       select gen_random_uuid(), $2, $1, 'x', now() from generate_series(1, 40)`,
+      [second, ada],
     );
     expect(await addTodo(db, ada, second, 'x')).toEqual(failure('daily_limit'));
     await db.query('update public.todos set done_at = now() where goal_id = $1', [goal]);
@@ -1153,14 +1157,14 @@ describe('the migration on a database in use', () => {
       const statuses = async () => {
         const all: Record<string, unknown>[] = [];
         for (const id of [one, two, three]) {
-          const { goals_version, ...rest } = dataOf(await getMyStatus(old, id));
-          void goals_version;
+          const { goals_version, level, ...rest } = dataOf(await getMyStatus(old, id));
+          void [goals_version, level];
           all.push(rest);
         }
         return all;
       };
       const before = [await snapshot(), await statuses()];
-      const sql = read(join(folder, migrations[2]!));
+      const sql = migrations.slice(2).map((file) => read(join(folder, file))).join('\n');
       await expect(old.exec(`${sql}\nselect 1 / 0;`)).rejects.toMatchObject({ code: '22012' });
       expect(await count(old, "pg_class where relname = 'goals'")).toBe(0);
       expect([await snapshot(), await statuses()]).toEqual(before);
