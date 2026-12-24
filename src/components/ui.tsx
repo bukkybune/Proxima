@@ -76,6 +76,8 @@ const CUT_OUTS = {
   quiet: { fill: 'none', pen: colors.onion, color: colors.ink, height: 46, size: 21 },
   /** `main`, on onion. */
   bright: { fill: colors.white, pen: colors.pink, color: colors.ink, height: 60, size: 27 },
+  /** Small, on onion. */
+  brightTag: { fill: colors.white, pen: colors.pink, color: colors.ink, height: 46, size: 21 },
   /** Lies over other things. */
   tag: { fill: colors.white, pen: colors.onion, color: colors.ink, height: 46, size: 23 },
 } as const;
@@ -266,6 +268,7 @@ const styles = StyleSheet.create({
   wide: { marginVertical: 4, marginHorizontal: 4 },
   quiet: { marginVertical: 4, marginHorizontal: 4, paddingHorizontal: 26, alignSelf: 'flex-start' },
   bright: { marginVertical: 4, marginHorizontal: 4, minWidth: 190, alignSelf: 'center' },
+  brightTag: { paddingVertical: 6, marginRight: 4 },
   tag: { paddingVertical: 6 },
   small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },
   smallSoft: { minHeight: 46, backgroundColor: colors.pink, ...corners(14, 11, 15, 12) },

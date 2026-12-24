@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeaderScene, SHORT_HEADER, Underline } from '@/components/drawing';
-import { FIXED_TEXT, GAP, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
+import { FIXED_TEXT, GAP, HAND_LINE, colors, fonts, useBoard, useTextSize } from '@/components/theme';
 import { RoundButton, StatusBarOn } from '@/components/ui';
 
 /** Goes back, or to `fallback` when this screen was opened directly. */
@@ -29,7 +29,7 @@ type PageTitleProps = {
 /** Handwriting with a pen line under it. Shrinks to stay on one line. */
 const TITLE = 38;
 /** A longer title would run into the doodles of a form's header. */
-const ROOM_FOR_DOODLES = 16;
+const ROOM_FOR_DOODLES = 15;
 
 export function PageTitle({
   title,
@@ -71,6 +71,7 @@ type FormPageProps = {
 export function FormPage({ title, children, fallback, hasBack = true }: FormPageProps) {
   const insets = useSafeAreaInsets();
   const { at } = useBoard();
+  const textSize = useTextSize();
   const goBack = useGoBack(fallback);
   return (
     <KeyboardAvoidingView style={styles.page} behavior="padding">
@@ -83,7 +84,7 @@ export function FormPage({ title, children, fallback, hasBack = true }: FormPage
           <HeaderScene
             height={SHORT_HEADER}
             top={insets.top}
-            doodles={title.length > ROOM_FOR_DOODLES ? 'none' : 'form'}
+            doodles={title.length * textSize > ROOM_FOR_DOODLES ? 'none' : 'form'}
           />
           <View
             style={[

@@ -161,7 +161,7 @@ export function OpenEnvelope({
       <Animated.View style={[place, styles.untouched, envelope]}>
         <Drawing>
           <Path d={ENVELOPE.pocket} fill={colors.pink} />
-          <Path d={ENVELOPE.openFolds} fill="none" {...PEN} />
+          <Path d={ENVELOPE.folds} fill="none" {...PEN} />
           <Path d={ENVELOPE.edge} fill="none" {...PEN} />
         </Drawing>
         <Animated.View style={[place, hinge, front]}>

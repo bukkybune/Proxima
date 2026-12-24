@@ -172,5 +172,8 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 22 * HAND_LINE,
     textAlign: 'center',
+    alignSelf: 'center',
+    // So that the day and the time are on two lines.
+    maxWidth: 290,
   },
 });
