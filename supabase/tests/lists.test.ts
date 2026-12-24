@@ -535,7 +535,11 @@ describe('moving a to-do', () => {
     expect(findTodo(await goals(ada), id)).toMatchObject({ state: 'open', shared: seesIt, proof: null, said_at: null, day: 3 });
     for (const who of [tolu, zoe]) expect(await files(who)).toEqual([]);
     await expectHidden(zoe, ['WORDS', id]);
-    if (from !== to) expect(await count(db, 'public.proofs where todo_id is not null')).toBe(0);
+    if (from !== to) {
+      expect(await count(db, 'public.proofs where todo_id is not null')).toBe(0);
+      const { rows } = await db.query('select pair_id, said_at, from_pair_id from public.todos where id = $1', [id]);
+      expect(rows).toEqual([{ pair_id: seesIt ? now : null, said_at: null, from_pair_id: fromPair }]);
+    }
 
     // Its owner's next "I did it", or their own check, carries nothing old either.
     if (seesIt) {
