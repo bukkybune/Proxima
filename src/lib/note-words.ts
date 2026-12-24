@@ -4,17 +4,20 @@ import type { Envelope, Note } from '@/types/notes';
 
 const phoneDay = (iso: string) => dayOf(parseTimestamp(iso));
 
+/** Keeps "February 14" and "3:00 PM" from being split over two lines. */
+const hold = (text: string) => text.replace(' ', '\u00a0');
+
 /** "February 14 at 3:00 PM" or "today at 3:00 PM", on this phone's calendar and clock. */
 export function openMoment(opensAt: string, today: string): string {
   const day = phoneDay(opensAt);
-  return `${day === today ? 'today' : formatDay(day, today)} at ${formatTime(opensAt)}`;
+  return `${day === today ? 'today' : hold(formatDay(day, today))} at ${hold(formatTime(opensAt))}`;
 }
 
 /** After "until": "February 14, 3:00 PM" or "3:00 PM today". */
 export function untilMoment(opensAt: string, today: string): string {
   const day = phoneDay(opensAt);
-  const time = formatTime(opensAt);
-  return day === today ? `${time} today` : `${formatDay(day, today)}, ${time}`;
+  const time = hold(formatTime(opensAt));
+  return day === today ? `${time} today` : `${hold(formatDay(day, today))}, ${time}`;
 }
 
 /** Under the words: who and when. `name` is "You" for their own. */

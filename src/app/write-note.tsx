@@ -215,7 +215,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
         style={[styles.end, { minHeight: day ? room : 0 }]}>
         {isSealed && opensAt && !wrongTime ? (
           <AppText accessibilityLiveRegion="polite" style={styles.opens}>
-            {`It opens ${openMoment(opensAt, today)}, your time.`}
+            {`It opens ${openMoment(opensAt, today)}, your\u00a0time.`}
           </AppText>
         ) : null}
         <ErrorText code={wrongTime ?? (isOld ? null : error)} />

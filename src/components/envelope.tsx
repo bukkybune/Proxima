@@ -16,6 +16,7 @@ const HINGE = 7;
 const FLAP = 97;
 /** Between the envelope and what is written under it. */
 const CAPTION_GAP = 6;
+const CAPTION_EDGE = 26;
 const CAPTION_LINE = 22 * HAND_LINE;
 
 const PEN = {
@@ -72,7 +73,7 @@ export function EnvelopeCaption({ text }: { text: string }) {
     <Text
       {...FIXED_TEXT}
       accessibilityLiveRegion="polite"
-      style={[styles.caption, { fontSize: at(22), lineHeight: at(22 * HAND_LINE) }]}>
+      style={[styles.caption, { paddingHorizontal: at(CAPTION_EDGE), fontSize: at(22), lineHeight: at(22 * HAND_LINE) }]}>
       {text}
     </Text>
   );

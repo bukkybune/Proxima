@@ -152,16 +152,19 @@ export function otherPhone() {
     },
     deletePicture: (p_id: string) =>
       call('delete_memory', { p_kind: 'picture', p_id, p_zone: 'UTC' }),
-    addNote: async (p_words: string, part: { saidBy?: string; opensOn?: string } = {}) => {
+    /** Sealed when it has a moment to open at. */
+    addNote: async (p_words: string, part: { saidBy?: string; opensAt?: string } = {}) => {
       const status = await call('get_my_status');
-      const reply = await call<NotesResult>('add_note', {
+      const written = {
         p_id: randomUUID(),
         p_words,
         p_is_quote: part.saidBy !== undefined,
         p_said_by: part.saidBy ?? null,
-        p_opens_on: part.opensOn ?? null,
         p_paired_at: status.ok ? (status.data.pair?.paired_at ?? null) : null,
-      });
+      };
+      const reply = part.opensAt
+        ? await call<NotesResult>('seal_note', { ...written, p_opens_at: part.opensAt })
+        : await call<NotesResult>('add_note', { ...written, p_opens_on: null });
       if (!reply.ok) throw new Error(reply.error);
       return reply.data;
     },
