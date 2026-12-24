@@ -249,6 +249,26 @@ export const addNote = (
     opensOn,
     pairedAt,
   ]);
+export const sealNote = (
+  db: PGlite,
+  userId: Id,
+  words: Id,
+  opensAt: Id,
+  {
+    id = randomUUID() as Id,
+    quote = false as boolean | null,
+    saidBy = null as Id,
+    pairedAt = null as Id,
+  } = {},
+) =>
+  callNotes(db, userId, 'select public.seal_note($1, $2, $3, $4, $5, $6) as result', [
+    id,
+    words,
+    quote,
+    saidBy,
+    opensAt,
+    pairedAt,
+  ]);
 export const openNote = (db: PGlite, userId: Id, id: Id) =>
   callNotes(db, userId, 'select public.open_note($1) as result', [id]);
 export const deleteNote = (db: PGlite, userId: Id, id: Id) =>
