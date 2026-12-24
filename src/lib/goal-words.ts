@@ -51,7 +51,7 @@ export function flagLine(
   { isMine, partner }: Who,
   isReached = false
 ): string {
-  if (isReached && total === 0) return 'Nothing here this week';
+  if (isReached && total === 0) return 'All put away';
   if (isMine) {
     if (total === 0) return 'Add a small to-do for this week';
     const left = total - done;

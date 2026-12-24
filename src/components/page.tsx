@@ -20,6 +20,7 @@ type PageTitleProps = {
   title: string;
   /** On the board. */
   size?: number;
+  /** 0 for as many as it needs. */
   lines?: number;
   color?: string;
   underline?: string;

@@ -4,7 +4,7 @@ import { Alert, Share, StyleSheet } from 'react-native';
 
 import { FormPage } from '@/components/page';
 import { PaperSheet } from '@/components/paper';
-import { colors, fonts } from '@/components/theme';
+import { colors, fonts, useBoard } from '@/components/theme';
 import { Announcement, AppText, Button } from '@/components/ui';
 import { formatDateTime, parseTimestamp } from '@/lib/dates';
 import { formatInviteCode, inviteMessage } from '@/lib/invite-code';
@@ -12,7 +12,22 @@ import { usePairingStatus } from '@/state/pairing-status';
 import { useAction } from '@/state/use-action';
 import { ERROR_MESSAGES, type PairingStatus } from '@/types/pairing';
 
+const LARGEST_CODE = 42;
+/** On the board, inside the paper, without the room between the letters. */
+const ROOM_FOR_CODE = 288;
+/** How wide the widest letters of a code are, as a part of its size. The others are all narrower. */
+const WIDE: Record<string, number> = { W: 0.99, M: 0.86 };
+const NOT_WIDE = 0.76;
+const DASH = 0.41;
+
+/** As large as fits on the paper in one line, on any phone. */
+function codeSize(code: string): number {
+  const width = [...code].reduce((sum, letter) => sum + (WIDE[letter] ?? NOT_WIDE), DASH);
+  return Math.min(LARGEST_CODE, ROOM_FOR_CODE / width);
+}
+
 export default function Pair() {
+  const { at } = useBoard();
   const router = useRouter();
   const { status, createInvite } = usePairingStatus();
   const code = useAction();
@@ -62,10 +77,11 @@ export default function Pair() {
           <PaperSheet>
             <AppText
               selectable
-              adjustsFontSizeToFit
               numberOfLines={1}
+              // It always fits as it is, so it does not grow with the phone's text.
+              maxFontSizeMultiplier={1}
               accessibilityLabel={`Your code: ${invite.code.split('').join(' ')}`}
-              style={styles.code}>
+              style={[styles.code, { fontSize: at(codeSize(invite.code)) }]}>
               {formatInviteCode(invite.code)}
             </AppText>
             <AppText style={styles.until}>
@@ -85,6 +101,6 @@ export default function Pair() {
 
 const styles = StyleSheet.create({
   // Plain letters, so that none is mistaken for another.
-  code: { fontFamily: fonts.bold, fontSize: 42, lineHeight: 54, letterSpacing: 2, textAlign: 'center' },
+  code: { fontFamily: fonts.bold, lineHeight: 54, letterSpacing: 1, textAlign: 'center' },
   until: { textAlign: 'center', color: colors.inkSoft },
 });

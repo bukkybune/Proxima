@@ -40,7 +40,7 @@ function OpenList({ id, side }: { id: string; side: 'me' | 'them' }) {
   ];
   return (
     <GoalsPage hasBack title={list.name} doodles="list" note={note} error={error}>
-      <View style={[styles.body, { paddingHorizontal: at(18), paddingTop: at(18) }]}>
+      <View style={[styles.body, { paddingHorizontal: at(18), paddingTop: at(32) }]}>
         <Paper
           width={354}
           minHeight={120}
@@ -64,7 +64,7 @@ function OpenList({ id, side }: { id: string; side: 'me' | 'them' }) {
               }
               isBusy={busy}
               onOpen={() =>
-                router.push({ pathname: '/goals/goal', params: { id: goal.id, of: side } })
+                router.navigate({ pathname: '/goals/goal', params: { id: goal.id, of: side } })
               }
               minHeight={at(68)}>
               <TitleArrow color={colors.onion} />
@@ -94,7 +94,7 @@ function OpenList({ id, side }: { id: string; side: 'me' | 'them' }) {
 }
 
 const styles = StyleSheet.create({
-  body: { gap: 26 },
+  body: { gap: 36 },
   actions: { gap: GAP },
   empty: {
     paddingHorizontal: 6,

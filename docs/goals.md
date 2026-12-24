@@ -363,8 +363,8 @@ Boards in `/home/claude/design/lists/`: `ListsNotes`, `ListOpen`, `GoalOpen`, `T
 ### `/goals`
 
 - **Header:** as `ListsNotes`. Paired: the "You" and "{partner}" buttons. Solo: without them, and that much shorter. The side starts over when the pair changes.
-- **Plus,** own side only: opens the menu "A to-do", "A goal", "A list", to `/edit-todo`, `/edit-goal`, `/edit-list`. A tap anywhere else closes it, and so does Android's Back.
-- **The pink card**, when a suggestion waits, above everything: "{partner} suggested", with "for {goal}" if it has one / the words, and "by Friday" if it has a day. "Add", "No". Oldest first, one at a time.
+- **Plus,** own side only: opens the menu "A to-do", "A goal", "A list", to `/edit-todo`, `/edit-goal`, `/edit-list`. A tap anywhere else closes it, also on the Goals tab, and so does Android's Back.
+- **The pink card**, when a suggestion waits, above everything: "{partner} suggested", with "for {goal}" if it has one / the words, and "by Friday" if it has a day. "Add", "No". One at a time: first those for "just this week", then goal by goal, oldest first in each. The data has no time to compare between them. The buttons ignore taps in their first half second, so a second tap never answers the next one.
 
 **"just this week"**, one row for each loose to-do, done, waiting, open:
 
@@ -379,9 +379,9 @@ Boards in `/home/claude/design/lists/`: `ListsNotes`, `ListOpen`, `GoalOpen`, `T
 
 A tap on the words opens `/edit-todo` for an own open one, otherwise `/todo`, except someone else's open one. Empty, own side: "Something small for this week?" and the button "add a to-do". Empty, their side: "Nothing here this week".
 
-**"my lists"**, or "{partner}'s lists": the taped notes two by two, white and light pink in turn. The name takes up to 2 lines, then ends in "…". Hearts in rows of 5. A screen reader hears "{name}, 1 of 3 goals reached". Last, on the own side and while there are under 10, the dashed note "+ new list".
+**"my lists"**, or "{partner}'s lists": the taped notes two by two, white and light pink in turn. The name takes up to 2 lines, then ends in "…". Hearts in rows of 5, or "no goals yet". A screen reader hears "{name}, 1 of 3 goals reached". Last, on the own side and while there are under 10, the dashed note "+ new list".
 
-- **No lists yet:** three dashed notes with the names in `FIRST_LISTS`, then "+ new list". A tap opens `/edit-list` with that name filled in. Nothing is created until they save.
+- **No lists yet:** the line "A list holds your goals. Tap one to start.", three light taped notes with the names in `FIRST_LISTS` and a small "+" each, then the dashed "+ new list". A tap opens `/edit-list` with that name filled in. Nothing is created until they save.
 - **Their side:** only their notes. None: "No goals from {partner} yet." At the end the pink card "Got an idea for {partner}?" / "Suggest a to-do" / "Suggest", to `/edit-todo`.
 - **Guest:** the header, the empty trail drawing, "Sign in to set your goals.", "Sign in" and the link "Create an account".
 
@@ -398,7 +398,7 @@ As `ListOpen`. A goal's second line is "3 of 5 this week", "no to-dos this week"
 As `GoalOpen`: the title, "from {list}", the count, "add a to-do" on the own side, the trail, and "I reached this goal". **The trail, its rows, its buttons, the line beside the flag and the taped proof stay as built**, with one change: "Undo" is there all week for whoever checked it off, by tapping the heart, as on `/goals`.
 
 - **"I reached this goal"** becomes "You got there!", filled. A tap takes it back. Announce "You reached {goal}!". No question first, because it can be undone. Own side only; on theirs a reached goal says "{partner} got there!" in its place.
-- **Reached:** the trail shows what was done this week and the flag, with no "add a to-do".
+- **Reached:** the trail shows what was done this week and the flag, with no "add a to-do". Beside the flag, when nothing was done this week: "All put away".
 - **The title** on the own side opens `/edit-goal?id=`, and has the small pen-drawn arrow.
 - **The pink card** above the button, first that fits. Own: a suggestion for this goal; or, if it is not shown while paired, "Only you see this goal" / "Show it to {partner}?" / "Show". Theirs, not reached: "Got an idea for {partner}?".
 - "Show" first asks "Show {goal} to {partner}? They'll see its to-dos and the name of its list. You can't hide it again." with "Cancel" and "Show".
@@ -423,7 +423,7 @@ On top of the tabs, without the bottom bar. Solo and paired, not guests. New for
 - Existing and private, wherever it goes: "Only you see this."
 - Existing and shown, to a goal that is not shown: "{partner} won't see this any more."
 
-"Remove" asks "Remove {name}? This can't be undone." with "Cancel" and "Remove". After saving, answering or removing, go back, **but only if that form is still the open screen**. If what a screen is about disappears, go back to `/goals` and show the `gone` message.
+"Remove" asks "Remove {name}? This can't be undone." with "Cancel" and "Remove". After saving, answering or removing, go back, **but only if that form is still the open screen**. If what a screen is about disappears, go back to `/goals` and show the `gone` message. **If only the goal chosen for a to-do or suggestion disappears, the form stays with its words,** "no, just this week" is chosen, and the same message shows.
 
 ### Home
 

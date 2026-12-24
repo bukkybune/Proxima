@@ -145,6 +145,7 @@ it('goes from lists made alone to goals that two people share, and back', async 
   await tolu.suggest((await theirs()).goals[0].id, 'Ask for a referral');
   await advance(15_000);
   expect(screen.getByText('Tolu suggested for Get a job')).toBeTruthy();
+  await advance(1_000);
   await press('Add: Ask for a referral');
   await press('I did it: Call grandma');
   await press('Choose a picture');

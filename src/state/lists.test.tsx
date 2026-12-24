@@ -1,4 +1,4 @@
-import { act, screen } from 'expo-router/testing-library';
+import { act, screen, testRouter } from 'expo-router/testing-library';
 import { BackHandler } from 'react-native';
 
 import {
@@ -16,6 +16,7 @@ import {
   JOB,
   LIST_PAGE,
   PATH,
+  becomeSolo,
   changeGoals,
   job,
   lastSent,
@@ -114,6 +115,7 @@ describe('the lists', () => {
     await open();
     expect(screen.getByText('my lists')).toBeTruthy();
     expect(screen.getByLabelText('Later, no goals yet')).toBeTruthy();
+    expect(screen.getByText('no goals yet')).toBeTruthy();
     await press('My goals, 1 of 2 goals reached');
     expect(screen).toHavePathname('/goals/list');
     expect(screen.getByLabelText('Get a job, 1 of 3 this week')).toBeTruthy();
@@ -255,6 +257,9 @@ describe('the menu under the plus', () => {
     await press('Close');
     expect(screen.queryByLabelText('A list')).toBeNull();
     await press('Add something');
+    await press('Goals');
+    expect(screen.queryByLabelText('A list')).toBeNull();
+    await press('Add something');
     await act(async () => {
       expect(back()).toBe(true);
     });
@@ -277,9 +282,17 @@ it('answers suggestions one at a time, whatever they are for', async () => {
   expect(screen.getByText('Tolu suggested')).toBeTruthy();
   expect(screen.queryByText('Ask for a referral')).toBeNull();
   changeGoals({ mine: later });
+  await advance(500);
   await press('No: Go for a walk');
   expect(lastSent('answer_suggestion')).toEqual({ p_id: 's1', p_add: false });
   expect(screen.getByText('Tolu suggested for Get a job')).toBeTruthy();
+  // The second tap of a double tap says nothing about this one.
+  await press('No: Ask for a referral');
+  await press('Add: Ask for a referral');
+  expect(sent('answer_suggestion')).toHaveLength(1);
+  await advance(500);
+  await press('Add: Ask for a referral');
+  expect(lastSent('answer_suggestion')).toEqual({ p_id: 's2', p_add: true });
 });
 
 describe('the form of a list', () => {
@@ -465,6 +478,33 @@ describe('the form of a goal', () => {
 
 describe('the form of a to-do', () => {
   const secret = goalOf('Read more', [], { shared: false });
+
+  it.each([
+    ['a new to-do', '/edit-todo?goal=goal-Get-a-job', 'Save', 'add_week_todo'],
+    ['a suggestion', '/edit-todo?of=them&goal=goal-Save-money', 'Suggest', 'suggest_week_todo'],
+  ])('keeps the words of %s when its goal goes', async (_name, url, button, name) => {
+    await open();
+    await testRouter.push(url);
+    await type('one small thing', 'A long careful idea');
+    changeGoals({ mine: { ...sideOf(), reached: [job()] }, theirs: { ...sideOf(), reached: [money()] } });
+    await advance(15_000);
+    expect(screen).toHavePathname('/edit-todo');
+    expect(screen.getByText(ERROR_MESSAGES.gone)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'no, just this week', selected: true })).toBeTruthy();
+    await press(button);
+    expect(lastSent(name)).toMatchObject({ p_words: 'A long careful idea' });
+    expect(screen).toHavePathname('/goals');
+  });
+
+  it('closes a suggestion when the pair ends', async () => {
+    await open();
+    await testRouter.push('/edit-todo?of=them');
+    becomeSolo(sideOf(job()));
+    await advance(15_000);
+    await settle();
+    expect(screen).toHavePathname('/goals');
+    expect(screen.getByText(ERROR_MESSAGES.gone)).toBeTruthy();
+  });
 
   it('goes into this week or a goal, and says who will see it', async () => {
     changeGoals({ mine: sideOf(job(), secret) });
