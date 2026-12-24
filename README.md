@@ -8,3 +8,5 @@ A mobile app for two people to stay close. React Native (Expo), TypeScript and S
 4. `npm start`, then open the app on your phone.
 
 How it is built: [docs/contract.md](docs/contract.md).
+
+The city list in `src/data/cities.ts` is made from [GeoNames](https://www.geonames.org) data, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

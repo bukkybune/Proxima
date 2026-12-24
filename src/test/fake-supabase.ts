@@ -206,6 +206,13 @@ export function paired(): PairingStatus {
     pair: {
       paired_at: '2026-12-22T16:00:00.123456+00:00',
       partner: { display_name: 'Tolu', mood: null, picture: null },
+      home: {
+        time_zone: null,
+        has_place: false,
+        distance_km: null,
+        both_up: false,
+        countdown: null,
+      },
     },
     invite: null,
     goals_version: 'none',

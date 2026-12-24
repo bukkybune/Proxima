@@ -1,6 +1,7 @@
 // Shared contract types. Owned by the architect: see docs/contract.md before changing anything here.
 import type { GoalErrorCode } from './goals';
 import type { NoteErrorCode } from './notes';
+import type { HomeErrorCode, HomeExtras } from './home';
 import type { Mood, Picture, SharingErrorCode } from './sharing';
 
 /** Codes from the four pairing functions. `not_signed_in` can come from any function. */
@@ -15,7 +16,7 @@ export type PairingErrorCode =
   | 'too_many_attempts';
 
 /** Every code a database function can return in `error`. */
-export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode | GoalErrorCode | NoteErrorCode;
+export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode | GoalErrorCode | NoteErrorCode | HomeErrorCode;
 
 /** Codes the app produces itself, from Supabase Auth errors, form checks or a failed request. */
 export type AppErrorCode =
@@ -29,6 +30,8 @@ export type AppErrorCode =
   | 'rate_limited'
   | 'camera_not_allowed'
   | 'picture_unreadable'
+  | 'location_not_allowed'
+  | 'location_unavailable'
   | 'update_database'
   | 'not_ready'
   | 'network'
@@ -50,6 +53,7 @@ export type PairingStatus = {
   pair: {
     paired_at: string;
     partner: { display_name: string; mood: Mood | null; picture: Picture | null };
+    home: HomeExtras;
   } | null;
   /** The caller's own live code: 8 characters, no dash. null when there is none or it expired. */
   invite: { code: string; expires_at: string } | null;
@@ -98,6 +102,9 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   day_invalid: 'Pick a day from today, up to a year ahead.',
   time_passed: 'That time has passed. Pick a later one.',
   too_many_sealed: 'You have 3 sealed notes waiting. Let one open first.',
+  place_invalid: "That place can't be used. Pick another one.",
+  place_limit: 'Your place changed a lot today. Try again tomorrow.',
+  countdown_too_long: 'Use up to 24 characters.',
   invalid_credentials: 'Wrong email or password.',
   email_not_confirmed: 'Confirm your email first. Open the link we sent you, then sign in.',
   email_taken: 'That email already has an account. Sign in instead.',
@@ -108,6 +115,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   rate_limited: 'Too many tries. Wait a few minutes and try again.',
   camera_not_allowed: "Proxima can't use the camera. Turn it on in your phone's settings.",
   picture_unreadable: "That picture can't be opened. Choose a different one.",
+  location_not_allowed: "Proxima can't use your location. Turn it on in your phone's settings, or pick a city.",
+  location_unavailable: "Can't find where you are right now. Try again, or pick a city.",
   update_database: 'The app is newer than the database. Run the latest SQL file in Supabase.',
   not_ready: 'Proxima is being updated. Try again in a little while.',
   network: "Can't connect. Check your internet and try again.",

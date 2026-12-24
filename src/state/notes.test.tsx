@@ -553,7 +553,11 @@ describe('writing', () => {
     await open('/write-note');
     await type(PAPER, 'For Tolu only');
     const other = paired();
-    other.pair = { paired_at: '2026-12-24T23:00:00+00:00', partner: { ...other.pair!.partner, display_name: 'Eve' } };
+    other.pair = {
+      ...other.pair!,
+      paired_at: '2026-12-24T23:00:00+00:00',
+      partner: { ...other.pair!.partner, display_name: 'Eve' },
+    };
     supabase.rpc.mockResolvedValue(ok(other));
     await advance(15_000);
     expect(label('to Eve').props.value).toBe('');
