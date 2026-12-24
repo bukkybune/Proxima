@@ -1,33 +1,12 @@
-import { monthAfter, monthName, opensAt, sealRange, weeksOf } from '@/lib/calendar';
+import { monthAfter, monthName, sealRange, weeksOf } from '@/lib/calendar';
 
-const noonUtc = (day: string) => Date.parse(`${day}T12:00:00Z`);
-
-describe('sealRange', () => {
-  it('goes from tomorrow to the same day a year ahead', () => {
-    expect(sealRange('2026-12-24', noonUtc('2026-12-24'))).toEqual({
-      first: '2026-12-25',
-      last: '2027-12-24',
-    });
-  });
-
-  it('knows leap days', () => {
-    expect(sealRange('2027-02-28', noonUtc('2027-02-28')).last).toBe('2028-02-28');
-    expect(sealRange('2028-02-28', noonUtc('2028-02-28')).first).toBe('2028-02-29');
-    expect(sealRange('2028-02-29', noonUtc('2028-02-29')).last).toBe('2029-03-01');
-  });
-
-  it.each([
-    ['late in the evening in Nashville', '2026-12-24', '2026-12-25T05:59:00Z'],
-    ['late in the evening where it is latest', '2026-12-24', '2026-12-25T11:59:00Z'],
-    ['early in the morning where it is earliest', '2027-06-01', '2027-05-31T10:05:00Z'],
-    ['with a leap day in between', '2027-06-01', '2027-05-31T10:05:00Z'],
-  ])('only has days that the database takes: %s', (_when, today, now) => {
-    const { first, last } = sealRange(today, Date.parse(now));
-    expect(first > today).toBe(true);
-    expect(Date.parse(opensAt(first))).toBeGreaterThan(Date.parse(now));
-    const furthest = Date.parse(`${now.slice(0, 10)}T00:00:00Z`) + 366 * 86_400_000;
-    expect(Date.parse(`${last}T00:00:00Z`)).toBeLessThanOrEqual(furthest);
-  });
+it.each([
+  ['2026-12-24', '2027-12-24'],
+  ['2027-02-28', '2028-02-28'],
+  ['2028-02-29', '2029-02-28'],
+  ['2026-12-31', '2027-12-31'],
+])('can be sealed from today, %s, to the same day a year ahead', (today, last) => {
+  expect(sealRange(today)).toEqual({ first: today, last });
 });
 
 it('writes a month in weeks from Sunday', () => {

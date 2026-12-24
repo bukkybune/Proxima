@@ -12,22 +12,25 @@ export type NewNote = {
   words: string;
   isQuote: boolean;
   saidBy: string | null;
-  /** The day it opens, as `2027-02-14`, or null for one that is not sealed. */
-  opensOn: string | null;
+  /** The moment it opens, or null for one that is not sealed. */
+  opensAt: string | null;
   /** Who it is for: the pair as it was when they began to write. */
   pairedAt: string;
 };
 
 /** Sending the same `id` again changes nothing, so it is safe after a lost reply. */
-export const addNote = (note: NewNote): Promise<NotesReply> =>
-  call('add_note', isPage, {
+export function addNote(note: NewNote): Promise<NotesReply> {
+  const written = {
     p_id: note.id,
     p_words: note.words,
     p_is_quote: note.isQuote,
     p_said_by: note.saidBy,
-    p_opens_on: note.opensOn,
     p_paired_at: note.pairedAt,
-  });
+  };
+  return note.opensAt === null
+    ? call('add_note', isPage, { ...written, p_opens_on: null })
+    : call('seal_note', isPage, { ...written, p_opens_at: note.opensAt });
+}
 
 export const openNote = (id: string): Promise<NotesReply> =>
   call('open_note', isPage, { p_id: id });

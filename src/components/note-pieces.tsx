@@ -8,7 +8,7 @@ import { NotePaper } from '@/components/note-paper';
 import { colors, fonts, useBoard } from '@/components/theme';
 import { Announcement, Button, usePressStyle } from '@/components/ui';
 import { chance, vary } from '@/lib/memory-rows';
-import { noteLines, openDay, sayNote, tooEarly } from '@/lib/note-words';
+import { noteLines, openMoment, sayNote, tooEarly, untilMoment } from '@/lib/note-words';
 import { useNotes } from '@/state/notes';
 import { useToday } from '@/state/today';
 import { useAction } from '@/state/use-action';
@@ -157,12 +157,11 @@ function ClosedEnvelope({ envelope, onChoose }: { envelope: EnvelopeEntry; onCho
     const timer = setTimeout(() => setIsEarly(false), TOO_EARLY_MS);
     return () => clearTimeout(timer);
   }, [taps]);
-  const day = openDay(envelope.opens_at, today);
   return (
     <View style={[styles.center, { paddingTop: at(18), paddingBottom: at(14), gap: at(4) }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Sealed note from ${partner}, opens ${day}`}
+        accessibilityLabel={`Sealed note from ${partner}, opens ${openMoment(envelope.opens_at, today)}`}
         onPress={() => {
           onChoose(null);
           setTaps((count) => count + 1);
@@ -173,7 +172,11 @@ function ClosedEnvelope({ envelope, onChoose }: { envelope: EnvelopeEntry; onCho
         </Wiggle>
       </Pressable>
       <EnvelopeCaption
-        text={isEarly ? tooEarly(envelope, today) : `sealed by ${partner} until ${day}`}
+        text={
+          isEarly
+            ? tooEarly(envelope, today)
+            : `sealed by ${partner} until ${untilMoment(envelope.opens_at, today)}`
+        }
       />
     </View>
   );

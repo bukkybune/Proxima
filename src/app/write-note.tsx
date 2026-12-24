@@ -1,19 +1,21 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, StyleSheet } from 'react-native';
+import { Alert, Keyboard, StyleSheet, View } from 'react-native';
 
 import { Chip, Chips, Question } from '@/components/chips';
 import { NoteField } from '@/components/note-field';
 import { FormPage, useGoBack, type ScrollRef } from '@/components/page';
 import { SealCalendar } from '@/components/seal-calendar';
-import { HAND_LINE, fonts } from '@/components/theme';
+import { SealTime } from '@/components/seal-time';
+import { GAP, HAND_LINE, fonts } from '@/components/theme';
 import { AppText, Button, ErrorText } from '@/components/ui';
-import { opensAt, sealRange } from '@/lib/calendar';
-import { formatTime } from '@/lib/dates';
-import { openDay } from '@/lib/note-words';
+import { sealRange } from '@/lib/calendar';
+import { openMoment } from '@/lib/note-words';
+import { firstTime, isTooFar, momentOf } from '@/lib/seal-time';
 import { isBlank, readNote, readWords } from '@/lib/text';
 import type { NewNote } from '@/lib/notes';
+import { useHasPassed } from '@/state/has-passed';
 import { useNotes } from '@/state/notes';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useIsStill } from '@/state/reduce-motion';
@@ -56,6 +58,24 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   const range = sealRange(today);
   // A day can pass while the form is open.
   const day = picked && picked >= range.first && picked <= range.last ? picked : null;
+  const [time, setTime] = useState(0);
+  const [hasSetTime, setHasSetTime] = useState(false);
+  const moment = day ? momentOf(day, time) : null;
+  const hasPassed = useHasPassed(moment);
+  const opensAt = moment === null ? null : new Date(moment).toISOString();
+  /** What the last answer was about. Another time makes a message about the old one untrue. */
+  const [triedAt, setTriedAt] = useState<string | null>(null);
+
+  function pickDay(next: string) {
+    Keyboard.dismiss();
+    setPicked(next);
+    if (!hasSetTime) setTime(firstTime(next, today));
+  }
+
+  function changeTime(change: (time: number) => number) {
+    setTime(change);
+    setHasSetTime(true);
+  }
 
   // Made once, so trying again after a lost reply cannot send it twice.
   const [firstId] = useState(randomUUID);
@@ -106,6 +126,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
 
   function send() {
     isHere.current = visit();
+    setTriedAt(opensAt);
     void run(async () => {
       const read = readNote(words);
       if (!read.ok) return read.error;
@@ -115,7 +136,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
         words: read.text,
         isQuote,
         saidBy: name.words,
-        opensOn: isSealed ? day : null,
+        opensAt: isSealed ? opensAt : null,
         pairedAt,
       };
       const failure = await sendOnce(note);
@@ -135,7 +156,17 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   }, [isStill, picked]);
 
   const isNameTooLong = error === 'words_too_long';
-  const hasPassed = picked !== null && !day;
+  let wrongTime: ErrorCode | null = null;
+  if (picked && !day) wrongTime = 'day_invalid';
+  // While it is being sent, only the answer counts.
+  else if (moment !== null && !busy) {
+    if (hasPassed) wrongTime = 'time_passed';
+    else if (isTooFar(moment)) wrongTime = 'day_invalid';
+  }
+  const isAboutTime = error === 'time_passed' || error === 'day_invalid';
+  const isOld = isNameTooLong || (isAboutTime && triedAt !== opensAt);
+  // What is under the time keeps its room, so that nothing moves under a finger on the arrows.
+  const [room, setRoom] = useState(0);
   return (
     <FormPage
       title={isSealed ? 'Seal a note' : 'Write a note'}
@@ -166,33 +197,44 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
             day={day}
             range={range}
             today={today}
-            onChange={(next) => {
-              Keyboard.dismiss();
-              setPicked(next);
-            }}
+            onChange={pickDay}
           />
           {day ? (
-            <AppText accessibilityLiveRegion="polite" style={styles.opens}>
-              {`It opens ${openDay(opensAt(day), today)} at ${formatTime(opensAt(day))}, your time.`}
-            </AppText>
+            <>
+              <Question text="at what time?" />
+              <SealTime time={time} onChange={changeTime} />
+            </>
           ) : null}
         </>
       ) : null}
-      <ErrorText code={isNameTooLong ? null : (error ?? (hasPassed ? 'day_invalid' : null))} />
-      {isSealed && !day ? null : (
-        <Button
-          kind="main"
-          title={isSealed ? 'Seal it' : 'Send'}
-          icon={isSealed ? 'heart' : null}
-          disabled={busy}
-          onPress={send}
-        />
-      )}
+      <View
+        onLayout={({ nativeEvent }) => {
+          const { height } = nativeEvent.layout;
+          if (day) setRoom((least) => Math.max(least, height));
+        }}
+        style={[styles.end, { minHeight: day ? room : 0 }]}>
+        {isSealed && opensAt && !wrongTime ? (
+          <AppText accessibilityLiveRegion="polite" style={styles.opens}>
+            {`It opens ${openMoment(opensAt, today)}, your time.`}
+          </AppText>
+        ) : null}
+        <ErrorText code={wrongTime ?? (isOld ? null : error)} />
+        {isSealed && (!day || wrongTime) ? null : (
+          <Button
+            kind="main"
+            title={isSealed ? 'Seal it' : 'Send'}
+            icon={isSealed ? 'heart' : null}
+            disabled={busy}
+            onPress={send}
+          />
+        )}
+      </View>
     </FormPage>
   );
 }
 
 const styles = StyleSheet.create({
+  end: { gap: GAP },
   opens: {
     fontFamily: fonts.hand,
     fontSize: 22,

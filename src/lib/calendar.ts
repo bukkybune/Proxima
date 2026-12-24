@@ -7,19 +7,15 @@ const DAY_MS = 86_400_000;
 
 const dayAt = (number: number) => new Date(number * DAY_MS).toISOString().slice(0, 10);
 
-/** When a note sealed until this day opens: the same moment everywhere. */
-export const opensAt = (day: string): string => `${day}T12:00:00Z`;
-
 export type DayRange = { first: string; last: string };
 
-/** What a note can be sealed until: from tomorrow to the same day a year ahead. */
-export function sealRange(today: string, now = Date.now()): DayRange {
-  const [year, ...rest] = today.split('-');
-  // February 29 becomes March 1.
-  const nextYear = Date.UTC(Number(year) + 1, Number(rest[0]) - 1, Number(rest[1])) / DAY_MS;
-  // The database counts a year from its own day, which can still be yesterday.
-  const furthest = Math.floor(now / DAY_MS) + 366;
-  return { first: dayAt(dayNumber(today) + 1), last: dayAt(Math.min(nextYear, furthest)) };
+/** What a note can be sealed until: from today to the same day a year ahead. */
+export function sealRange(today: string): DayRange {
+  const [year, month, date] = today.split('-').map(Number);
+  const lastOfMonth = new Date(Date.UTC(year + 1, month, 0)).getUTCDate();
+  // February 29 becomes February 28.
+  const last = Date.UTC(year + 1, month - 1, Math.min(date, lastOfMonth)) / DAY_MS;
+  return { first: today, last: dayAt(last) };
 }
 
 export const monthOf = (day: string): string => day.slice(0, 7);

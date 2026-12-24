@@ -42,6 +42,13 @@ const POP: CSSAnimationProperties = {
   animationTimingFunction: 'ease-out',
 };
 
+/** The same, but hardly there. */
+const TICK: CSSAnimationProperties = {
+  animationName: { '0%': scaleTo(0.86), '60%': scaleTo(1.05), '100%': scaleTo(1) },
+  animationDuration: '0.18s',
+  animationTimingFunction: 'ease-out',
+};
+
 const WIG: CSSAnimationProperties = {
   animationName: {
     '0%': turnTo(0),
@@ -78,10 +85,16 @@ export function Beat({ children, style, late = false, isOver = false }: BeatProp
   );
 }
 
-type PopProps = BoxProps & { value: string | null; isAllowed?: boolean };
+type PopProps = BoxProps & { value: string | null; isAllowed?: boolean; isGentle?: boolean };
 
 /** Pops when `value` changes, but not when the screen opens. */
-export function PopOnChange({ children, style, value, isAllowed = true }: PopProps) {
+export function PopOnChange({
+  children,
+  style,
+  value,
+  isAllowed = true,
+  isGentle = false,
+}: PopProps) {
   const isStill = useIsStill();
   const [shown, setShown] = useState({ value, changes: 0 });
   if (shown.value !== value) setShown({ value, changes: shown.changes + 1 });
@@ -90,7 +103,7 @@ export function PopOnChange({ children, style, value, isAllowed = true }: PopPro
     <Animated.View
       key={shown.changes}
       testID="pop"
-      style={[style, !isStill && isAllowed && shown.changes > 0 && POP]}>
+      style={[style, !isStill && isAllowed && shown.changes > 0 && (isGentle ? TICK : POP)]}>
       {children}
     </Animated.View>
   );
