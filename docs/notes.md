@@ -6,15 +6,15 @@ It builds on [contract.md](contract.md) and [moods-and-pictures.md](moods-and-pi
 
 ## 1. The rules
 
-**Three things:** a note, a quote (a note with "it's a quote" chosen, and who said it if they like), and a sealed note, which opens on a day the writer picks. Text only, up to 160 characters, emojis too. A sealed note can be a quote.
+**Three things:** a note, a quote (a note with "it's a quote" chosen, and who said it if they like), and a sealed note, which opens at a day and time the writer picks. Text only, up to 160 characters, emojis too. A sealed note can be a quote.
 
 **One page** for both people, newest first.
 
 **A sealed note**
 - **Until it opens, the other person gets two things from the database: that it exists, and when it opens.** Not the words, their length, whether it is a quote, or when it was sealed. The app cannot leak what it never got.
 - The writer always reads their own.
-- **It opens at 12:00 UTC on its day, for both at once.** By then that day has begun everywhere, so nobody gets it the evening before. That is 6 or 7 AM in Nashville and 1 PM in Lagos. The database clock decides. A phone set to another day changes nothing.
-- From tomorrow up to a year ahead. At most 3 waiting from each person.
+- **The writer picks the day and the time, in their own phone's time, from today on.** It is one moment for both: each phone shows it in its own time. The database clock decides. A phone set to another time changes nothing.
+- Up to a year ahead. At most 3 waiting from each person.
 - **Its place:** before its day, where it was sealed. When it opens, on top of the page until the other person taps it. From then on, among the notes of its opening day.
 - **Whether it was opened is kept only for the one who got it.** The writer is never told: that would be a read receipt.
 
@@ -161,6 +161,7 @@ Set up like all others: `public`, `security definer`, `set search_path = ''`, `v
 | --- | --- |
 | `get_notes(p_after uuid)` | |
 | `add_note(p_id uuid, p_words text, p_is_quote boolean, p_said_by text, p_opens_on date, p_paired_at timestamptz)` | `gone`, `not_paired`, `changed`, `text_missing`, `note_too_long`, `words_too_long`, `day_invalid`, `too_many_sealed`, `daily_limit` |
+| `seal_note(p_id uuid, p_words text, p_is_quote boolean, p_said_by text, p_opens_at timestamptz, p_paired_at timestamptz)` | the same, and `time_passed` |
 | `open_note(p_id uuid)` | |
 | `delete_note(p_id uuid)` | |
 
@@ -171,7 +172,10 @@ Set up like all others: `public`, `security definer`, `set search_path = ''`, `v
 3. Not paired: `not_paired`. **Lock the row in `pairs`,** where it has not ended and `created_at` is `p_paired_at`, or `changed`. The lock puts both people's notes in one order, or a poll could miss one, and it waits for an unpair.
 4. Clean the words: 4,000 bytes before, 160 characters after. `said_by` the same with 40, only for a quote; blank is null.
 5. `p_opens_on` null is a plain note. Otherwise from today to 366 days ahead in UTC, and its 12:00 UTC still to come, or `day_invalid`. Compare the date before doing sums with it: `infinity` is a date too.
+   `add_note` keeps this for the app that is already installed. The app now sends null here and seals with `seal_note`.
 6. 3 of the caller's waiting in this pair: `too_many_sealed`. 50 written in 24 hours, deleted ones counted: `daily_limit`.
+
+**`seal_note`** (in `20261228000000_sealed_times.sql`, level 7) is the same in the same order, except for step 5: `p_opens_at` is cut to the minute. Null, infinite or more than 366 days ahead: `day_invalid`. Not after now: `time_passed`. Both functions share one private function, so the rules stay in one place.
 
 **`open_note`** sets `opened_at` once, only for the one who got it, in the current pair, on or after its moment. Anything else is a success with nothing done, so nobody can test ids. **It must not touch `changed_at`,** or the writer would see `notes_version` change.
 
@@ -197,9 +201,9 @@ The board is `/home/claude/design/NotesFun.dc.html`: paper, lines, folds, tilts,
 - **Header:** the title, "Seal one", and the round button "Write a note". Only while paired.
 - **A note:** theirs on the left on light pink, own on the right on white, slightly turned. The paper grows with the words, its lines with it. Under them "Tolu, 9:10 AM"; from yesterday on "Tolu, yesterday", "Tolu, December 21", and the year if it is not this one. One that was sealed and is open: "Tolu, sealed December 21".
 - **A quote:** a pair of large hand-drawn quotation marks in pink, one at the first word and one after the last, behind the text. If someone said it, their name under the words after a short pen line, to the right.
-- **Own, waiting:** its paper, with a small heart seal where the fold is, and "sealed until February 14" in place of the time.
+- **Own, waiting:** its paper, with a small heart seal where the fold is, and "sealed until February 14, 3:00 PM" in place of the time, or "sealed until 3:00 PM today".
 - **Own, private,** while paired: "only you see this" under the time.
-- **An envelope,** theirs: as the board, "sealed by Tolu until February 14" under it. A tap wiggles it, and the line reads "Nice try. It opens February 14." for four seconds. If that is today: "Nice try. It opens today at 1:00 PM." Dates and times from `opens_at`, in the phone's own time.
+- **An envelope,** theirs: as the board, "sealed by Tolu until February 14, 3:00 PM" under it, or "until 3:00 PM today". A tap wiggles it, and the line reads "Nice try. It opens February 14 at 3:00 PM." for four seconds, or "It opens today at 3:00 PM." Dates and times from `opens_at`, in the phone's own time.
 - **One that can be opened,** on top: the same envelope with a soft heartbeat, "from Tolu, you can open it now". A tap lifts the flap and the paper slides out in under a second. With reduce motion the paper is just there.
 - **Deleting:** a tap on an own note shows the small cut-out button "Delete" under it; a tap elsewhere hides it. It asks "Delete this note?" and, while it is shared, "It goes away for both of you.", with "Cancel" and "Delete".
 - Tilts follow from the id, so nothing jumps after a reload. Nothing scrolls by itself. Doodles never touch words.
@@ -219,7 +223,9 @@ Over the tabs, only while paired, in the paper look. "Write a note" or "Seal a n
 
 - The paper, labeled "to Tolu". From 20 characters before the limit a small number shows how many are left.
 - The chip "it's a quote". Chosen, a line "who said it? (you can skip it)" opens on the same paper.
-- **Seal:** "until which day?" and one month as a small drawn calendar: its name, a pen arrow on each side, the days in handwriting, the chosen one in a heart. Days that cannot be chosen are faint, and the arrows stop at the first and last month. No package for this. After choosing: "It opens February 14 at 6:00 AM, your time."
+- **Seal:** "until which day?" and one month as a small drawn calendar: its name, a pen arrow on each side, the days in handwriting, the chosen one in a heart. Days that cannot be chosen are faint, and the arrows stop at the first and last month. No package for this. Today can be chosen, and the last day is the same day a year ahead.
+- **The time,** once a day is chosen: "at what time?" and a small taped paper with the hour, the minutes and AM/PM in large handwriting. A pen arrow above and below the hour and the minutes; a tap on AM/PM changes it. Minutes go in fives, hours go around. No package, no system clock, no boxes. It starts at 9:00 AM; for today at the next five minutes that are at least five away. Choosing another day keeps a time the person set.
+- Under it: "It opens February 14 at 3:00 PM, your time.", or "It opens today at 3:00 PM, your time." If it is not after now: "That time has passed. Pick a later one.", and no "Seal it". It is checked again as time goes by, and by the database.
 - "Send", or "Seal it" with the heart, only once a day is chosen. Then back to Notes, at the top. If it fails, stay with everything kept. Leaving with words written asks "Throw this note away?", "Keep writing", "Throw away".
 
 ### The Notes tab
@@ -248,13 +254,13 @@ The unpair question: "You each keep the memories you made." becomes "You each ke
 - after `open_note` nothing the writer can get has changed, `notes_version` included
 - who sees what: solo, paired, unpaired, a new person, the same person again, the old account deleted, a third person; waiting, ready and opened ones each time
 - deleting: own, theirs, waiting, ready, opened, from an old pair; sending the same id again brings nothing back
-- days: yesterday, today, tomorrow, 366 and 367 ahead, `infinity`, null; the 4th waiting, and after deleting one; 50 in a day with deleted ones
+- days: yesterday, today, tomorrow, 366 and 367 ahead, `infinity`, null, for `add_note`; for `seal_note` a minute ago, this minute, the next one, 366 days ahead and just over it, `infinity`, null, a retry after its time has passed; the 4th waiting, and after deleting one; 50 in a day with deleted ones
 - order and paging: every note once, envelopes that open between two pages, equal moments, someone else's id
 - `notes_new`: a note, an envelope, one that opens, one deleted before it was seen, own ones, a new pair; next pages do not mark
 - the migration on a database in use; the changed shapes and counts: 32 public functions, still three in `private`
 - by hand on a real Postgres: both people writing, deleting and opening at once, and writing against an unpair
 
-**App:** each row and state above; both papers with one word, 160 characters and only emojis, large text, a narrow phone; the calendar's edges, a leap day, a year change, tomorrow late in the evening; an envelope tapped early, on its day before the moment, and when it can be opened; a phone clock set a year ahead opens nothing; reduce motion; `open_note` failing; the page loading only in view; the heart on the tab; late answers after an unpair or another person; a lost reply sending only once; the question when leaving; guest and solo cannot write; screen reader names. One integration test against the real migration: a note, a quote and a sealed one, nothing leaked in any reply, its day comes, opened, deleted, unpaired.
+**App:** each row and state above; both papers with one word, 160 characters and only emojis, large text, a narrow phone; the calendar's edges, a leap day, a year change, today late in the evening; the time: 11 to 12 with AM and PM, the last five minutes of a day, a time that passes while the form is open, clocks going forward and back, Chicago and Lagos; an envelope tapped early, on its day before the moment, and when it can be opened; a phone clock set a year ahead opens nothing; reduce motion; `open_note` failing; the page loading only in view; the heart on the tab; late answers after an unpair or another person; a lost reply sending only once; the question when leaving; guest and solo cannot write; screen reader names. One integration test against the real migration: a note, a quote and a sealed one, nothing leaked in any reply, its day comes, opened, deleted, unpaired.
 
 ## 8. Order of work
 

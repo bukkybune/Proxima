@@ -1,6 +1,6 @@
 // Shared contract types for Notes. Owned by the architect: see docs/notes.md.
 
-export type NoteErrorCode = 'note_too_long' | 'day_invalid' | 'too_many_sealed';
+export type NoteErrorCode = 'note_too_long' | 'day_invalid' | 'time_passed' | 'too_many_sealed';
 
 /** A paper note that can be read. */
 export type Note = {
@@ -21,13 +21,13 @@ export type Note = {
   waiting: boolean;
 };
 
-/** From the other person, before its day. This is all the database tells about it. */
+/** From the other person, before its time. This is all the database tells about it. */
 export type Envelope = { kind: 'envelope'; id: string; opens_at: string };
 
 export type NotesPage = {
   /** Differs from `notes_version` in the status: this page is out of date. */
   version: string;
-  /** Only on the first page: envelopes whose day has come and that were not opened. Always `mine: false`. */
+  /** Only on the first page: envelopes whose time has come and that were not opened. Always `mine: false`. */
   ready: Note[];
   /** In the order to draw them, newest first. */
   notes: (Note | Envelope)[];
