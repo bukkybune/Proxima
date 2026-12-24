@@ -382,7 +382,7 @@ Boards in `/home/claude/design/lists/`: `ListsNotes`, `ListOpen`, `GoalOpen`, `T
 
 - The second line of an open one takes at most two lines, then ends in "…". The goal comes last, so that is what is cut.
 - **Beside the flag**, from the side's own `done` and `total`. Own: "{n} to go and the week is yours", then "The week is yours". Theirs: "{partner} is getting started", "on the way" (also with none done but one waiting), "halfway there", "almost there", "did it all".
-- **Over 8:** 6 show, and under the flag the button "see all 14" opens the rest in place. Done ones are folded away before open ones. One that waits for the person looking always shows. What was on the screen stays when it is checked off, and a new one shows. The Goals tab, or changing sides, starts over.
+- **Over 5:** 4 show, so the lists stay in view, and under the flag the button "see all 14" opens the rest in place. Done ones are folded away before open ones. One that waits for the person looking always shows. What was on the screen stays when it is checked off, and a new one shows. The Goals tab, or changing sides, starts over.
 - A tap on the words opens `/edit-todo` for an own open one, otherwise `/todo`, except someone else's open one. Empty, own side: "Something small to start with?" and the button "add a to-do". Empty, their side: "Nothing here yet."
 
 **"my lists"**, or "{partner}'s lists": the taped notes two by two, white and light pink in turn. The name takes up to 2 lines, then ends in "…". Hearts in rows of 5, or "no goals yet". A screen reader hears "{name}, 1 of 3 goals reached". Last, on the own side and while there are under 10, the dashed note "+ new list".
