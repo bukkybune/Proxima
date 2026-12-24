@@ -243,13 +243,14 @@ describe('privacy', () => {
     "delete_memory('mood', 'x', 'UTC')",
     'get_notes(null)',
     "add_note(null, 'x', false, null, null, null)",
+    "seal_note(null, 'x', false, null, null, null)",
     'open_note(null)',
     'delete_note(null)',
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the thirty-two functions, each set up as the contract says', async () => {
+  it('exposes exactly the thirty-three functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
@@ -281,6 +282,7 @@ describe('privacy', () => {
       'remove_todo',
       'save_goal',
       'save_todo',
+      'seal_note',
       'set_mood',
       'start_picture',
       'start_proof',
