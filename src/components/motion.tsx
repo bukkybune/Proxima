@@ -64,9 +64,11 @@ function useIsMoving(): boolean {
   return !isStill && isFocused && isOpen;
 }
 
+type BeatProps = BoxProps & { late?: boolean; isOver?: boolean };
+
 /** A heartbeat. The second heart on a screen is `late`. */
-export function Beat({ children, style, late = false }: BoxProps & { late?: boolean }) {
-  const isMoving = useIsMoving();
+export function Beat({ children, style, late = false, isOver = false }: BeatProps) {
+  const isMoving = useIsMoving() && !isOver;
   return (
     <Animated.View
       testID="beat"
@@ -102,6 +104,28 @@ export function Wiggle({ children, style, count }: BoxProps & { count: number })
       {children}
     </Animated.View>
   );
+}
+
+const OPEN_MS = 900;
+
+/** From 0 to 1 when `isOpen` turns true. What is open from the start stays as it is. */
+export function useOpening(isOpen: boolean): SharedValue<number> {
+  const isStill = useIsStill();
+  const progress = useSharedValue(isOpen ? 1 : 0);
+  useEffect(() => {
+    if (!isOpen) progress.value = 0;
+    else if (isStill) progress.value = 1;
+    else {
+      progress.value = withTiming(1, {
+        duration: OPEN_MS,
+        easing: Easing.linear,
+        reduceMotion: ReduceMotion.Never,
+      });
+    }
+    // Turning motion off halfway does not matter in under a second.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, progress]);
+  return progress;
 }
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);

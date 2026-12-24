@@ -11,6 +11,19 @@ export const paperPath: Shape = (w, h) =>
 export const foldPath: Shape = (w, h) =>
   `M${w - 2} ${h - 24}L${w - 22} ${h - 22} ${w - 24} ${h - 3}Z`;
 
+/** An envelope, 266 by 158. All of these fit on each other. */
+export const ENVELOPE = {
+  body: 'M5 8C80 3 180 6 261 4 264 54 262 104 263 152 180 156 90 152 4 155 2 104 6 56 5 8Z',
+  /** The front, with its edge where the flap was. */
+  pocket:
+    'M5 8C48 44 92 80 133 104 174 78 220 42 261 4 264 54 262 104 263 152 180 156 90 152 4 155 2 104 6 56 5 8Z',
+  folds: 'M5 152C48 122 76 104 104 82M262 150C220 124 190 104 162 82',
+  /** The same two, under the edge of an open one. */
+  openFolds: 'M5 152C44 124 68 110 92 95M262 150C224 126 198 110 174 95',
+  edge: 'M6 9C48 44 92 80 133 104 174 78 220 42 261 6',
+  flap: 'M6 9C48 44 92 80 133 104 174 78 220 42 261 6 180 6 90 4 6 9Z',
+};
+
 /** The onion page of a goal that was reached. */
 export const onionPath: Shape = (w, h) =>
   `M4 5C${0.31 * w} 1 ${0.66 * w} 7 ${w - 4} 3L${w - 2} ${h - 6}` +
