@@ -366,7 +366,7 @@ Boards in `/home/claude/design/lists/`: `ListsNotes`, `ListOpen`, `GoalOpen`, `T
 - **Plus,** own side only: opens the menu "A to-do", "A goal", "A list", to `/edit-todo`, `/edit-goal`, `/edit-list`. A tap anywhere else closes it, also on the Goals tab, and so does Android's Back.
 - **The pink card**, when a suggestion waits, above everything: "{partner} suggested", with "for {goal}" if it has one / the words, and "by Friday" if it has a day. "Add", "No". One at a time: first those for "just this week", then goal by goal, oldest first in each. The data has no time to compare between them. The buttons ignore taps in their first half second, so a second tap never answers the next one.
 
-**"just this week"**, one row for each loose to-do, done, waiting, open:
+**"just this week"**, a heart trail like the one in a goal, with the flag and its line at the end (Bukky, December 24). One row for each loose to-do, done, waiting, open. An own open one has the button "I did it", or "Done" when private; its heart does the same:
 
 | Row | Heart | Second line | A tap on the heart |
 | --- | --- | --- | --- |
@@ -375,7 +375,7 @@ Boards in `/home/claude/design/lists/`: `ListsNotes`, `ListOpen`, `GoalOpen`, `T
 | Own, waiting | dashed | "waiting for {partner}" | to `/todo` |
 | Theirs, open | outline | "by Friday", or nothing | nothing: not a button |
 | Theirs, waiting | dashed | "{partner} says it's done", with the button "Check off" and the taped proof below, as on the trail | to `/todo` |
-| Done | filled, words struck through | "{partner} checked it", "you checked it" or "checked off" | the person who checked it takes that back, any time this week |
+| Done | filled | "{partner} checked it", "you checked it" or "checked off" | the person who checked it takes that back, any time this week |
 
 A tap on the words opens `/edit-todo` for an own open one, otherwise `/todo`, except someone else's open one. Empty, own side: "Something small for this week?" and the button "add a to-do". Empty, their side: "Nothing here this week".
 

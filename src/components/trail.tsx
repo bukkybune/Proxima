@@ -32,8 +32,8 @@ export type TrailRow = {
   /** The row's one button. */
   button?: { title: string; isMain?: boolean; onPress: () => void };
   onOpen?: () => void;
-  /** Makes a done heart a button that takes it back. */
-  onUndo?: () => void;
+  /** What a tap on the heart does. */
+  heart?: { label: string; onPress: () => void };
   /** The picture under a to-do that waits: undefined while it is on its way. */
   proof?: { uri: string | undefined };
 };
@@ -45,6 +45,8 @@ type TrailProps = {
   /** Makes the words beside the flag a button. */
   onEnd?: () => void;
   isBusy: boolean;
+  /** How far down the page the part with this trail starts. */
+  partTop?: number;
 };
 
 /** Where the hearts are across the board, a little uneven. The flag takes the next place. */
@@ -140,7 +142,7 @@ function TrailLine({ middles, top }: { middles: number[]; top: number }) {
 }
 
 /** Room for the finger around a heart, also on the narrowest phones. */
-const UNDO = 54;
+const TAP = 54;
 
 const EMPTY_HEIGHT = 2 * STEP;
 
@@ -173,7 +175,7 @@ const placeOf = (
 ) => ({ left: at(acrossAt(index) - 0.5 * size), top: at(middle - down * size) });
 
 /** This week's to-dos, from the first heart down to the flag. */
-export function Trail({ rows, end, onEnd, isBusy }: TrailProps) {
+export function Trail({ rows, end, onEnd, isBusy, partTop = 0 }: TrailProps) {
   const { at, scale } = useBoard();
   // Rows grow with their words, so the hearts go where the rows turn out to be.
   const [tops, setTops] = useState<Record<string, number>>({});
@@ -199,7 +201,7 @@ export function Trail({ rows, end, onEnd, isBusy }: TrailProps) {
   return (
     <View onLayout={({ nativeEvent }) => setTop(nativeEvent.layout.y)}>
       <View aria-hidden style={styles.drawing}>
-        <TrailLine middles={middles} top={top} />
+        <TrailLine middles={middles} top={partTop + top} />
         {rows.map(({ todo }, index) => (
           <PopOnChange
             key={todo.id}
@@ -236,19 +238,24 @@ export function Trail({ rows, end, onEnd, isBusy }: TrailProps) {
           {row.proof ? <Proof {...row} uri={row.proof.uri} /> : null}
         </View>
       ))}
-      {rows.map(({ todo, onUndo }, index) =>
-        onUndo ? (
+      {rows.map(({ todo, heart, button }, index) => {
+        if (!heart) return null;
+        // When the row's button does the same, a screen reader needs only the button.
+        const isExtra = button?.onPress === heart.onPress;
+        return (
           <Pressable
             key={todo.id}
+            testID={`heart-${todo.words}`}
+            accessible={!isExtra}
             accessibilityRole="button"
-            accessibilityLabel={`Undo: ${todo.words}`}
+            accessibilityLabel={isExtra ? undefined : heart.label}
             disabled={isBusy}
-            onPress={onUndo}
-            style={place(index, UNDO, 0.5)}>
-            <View style={{ width: at(UNDO), height: at(UNDO) }} />
+            onPress={heart.onPress}
+            style={place(index, TAP, 0.5)}>
+            <View style={{ width: at(TAP), height: at(TAP) }} />
           </Pressable>
-        ) : null
-      )}
+        );
+      })}
       <View
         onLayout={(event) => {
           measureRow('flag')(event);
@@ -302,7 +309,7 @@ function Words({ todo, line, onOpen }: TrailRow) {
   );
 }
 
-export function Proof({ todo, onOpen, uri }: TrailRow & { uri: string | undefined }) {
+function Proof({ todo, onOpen, uri }: TrailRow & { uri: string | undefined }) {
   const { at } = useBoard();
   const style: StyleProp<ViewStyle> = [
     styles.proof,

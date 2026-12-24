@@ -1,4 +1,4 @@
-import { act, screen, testRouter } from 'expo-router/testing-library';
+import { act, fireEvent, screen, testRouter } from 'expo-router/testing-library';
 import { BackHandler } from 'react-native';
 
 import {
@@ -62,14 +62,22 @@ describe('just this week', () => {
     changeGoals({ mine: looseOf(todoOf('Call', part)) });
     await open();
     expect(screen.getByText(line)).toBeTruthy();
-    await press(`Call, ${line}`);
+    const isOpen = part.state === undefined;
+    await press(isOpen ? `Call, to do, ${line}` : `Call, ${line}`);
     expect(screen).toHavePathname(onWords);
     await press('Back');
     if (!heart || !leadsTo) {
       expect(screen.queryByLabelText(/: Call$/)).toBeNull();
       return;
     }
-    await press(heart);
+    // On an open one the button says it, and the heart does the same.
+    if (isOpen) {
+      expect(screen.getByLabelText(heart)).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('heart-Call'));
+      await settle();
+    } else {
+      await press(heart);
+    }
     if (leadsTo.startsWith('/')) expect(screen).toHavePathname(leadsTo);
     else expect(lastSent('move_todo')).toMatchObject({ p_id: 'todo-Call', p_action: leadsTo });
   });
@@ -88,6 +96,9 @@ describe('just this week', () => {
     expect(screen.getByTestId('proof-picture')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Bike/ })).toBeNull();
     expect(screen.getByLabelText('Undo: Call mum')).toBeTruthy();
+    expect(screen.queryByTestId('heart-Bike')).toBeNull();
+    // The trail's end: one done, one waiting, one open.
+    expect(screen.getByText('Tolu is on the way')).toBeTruthy();
     await press('Check off: Water');
     expect(lastSent('move_todo')).toMatchObject({ p_id: 'todo-Water', p_action: 'check_off' });
     await press('Look at: Water');
