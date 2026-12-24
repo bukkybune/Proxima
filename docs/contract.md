@@ -7,13 +7,15 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 - **[goals.md](goals.md):** lists, goals, to-dos, suggestions and proof pictures, and what happens when the app is newer than the database.
 - **[memories.md](memories.md):** the scrapbook, deleting memories and their files.
 - **[notes.md](notes.md):** notes, quotes and sealed notes.
+- **[home-extras.md](home-extras.md):** the distance, the countdown and "you're both up".
 
 **Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
 **Built (slice 2, live):** the approved look, using the app as a guest, moods, pictures, the bottom bar, settings, the encrypted session.
 **Built (slice 3, live):** goals and weekly to-dos.
 **Built (slice 4, live):** lists of goals, to-dos without a goal, checking off goals, the paper look for forms.
 **Built (slice 5, live):** Memories.
-**Now (slice 6):** Notes.
+**Built (slice 6, live):** Notes.
+**Now (slice 7):** the small things on Home.
 **Not yet:** password reset, changing a name, deleting an account, cancelling a code without replacing it, push notifications, and everything listed as left out in moods-and-pictures.md.
 
 ## 1. Who owns which files
@@ -33,7 +35,9 @@ supabase/
   migrations/20261224000000_goals.sql                slice 3. Already run: never edit it
   migrations/20261225000000_lists.sql                slice 4. Already run: never edit it
   migrations/20261226000000_memories.sql             slice 5. Already run: never edit it
-  migrations/20261227000000_notes.sql                slice 6
+  migrations/20261227000000_notes.sql                slice 6. Already run: never edit it
+  migrations/20261228000000_sealed_times.sql         slice 6. Already run: never edit it
+  migrations/20261229000000_home_extras.sql          slice 7
   tests/auth-stub.sql, tests/storage-stub.sql        stand-ins for Supabase
   tests/db.ts                                        test helper: openDb, runAs, and one call per function
   tests/*.test.ts
@@ -43,6 +47,8 @@ src/
   types/goals.ts          goals, to-dos and suggestions (architect)
   types/memories.ts       the scrapbook's entries (architect)
   types/notes.ts          notes and envelopes (architect)
+  types/home.ts           distance, countdown, both up (architect)
+  data/cities.ts          the city list (architect)
   types/emoji.ts          the emoji rule and the six quick moods (architect)
   lib/supabase.ts         the client
   lib/secure-session.ts   encrypted storage for the session
@@ -246,8 +252,12 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `too_many_todos` | That's enough to-dos for now. Finish or remove one first. |
 | `too_many_suggestions` | Wait for an answer to your other ideas first. |
 | `note_too_long` | Use up to 160 characters. |
-| `day_invalid` | Pick a day from tomorrow, up to a year ahead. |
+| `day_invalid` | Pick a day from today, up to a year ahead. |
+| `time_passed` | That time has passed. Pick a later one. |
 | `too_many_sealed` | You have 3 sealed notes waiting. Let one open first. |
+| `place_invalid` | That place can't be used. Pick another one. |
+| `place_limit` | Your place changed a lot today. Try again tomorrow. |
+| `countdown_too_long` | Use up to 24 characters. |
 | `invalid_credentials` | Wrong email or password. |
 | `email_not_confirmed` | Confirm your email first. Open the link we sent you, then sign in. |
 | `email_taken` | That email already has an account. Sign in instead. |
@@ -258,12 +268,14 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `rate_limited` | Too many tries. Wait a few minutes and try again. |
 | `camera_not_allowed` | Proxima can't use the camera. Turn it on in your phone's settings. |
 | `picture_unreadable` | That picture can't be opened. Choose a different one. |
+| `location_not_allowed` | Proxima can't use your location. Turn it on in your phone's settings, or pick a city. |
+| `location_unavailable` | Can't find where you are right now. Try again, or pick a city. |
 | `update_database` | The app is newer than the database. Run the latest SQL file in Supabase. |
 | `not_ready` | Proxima is being updated. Try again in a little while. |
 | `network` | Can't connect. Check your internet and try again. |
 | `unexpected` | Something went wrong. Please try again. |
 
-The first 25 come from the database. The app produces the rest:
+The first 29 come from the database. The app produces the rest:
 
 | Source | Becomes |
 | --- | --- |
@@ -277,6 +289,8 @@ The first 25 come from the database. The app produces the rest:
 | Auth `over_request_rate_limit`, `over_email_send_rate_limit` | `rate_limited` |
 | Camera permission refused | `camera_not_allowed` |
 | A picture that cannot be read or shrunk | `picture_unreadable` |
+| Location refused after a tap | `location_not_allowed` |
+| Location allowed, but none found in 15 seconds | `location_unavailable` |
 | Picture upload: never got through | `network` |
 | Picture upload: refused because the token expired | refresh the session and retry once |
 | Auth or function call with status 0 (request never got through) | `network` |
@@ -312,7 +326,7 @@ A guest starts on Sign in, with no way back from it: Android's Back closes the a
 | Load failed | the saved session could not be renewed, or the first status call failed | none | message, Try again, Sign out |
 | Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email` | `/sign-in`, on top of `/home` |
 | Solo | session, `pair` is null | everyone's, `/settings`, the goal screens, `/memory`, `/pair`, `/enter-code` | `/home` |
-| Paired | session, `pair` is set | everyone's, `/settings`, the goal screens, `/memory`, `/write-note`, `/picture/them` | `/home` |
+| Paired | session, `pair` is set | everyone's, `/settings`, the goal screens, `/memory`, `/write-note`, `/distance`, `/countdown`, `/picture/them` | `/home` |
 
 **The splash screen** stays up at launch until fonts are ready and the first answer is in: no session (and Sign in is showing), the first status, or a failure. It never stays longer than 5 seconds. "Loading" is for a wait past that, and for signing in later.
 
@@ -342,6 +356,7 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 | `/goals` and the goal screens | See goals.md, section 6. |
 | `/memories`, `/memory` | See memories.md, section 5. |
 | `/notes`, `/write-note` | See notes.md, section 5. |
+| `/distance`, `/countdown` | See home-extras.md, section 7. Settings has a button to each while paired. |
 | `/mood` | "How are you?". "Any emoji", the six quick ones, "A few words", "Save", then back. |
 | `/picture/me` | Own picture, caption, "You, {time ago}", button "New picture". |
 | `/picture/them` | Their picture, mood and caption, "{partner}, {time ago}", button "Send a picture back". With no picture: "No picture yet" and "Send a picture". The buttons go to `/new-picture`. |
@@ -428,7 +443,7 @@ PGlite has one connection, so it cannot run two redeems at the same moment. Chec
 
 Nothing here is built yet. It only explains why the data has this shape.
 
-- Anything shared (nudges, distance) gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
+- Anything shared (nudges) gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
 - New tables, views and functions start closed: the first migration revokes default privileges. Views use `security_invoker`.
 - The app reaches shared data through functions that check `pair_members`, so access ends the moment a pair does.
 - Personal settings such as quiet hours hang off `profiles`.
