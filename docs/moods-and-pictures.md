@@ -353,7 +353,37 @@ With reduce motion on, all of it is still, and the badge just changes. Read the 
 
 - **Memories, Notes:** the approved background, title and underline, then one line: "Memories aren't here yet.", "Notes aren't here yet." No plus button, tabs or cards.
 - **Picture:** as `PictureFun`, without the nudges.
-- **Screens with no board** (sign up, sign in, check email, invite, enter code, mood, settings): the `GoalsFun` header with a back button and the title, on the page color. Main button as "Send a picture back", second button as the pink ones, links underlined. Fields: white, 1.5 wide onion border, label above.
+- **Forms and other screens without a board:** the paper look, below.
+
+### Paper forms
+
+The boards are `TodoEdit` and `GoalNew` in `/home/claude/design/lists/`: exact shapes, paths and colors are there. Build each piece once and use it everywhere. Their words, rules and errors do not change.
+
+| Piece | What it is |
+| --- | --- |
+| Header | The short onion header with the back button and the handwritten title, as on the boards |
+| Paper | A white sheet, slightly turned, with tape, ruled lines and a folded corner. A small handwritten label, and typing in Patrick Hand 29. It grows with the text, and the lines with it. |
+| Cut-out button | An uneven shape with a loose pen line around it. Main: ink with a pink heart. Second: pink. Quiet: only the pen line. |
+| Chip | An uneven rounded shape in Patrick Hand. White, or onion with white text when chosen. |
+| Day heart | An outlined heart with the day inside, filled when chosen |
+| Clear field | For what must be read exactly: white, straight, Figtree 17, the label above in Patrick Hand, a pen line in onion around it |
+
+| Screen | Uses |
+| --- | --- |
+| To-do, suggest, goal, list | Paper, chips, day hearts, buttons, as on the boards |
+| `/did-it`, `/todo` | The to-do's words on the paper, not typed; the proof taped as built |
+| `/mood` | The emoji large on a small paper, the six quick ones as built, "A few words" on the paper |
+| `/new-picture` | The heart as built, "Add a few words" on the paper, cut-out buttons |
+| `/pair` | The code large on the paper, in Figtree so that no letter is mistaken; cut-out buttons |
+| `/enter-code` | Clear field with wide letters, cut-out button |
+| `/sign-in`, `/sign-up`, `/check-email` | Clear fields for name, email and password, cut-out buttons. `/check-email`: its text on the paper. |
+| `/settings` | Both people on the paper, cut-out buttons for "Unpair" and "Sign out" |
+
+- **Errors** stay in Figtree, in ink, under what they are about.
+- A field that has the cursor has a thicker pen line, so it is not shown by color alone. A chosen chip or day is also said by the screen reader.
+- The drawn shapes stretch with their text and with large letters. Nothing is cut off, and nothing you can tap is under 44 by 44. Seven day hearts wrap to a second row when they no longer fit.
+- The sheet is turned by at most 1.2 degrees, and typing on it must stay sharp on Android. If it does not, turn only the drawing, not the field.
+- Nothing here moves, except the press.
 
 ## 8. Encrypted session (app)
 
