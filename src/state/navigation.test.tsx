@@ -124,17 +124,17 @@ const SOLO_ONLY = ['/pair', '/enter-code'];
 const GOAL_SCREENS = ['/edit-list', '/edit-goal'];
 
 describe.each([
-  ['a guest', null, [...EVERYONES, ...GUESTS_ONLY], [...SOLO_ONLY, ...GOAL_SCREENS, '/edit-todo', '/did-it', '/todo', '/memory', '/settings', '/picture/them']],
+  ['a guest', null, [...EVERYONES, ...GUESTS_ONLY], [...SOLO_ONLY, ...GOAL_SCREENS, '/edit-todo', '/did-it', '/todo', '/memory', '/settings', '/write-note', '/picture/them']],
   [
     'someone solo',
     unpaired(),
     [...EVERYONES, ...SOLO_ONLY, ...GOAL_SCREENS, '/settings'],
-    [...GUESTS_ONLY, '/picture/them'],
+    [...GUESTS_ONLY, '/picture/them', '/write-note'],
   ],
   [
     'someone paired',
     paired(),
-    [...EVERYONES, ...GOAL_SCREENS, '/settings', '/picture/them'],
+    [...EVERYONES, ...GOAL_SCREENS, '/settings', '/picture/them', '/write-note', '/write-note?seal=1'],
     [...GUESTS_ONLY, ...SOLO_ONLY],
   ],
 ])('%s', (_who, status, allowed, sentHome) => {

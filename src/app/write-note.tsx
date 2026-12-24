@@ -57,14 +57,18 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   // Made once, so trying again after a lost reply cannot send it twice.
   const [firstId] = useState(randomUUID);
   const tries = useRef({ id: firstId, content: '' });
-  const isDone = useRef(false);
   const [isSent, setIsSent] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
 
-  usePreventRemove(!isSent && !(isBlank(words) && isBlank(saidBy)), ({ repeat }) => {
-    if (isDone.current) return repeat();
+  const hasWords = !(isBlank(words) && isBlank(saidBy));
+  usePreventRemove(hasWords && !isSent && !isLeaving, ({ repeat }) => {
+    const leave = () => {
+      setIsLeaving(true);
+      repeat();
+    };
     Alert.alert('Throw this note away?', undefined, [
       { text: 'Keep writing', style: 'cancel' },
-      { text: 'Throw away', style: 'destructive', onPress: repeat },
+      { text: 'Throw away', style: 'destructive', onPress: leave },
     ]);
   });
 
@@ -107,10 +111,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
         pairedAt,
       };
       const failure = await sendOnce(note);
-      if (!failure) {
-        isDone.current = true;
-        setIsSent(true);
-      }
+      if (!failure) setIsSent(true);
       return failure;
     });
   }

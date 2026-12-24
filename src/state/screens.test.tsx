@@ -307,13 +307,6 @@ describe('/settings', () => {
   });
 });
 
-it('/notes shows its title and one line, and nothing made up', async () => {
-  await open('/notes', paired());
-  const shown = screen.getAllByText(/./).map((text) => text.props.children);
-  expect(shown).toEqual(['Notes', "Notes aren't here yet.", 'Home', 'Goals', 'Memories', 'Notes']);
-  expect(screen.queryAllByRole('button')).toEqual([]);
-});
-
 it('moves between tabs from the bottom bar', async () => {
   await open('/', unpaired());
   await press('Notes');
