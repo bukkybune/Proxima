@@ -58,6 +58,7 @@ function isStatus(value: unknown): value is PairingStatus {
   if (typeof value.level !== 'number' || value.level < NEEDED_DATABASE_LEVEL) return false;
   if (!isPerson(value.me)) return false;
   if (typeof value.me.has_history !== 'boolean' || !isText(value.goals_version)) return false;
+  if (!isText(value.notes_version) || typeof value.notes_new !== 'boolean') return false;
   const { pair, invite } = value;
   const pairOk =
     pair === null ||

@@ -56,6 +56,13 @@ export function formatDay(day: string, today: string): string {
   });
 }
 
+/** "9:10 AM", on this phone's clock. */
+export function formatTime(iso: string): string {
+  const options = { hour: 'numeric', minute: '2-digit' } as const;
+  // Some phones put a narrow space in it, which not every font has.
+  return new Date(parseTimestamp(iso)).toLocaleTimeString('en-US', options).replace(/\s/g, ' ');
+}
+
 export function dayLabel(day: string, today: string): string {
   const ago = dayNumber(today) - dayNumber(day);
   if (ago === 0) return 'today';
