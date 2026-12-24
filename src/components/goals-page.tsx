@@ -1,3 +1,4 @@
+import { Redirect } from 'expo-router';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +9,8 @@ import { GAP, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
 import { SCROLL_STEP, ScrolledSteps } from '@/components/trail';
 import { Announcement, AppText, ErrorText, RoundButton, StatusBarOn } from '@/components/ui';
 import { lengthOf } from '@/lib/text';
+import { useGoals } from '@/state/goals';
+import { useSession } from '@/state/session';
 import type { ErrorCode } from '@/types/pairing';
 
 /** A longer title of a goal runs into the doodles beside it. */
@@ -107,6 +110,19 @@ export function GoalsPage({
   );
 }
 
+/** Instead of a list or a goal that was opened before anything has arrived. */
+export function NoGoalsYet() {
+  const { session } = useSession();
+  const { loadError } = useGoals();
+  // Goals has what a guest can do, and a way to try again.
+  if (session.phase === 'signedOut' || loadError) return <Redirect href="/goals" />;
+  return (
+    <GoalsPage hasBack title="Goals" doodles="list">
+      <AppText style={styles.loading}>Loading</AppText>
+    </GoalsPage>
+  );
+}
+
 /** The handwriting above a part of a page. */
 export function PartTitle({ text }: { text: string }) {
   return (
@@ -124,5 +140,6 @@ const styles = StyleSheet.create({
   // The gap makes up for the empty one of the two, which takes back as much.
   message: { paddingHorizontal: 20, gap: GAP },
   hasMessage: { paddingVertical: 10 },
+  loading: { paddingTop: GAP, textAlign: 'center' },
   part: { fontFamily: fonts.hand, fontSize: 26, lineHeight: 26 * HAND_LINE },
 });
