@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GoalsPage, PartTitle } from '@/components/goals-page';
 import { Heart } from '@/components/heart';
-import { HeartRow } from '@/components/heart-row';
 import { DashedNote, ListNote, StarterNote } from '@/components/list-note';
 import { IdeaCard, SuggestionCard } from '@/components/pink-card';
 import {
@@ -17,15 +16,16 @@ import {
   fonts,
   useBoard,
 } from '@/components/theme';
-import { EmptyTrail, Proof } from '@/components/trail';
+import { EmptyTrail, Trail, type TrailRow } from '@/components/trail';
 import { AppText, Button, RoundButton, usePressStyle } from '@/components/ui';
+import { flagLine } from '@/lib/goal-words';
 import { useGoalActions } from '@/state/goal-actions';
 import { goalsIn, sideOf, useGoals, type Side } from '@/state/goals';
 import { useFreshStatus, usePairingStatus } from '@/state/pairing-status';
 import { useSession } from '@/state/session';
 import { useSharing } from '@/state/sharing';
-import { useTodoRows, type TodoRow } from '@/state/todo-rows';
-import { FIRST_LISTS, type GoalsSide } from '@/types/goals';
+import { useTodoRows } from '@/state/todo-rows';
+import { FIRST_LISTS, type GoalsSide, type Todo } from '@/types/goals';
 import { ERROR_MESSAGES } from '@/types/pairing';
 
 export default function Goals() {
@@ -101,8 +101,12 @@ function SignedInGoals() {
           />
         ) : null}
         <ThisWeek
-          rows={all.loose.todos.map((todo) => toRow(todo, null))}
+          // A new trail for each side, so every heart is measured again.
+          key={side}
+          todos={all.loose.todos}
+          toRow={(todo) => toRow(todo, null)}
           isMine={isMine}
+          partner={partner}
           isBusy={busy}
         />
         <Lists side={side} all={all} partner={partner} />
@@ -196,58 +200,46 @@ function Menu({ onClose }: { onClose: () => void }) {
   );
 }
 
-type ThisWeekProps = { rows: TodoRow[]; isMine: boolean; isBusy: boolean };
+type ThisWeekProps = {
+  todos: Todo[];
+  toRow: (todo: Todo) => TrailRow;
+  isMine: boolean;
+  partner: string | null;
+  isBusy: boolean;
+};
 
-/** To-dos without a goal. */
-function ThisWeek({ rows, isMine, isBusy }: ThisWeekProps) {
+/** To-dos without a goal, on a trail of their own. */
+function ThisWeek({ todos, toRow, isMine, partner, isBusy }: ThisWeekProps) {
   const router = useRouter();
   const { at } = useBoard();
+  const [top, setTop] = useState(0);
+  const total = todos.length;
+  const done = todos.filter(({ state }) => state === 'done').length;
   return (
-    <View style={[styles.part, { paddingHorizontal: at(20) }]}>
-      <PartTitle text="just this week" />
-      {rows.length === 0 ? (
-        <AppText style={styles.empty}>
-          {isMine ? 'Something small for this week?' : 'Nothing here this week'}
-        </AppText>
-      ) : null}
-      {rows.length === 0 && isMine ? (
-        <Button
-          title="add a to-do"
-          onPress={() => router.navigate('/edit-todo')}
-          style={styles.left}
+    <View style={styles.part} onLayout={({ nativeEvent }) => setTop(nativeEvent.layout.y)}>
+      <View style={[styles.part, { paddingHorizontal: at(20) }]}>
+        <PartTitle text="just this week" />
+        {total === 0 ? (
+          <AppText style={styles.empty}>
+            {isMine ? 'Something small for this week?' : 'Nothing here this week'}
+          </AppText>
+        ) : null}
+        {total === 0 && isMine ? (
+          <Button
+            title="add a to-do"
+            onPress={() => router.navigate('/edit-todo')}
+            style={styles.left}
+          />
+        ) : null}
+      </View>
+      {total > 0 ? (
+        <Trail
+          rows={todos.map(toRow)}
+          end={flagLine({ done, total, todos }, { isMine, partner })}
+          isBusy={isBusy}
+          partTop={top}
         />
       ) : null}
-      {rows.map(({ todo, line, heart, button, onOpen, proof }) => (
-        <View key={todo.id}>
-          <View style={styles.row}>
-            <View style={styles.rowWords}>
-              <HeartRow
-                words={todo.words}
-                line={line}
-                state={todo.state}
-                heart={heart}
-                isBusy={isBusy}
-                onOpen={onOpen}
-                minHeight={48}
-              />
-            </View>
-            {button?.isMain ? (
-              <Button
-                kind="small"
-                title={button.title}
-                label={`${button.title}: ${todo.words}`}
-                disabled={isBusy}
-                onPress={button.onPress}
-              />
-            ) : null}
-          </View>
-          {proof ? (
-            <View style={{ paddingLeft: at(48) }}>
-              <Proof todo={todo} line={line} onOpen={onOpen} uri={proof.uri} />
-            </View>
-          ) : null}
-        </View>
-      ))}
     </View>
   );
 }
@@ -381,8 +373,6 @@ const styles = StyleSheet.create({
   part: { gap: 4 },
   left: { alignSelf: 'flex-start' },
   empty: { fontFamily: fonts.hand, fontSize: 20, lineHeight: 20 * HAND_LINE, color: colors.inkSoft },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },
-  rowWords: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   notes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   menu: { position: 'absolute', gap: 12 },
   menuItem: { minWidth: 132 },

@@ -47,7 +47,7 @@ export function todoLine(todo: Todo, goal: Goal | null, { isMine, partner }: Who
 
 /** Beside the flag. */
 export function flagLine(
-  { done, total, todos }: Goal,
+  { done, total, todos }: Pick<Goal, 'done' | 'total' | 'todos'>,
   { isMine, partner }: Who,
   isReached = false
 ): string {

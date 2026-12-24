@@ -160,7 +160,7 @@ it('goes from lists made alone to goals that two people share, and back', async 
 
   // Moving a shown one keeps it shown. Moving a private one into a shown goal keeps it private.
   const wordsIn = async () => (await theirs()).goals[0].todos.map(({ words }) => words);
-  await press('Old secret, only you see this');
+  await press('Old secret, to do, only you see this');
   await press('Get a job');
   expect(screen.getByText('Only you see this.')).toBeTruthy();
   await press('Save');
