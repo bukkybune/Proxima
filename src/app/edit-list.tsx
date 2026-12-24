@@ -8,7 +8,7 @@ import { AppText, Button, ErrorText } from '@/components/ui';
 import { confirmRemove } from '@/lib/confirm';
 import { readListName } from '@/lib/text';
 import { findList, goalsIn, useGoals } from '@/state/goals';
-import { useOpenGoal } from '@/state/open-goal';
+import { useOpenList } from '@/state/open-list';
 import { useStillThere } from '@/state/still-there';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
@@ -24,7 +24,7 @@ export default function EditList() {
 function ListForm({ id, firstName }: { id?: string; firstName: string }) {
   const router = useRouter();
   const goBack = useGoBack('/goals');
-  const { openList } = useOpenGoal();
+  const openList = useOpenList();
   const { goals, store } = useGoals();
   const { busy, error, run } = useAction();
   const visit = useVisit();

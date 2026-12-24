@@ -153,7 +153,7 @@ export function findGoal(goals: Goals | null, id: string): FoundGoal | null {
   return null;
 }
 
-/** `goal` is null for a to-do that is only for this week. */
+/** `goal` is null for a to-do that is for none. */
 export type FoundTodo = { side: Side; goal: Goal | null; todo: Todo };
 
 export function findTodo(goals: Goals | null, id: string): FoundTodo | null {
@@ -168,6 +168,19 @@ export function findTodo(goals: Goals | null, id: string): FoundTodo | null {
     }
   }
   return null;
+}
+
+const ORDER = { done: 0, waiting: 1, open: 2 };
+
+/** Every to-do of a side in one list. Under a reached goal only what was done this week is left. */
+export function todosOf(side: GoalsSide) {
+  const inGoals = (goals: Goal[], isReached: boolean) =>
+    goals.flatMap((goal) => goal.todos.map((todo) => ({ todo, goal, isReached })));
+  return [
+    ...side.loose.todos.map((todo) => ({ todo, goal: null, isReached: false })),
+    ...inGoals(side.goals, false),
+    ...inGoals(side.reached, true),
+  ].sort((a, b) => ORDER[a.todo.state] - ORDER[b.todo.state]);
 }
 
 export function findList(goals: Goals | null, side: Side, id: string): List | null {

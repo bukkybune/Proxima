@@ -1,16 +1,17 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Alert, StyleSheet, View } from 'react-native';
 
-import { TitleArrow } from '@/components/drawing';
+import { RowArrow } from '@/components/drawing';
 import { GoalsPage, NoGoalsYet } from '@/components/goals-page';
 import { HeartRow } from '@/components/heart-row';
 import { Paper } from '@/components/paper';
-import { GAP, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
+import { GAP, HAND_LINE, fonts, useBoard } from '@/components/theme';
 import { AppText, Button } from '@/components/ui';
 import { goalLine } from '@/lib/goal-words';
 import { useGoalActions, useGone } from '@/state/goal-actions';
 import { findList, goalsIn, sideOf, useGoals } from '@/state/goals';
 import { useFreshStatus, usePairingStatus } from '@/state/pairing-status';
+import type { Goal } from '@/types/goals';
 
 export default function ListPage() {
   const { id = '', of } = useLocalSearchParams<{ id?: string; of?: string }>();
@@ -38,6 +39,24 @@ function OpenList({ id, side }: { id: string; side: 'me' | 'them' }) {
     ...open.map((goal) => ({ goal, isReached: false })),
     ...reached.map((goal) => ({ goal, isReached: true })),
   ];
+
+  const reach = ({ id: goalId, title }: Goal) =>
+    act(
+      () => store.changeGoal(goalId, 'finish', null),
+      () => AccessibilityInfo.announceForAccessibility(`You reached ${title}!`)
+    );
+
+  function askToReach(goal: Goal) {
+    const left = goal.todos.filter(({ state }) => state !== 'done').length;
+    if (left === 0) return reach(goal);
+    // They would be gone from the to-dos too, without a word.
+    const what = left === 1 ? 'unfinished to-do' : `${left} unfinished to-dos`;
+    Alert.alert(`You reached ${goal.title}!`, `Its ${what} will be put away.`, [
+      { text: 'Not yet', style: 'cancel' },
+      { text: 'Yes', onPress: () => reach(goal) },
+    ]);
+  }
+
   return (
     <GoalsPage hasBack title={list.name} doodles="list" note={note} error={error}>
       <View style={[styles.body, { paddingHorizontal: at(18), paddingTop: at(32) }]}>
@@ -52,22 +71,26 @@ function OpenList({ id, side }: { id: string; side: 'me' | 'them' }) {
               key={goal.id}
               words={goal.title}
               line={goalLine(goal, isReached, { isMine, partner })}
-              state={isReached ? 'done' : 'open'}
+              isDone={isReached}
               heart={
                 isMine
                   ? {
                       label: `${isReached ? 'Not reached yet' : 'I reached it'}: ${goal.title}`,
                       onPress: () =>
-                        act(() => store.changeGoal(goal.id, isReached ? 'reopen' : 'finish', null)),
+                        isReached
+                          ? act(() => store.changeGoal(goal.id, 'reopen', null))
+                          : askToReach(goal),
                     }
                   : undefined
               }
               isBusy={busy}
-              onOpen={() =>
-                router.navigate({ pathname: '/goals/goal', params: { id: goal.id, of: side } })
+              onOpen={
+                isMine
+                  ? () => router.navigate({ pathname: '/edit-goal', params: { id: goal.id } })
+                  : undefined
               }
               minHeight={at(68)}>
-              <TitleArrow color={colors.onion} />
+              {isMine ? <RowArrow /> : null}
             </HeartRow>
           ))}
           {rows.length === 0 ? (

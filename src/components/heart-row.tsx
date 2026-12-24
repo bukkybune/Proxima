@@ -9,7 +9,7 @@ import { AppText, usePressStyle } from '@/components/ui';
 type HeartRowProps = {
   words: string;
   line: string | null;
-  state: 'open' | 'waiting' | 'done';
+  isDone: boolean;
   /** Without it the heart only shows how far it is. */
   heart?: { label: string; onPress: () => void };
   isBusy: boolean;
@@ -24,22 +24,21 @@ type HeartRowProps = {
 export function HeartRow({
   words,
   line,
-  state,
+  isDone,
   heart,
   isBusy,
   onOpen,
   minHeight,
   children,
 }: HeartRowProps) {
-  const isDone = state === 'done';
   const drawing = (
-    <PopOnChange value={state} isAllowed={isDone}>
-      <CheckHeart state={state} />
+    <PopOnChange value={String(isDone)} isAllowed={isDone}>
+      <CheckHeart state={isDone ? 'done' : 'open'} />
     </PopOnChange>
   );
   const heartStyle = usePressStyle(styles.heart);
   const wordsStyle = usePressStyle(styles.words);
-  const label = [words, state === 'open' && !onOpen && 'to do', line].filter(Boolean).join(', ');
+  const label = [words, line].filter(Boolean).join(', ');
   const text = (
     <View style={styles.text}>
       <AppText style={[styles.title, isDone && styles.struck]}>{words}</AppText>

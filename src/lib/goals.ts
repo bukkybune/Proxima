@@ -57,7 +57,7 @@ export const addTodo = (
 ): Promise<GoalsReply> =>
   call('add_todo', isGoals, { p_id: id, p_goal_id: goalId, p_words: words, p_day: day });
 
-/** One without a goal, for "just this week". */
+/** One without a goal. */
 export const addWeekTodo = (
   id: string,
   { words, day }: TodoWords,
@@ -65,7 +65,7 @@ export const addWeekTodo = (
 ): Promise<GoalsReply> =>
   call('add_week_todo', isGoals, { p_id: id, p_words: words, p_day: day, p_paired_at: pairedAt });
 
-/** `goalId` is where it goes, and null is "just this week". */
+/** `goalId` is where it goes, and null is for no goal. */
 export const saveTodo = (
   id: string,
   { words, day }: TodoWords,

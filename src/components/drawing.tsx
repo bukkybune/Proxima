@@ -207,11 +207,6 @@ const HEADER_DOODLES = {
     ['heart', 328, 78, 0.8, 12],
     ['spark', 290, 84, 0.8],
   ],
-  goal: [
-    ['heart', 300, 30, 0.8, 12],
-    ['spark', 340, 52, 0.8],
-    ['spark', 276, 56, 0.7],
-  ],
   none: [],
 } satisfies Record<string, Doodle[]>;
 
@@ -370,15 +365,15 @@ export function RoundIcon({ name }: { name: RoundIconName }) {
   );
 }
 
-/** After a title or a row, for "there is more here". */
-export function TitleArrow({ color = colors.pink }: { color?: string }) {
+/** After a row, for "there is more here". */
+export function RowArrow() {
   const { at } = useBoard();
   return (
     <Svg width={at(14)} height={at(18)} viewBox="0 0 14 18">
       <Path
         d="M3.5 2.5C6 4.8 8.4 6.9 10.6 9.2C8.3 11.3 6.2 13.4 4 15.8"
         fill="none"
-        stroke={color}
+        stroke={colors.onion}
         strokeWidth={2.4}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -390,8 +385,7 @@ export function TitleArrow({ color = colors.pink }: { color?: string }) {
 const BIN =
   'M4.5 7.5c5.5-.7 11.5-.7 17 0M10 7c-.2-3.5 6-3.7 6 0M6.5 8c.3 5.5.7 9.5 1.4 14 3.4.6 6.8.6 10.2 0 .7-4.5 1.1-8.5 1.4-14M11 12l.4 6M15 12l-.4 6';
 
-/** `open` is a heart to fill, and `heart` a filled one. */
-export type ButtonIconName = 'heart' | 'open' | 'bin';
+export type ButtonIconName = 'heart' | 'bin';
 
 export function ButtonIcon({ name }: { name: ButtonIconName }) {
   if (name === 'bin') {
@@ -408,15 +402,9 @@ export function ButtonIcon({ name }: { name: ButtonIconName }) {
       </Svg>
     );
   }
-  const isOpen = name === 'open';
   return (
     <Svg width={28} height={26} viewBox="-1 -1 22 21">
-      <Path
-        d={SMALL_HEART}
-        fill={isOpen ? colors.white : colors.pink}
-        stroke={isOpen ? colors.onion : colors.pink}
-        strokeWidth={isOpen ? 1.5 : 0}
-      />
+      <Path d={SMALL_HEART} fill={colors.pink} />
     </Svg>
   );
 }

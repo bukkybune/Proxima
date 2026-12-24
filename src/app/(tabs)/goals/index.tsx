@@ -20,12 +20,12 @@ import { EmptyTrail, Trail, type TrailRow } from '@/components/trail';
 import { AppText, Button, RoundButton, usePressStyle } from '@/components/ui';
 import { flagLine } from '@/lib/goal-words';
 import { useGoalActions } from '@/state/goal-actions';
-import { goalsIn, sideOf, useGoals, type Side } from '@/state/goals';
+import { goalsIn, sideOf, todosOf, useGoals, type Side } from '@/state/goals';
 import { useFreshStatus, usePairingStatus } from '@/state/pairing-status';
 import { useSession } from '@/state/session';
 import { useSharing } from '@/state/sharing';
 import { useTodoRows } from '@/state/todo-rows';
-import { FIRST_LISTS, type GoalsSide, type Todo } from '@/types/goals';
+import { FIRST_LISTS, type GoalsSide } from '@/types/goals';
 import { ERROR_MESSAGES } from '@/types/pairing';
 
 export default function Goals() {
@@ -67,6 +67,17 @@ function SignedInGoals() {
   const { act, busy, note, error } = useGoalActions(true);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
+  // Goes up when the Goals tab is pressed, and then the page starts over.
+  const [round, setRound] = useState(0);
+  const navigation = useNavigation();
+  useEffect(
+    () =>
+      navigation.getParent()?.addListener('tabPress' as never, () => {
+        closeMenu();
+        setRound((now) => now + 1);
+      }),
+    [closeMenu, navigation]
+  );
   useFreshStatus();
   useFocusEffect(useCallback(() => closeMenu, [closeMenu]));
 
@@ -100,11 +111,11 @@ function SignedInGoals() {
             onAnswer={(add) => act(() => store.answer(asked.suggestions[0].id, add))}
           />
         ) : null}
-        <ThisWeek
+        <Todos
           // A new trail for each side, so every heart is measured again.
-          key={side}
-          todos={all.loose.todos}
-          toRow={(todo) => toRow(todo, null)}
+          key={`${side} ${round}`}
+          rows={todosOf(all).map(toRow)}
+          all={all}
           isMine={isMine}
           partner={partner}
           isBusy={busy}
@@ -160,12 +171,6 @@ function Menu({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { at } = useBoard();
   const { top } = useSafeAreaInsets();
-  const navigation = useNavigation();
-  // The bottom bar is not covered, and Goals is already showing.
-  useEffect(
-    () => navigation.getParent()?.addListener('tabPress' as never, onClose),
-    [navigation, onClose]
-  );
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
@@ -200,31 +205,51 @@ function Menu({ onClose }: { onClose: () => void }) {
   );
 }
 
-type ThisWeekProps = {
-  todos: Todo[];
-  toRow: (todo: Todo) => TrailRow;
+/** More than this would bury the lists. */
+const MOST_ROWS = 8;
+const FEWER_ROWS = 6;
+
+/** Which ones to fold away at first. Those that can wait longest: what is done goes before the rest. */
+function rowsToHide(rows: TrailRow[], isMine: boolean): string[] {
+  if (rows.length <= MOST_ROWS) return [];
+  const isForThem = ({ todo }: TrailRow) => !isMine && todo.state === 'waiting';
+  const rank = (row: TrailRow) => (isForThem(row) ? 0 : row.todo.state === 'done' ? 2 : 1);
+  return [...rows]
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(FEWER_ROWS)
+    .filter((row) => !isForThem(row))
+    .map(({ todo }) => todo.id);
+}
+
+type TodosProps = {
+  rows: TrailRow[];
+  all: GoalsSide;
   isMine: boolean;
   partner: string | null;
   isBusy: boolean;
 };
 
-/** To-dos without a goal, on a trail of their own. */
-function ThisWeek({ todos, toRow, isMine, partner, isBusy }: ThisWeekProps) {
+/** Every to-do of a side on one trail. */
+function Todos({ rows, all, isMine, partner, isBusy }: TodosProps) {
   const router = useRouter();
   const { at } = useBoard();
   const [top, setTop] = useState(0);
-  const total = todos.length;
-  const done = todos.filter(({ state }) => state === 'done').length;
+  // Chosen once: what is on the screen stays there when it is checked off, and so does its undo.
+  const [hidden, setHidden] = useState(() => rowsToHide(rows, isMine));
+  const isWaiting = ({ todo }: TrailRow) => todo.state === 'waiting';
+  const shown = rows.filter(
+    (row) => !hidden.includes(row.todo.id) || (!isMine && isWaiting(row))
+  );
   return (
     <View style={styles.part} onLayout={({ nativeEvent }) => setTop(nativeEvent.layout.y)}>
       <View style={[styles.part, { paddingHorizontal: at(20) }]}>
-        <PartTitle text="just this week" />
-        {total === 0 ? (
+        <PartTitle text={isMine ? 'my to-dos' : `${partner}'s to-dos`} />
+        {rows.length === 0 ? (
           <AppText style={styles.empty}>
-            {isMine ? 'Something small for this week?' : 'Nothing here this week'}
+            {isMine ? 'Something small to start with?' : 'Nothing here yet.'}
           </AppText>
         ) : null}
-        {total === 0 && isMine ? (
+        {rows.length === 0 && isMine ? (
           <Button
             title="add a to-do"
             onPress={() => router.navigate('/edit-todo')}
@@ -232,12 +257,20 @@ function ThisWeek({ todos, toRow, isMine, partner, isBusy }: ThisWeekProps) {
           />
         ) : null}
       </View>
-      {total > 0 ? (
+      {rows.length > 0 ? (
         <Trail
-          rows={todos.map(toRow)}
-          end={flagLine({ done, total, todos }, { isMine, partner })}
+          rows={shown}
+          end={flagLine(all, rows.some(isWaiting), { isMine, partner })}
           isBusy={isBusy}
           partTop={top}
+        />
+      ) : null}
+      {shown.length < rows.length ? (
+        <Button
+          kind="quiet"
+          title={`see all ${rows.length}`}
+          onPress={() => setHidden([])}
+          style={{ marginLeft: at(118) }}
         />
       ) : null}
     </View>

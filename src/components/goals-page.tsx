@@ -13,14 +13,9 @@ import { useGoals } from '@/state/goals';
 import { useSession } from '@/state/session';
 import type { ErrorCode } from '@/types/pairing';
 
-/** A longer title of a goal runs into the doodles beside it. */
-const ROOM_FOR_DOODLES = 13;
-
 type GoalsPageProps = {
   title: string;
-  /** Makes the title a button. */
-  titleRow?: (title: ReactNode) => ReactNode;
-  doodles: 'goals' | 'list' | 'goal';
+  doodles: 'goals' | 'list';
   hasBack?: boolean;
   /** At the end of the title's row. */
   action?: ReactNode;
@@ -37,7 +32,6 @@ type GoalsPageProps = {
 /** A page of the Goals tab: the wavy header, what scrolls, and a message at the bottom. */
 export function GoalsPage({
   title,
-  titleRow = (node) => node,
   doodles,
   hasBack = false,
   action,
@@ -56,7 +50,6 @@ export function GoalsPage({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const seen = useRef({ from: 0, height: 0, content: 0 });
   const length = lengthOf(title);
-  const isCrowded = doodles === 'goal' && length > ROOM_FOR_DOODLES;
   const size = length <= 12 ? 38 : length <= 24 ? 31 : 26;
   return (
     <View style={styles.page}>
@@ -84,7 +77,7 @@ export function GoalsPage({
             scroll.current?.scrollToEnd({ animated: false });
           }
         }}>
-        <HeaderScene height={height} top={top} doodles={isCrowded ? 'none' : doodles} />
+        <HeaderScene height={height} top={top} doodles={doodles} />
         <View
           onLayout={({ nativeEvent }) => setHeight((nativeEvent.layout.height - top) / scale)}
           style={{ minHeight: top + at(124), paddingTop: top + at(15), paddingBottom: at(27) }}>
@@ -93,7 +86,7 @@ export function GoalsPage({
               <RoundButton icon="back" label="Back" onPress={goBack} style={{ marginTop: at(5) }} />
             ) : null}
             <View style={[styles.title, { marginTop: at((38 - size) * 0.7) }]}>
-              {titleRow(<PageTitle title={title} size={size} lines={hasBack ? 0 : 1} />)}
+              <PageTitle title={title} size={size} lines={hasBack ? 0 : 1} />
             </View>
             {action}
           </View>
@@ -110,7 +103,7 @@ export function GoalsPage({
   );
 }
 
-/** Instead of a list or a goal that was opened before anything has arrived. */
+/** Instead of a list that was opened before anything has arrived. */
 export function NoGoalsYet() {
   const { session } = useSession();
   const { loadError } = useGoals();

@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { Alert } from 'react-native';
 
 import { Chip, Chips, Question } from '@/components/chips';
 import { FormPage, useGoBack } from '@/components/page';
@@ -9,12 +10,12 @@ import { AppText, Button, ErrorText } from '@/components/ui';
 import { confirmRemove } from '@/lib/confirm';
 import { readGoalText, readListName } from '@/lib/text';
 import { findGoal, findList, useGoals } from '@/state/goals';
-import { useOpenGoal } from '@/state/open-goal';
+import { useOpenList } from '@/state/open-list';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useStillThere } from '@/state/still-there';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
-import { FIRST_LISTS } from '@/types/goals';
+import { FIRST_LISTS, type Goal } from '@/types/goals';
 import type { ErrorCode } from '@/types/pairing';
 
 export default function EditGoal() {
@@ -27,7 +28,7 @@ export default function EditGoal() {
 
 function GoalForm({ id, inList }: { id?: string; inList?: string }) {
   const goBack = useGoBack('/goals');
-  const { openGoal, openList } = useOpenGoal();
+  const openList = useOpenList();
   const { status } = usePairingStatus();
   const { goals, store } = useGoals();
   const { busy, error, run } = useAction();
@@ -52,6 +53,7 @@ function GoalForm({ id, inList }: { id?: string; inList?: string }) {
 
   const pair = status?.pair ?? null;
   const partner = pair?.partner.display_name;
+  const isPrivate = Boolean(partner && goal && !goal.shared && !found?.isReached);
   let news: string | null = null;
   if (partner && !id) news = `${partner} will see this goal and the name of its list.`;
   else if (partner && goal?.shared && (isNewList || listId !== goal.list_id)) {
@@ -91,7 +93,7 @@ function GoalForm({ id, inList }: { id?: string; inList?: string }) {
       const failure = await saveGoal(read.text, target);
       if (failure || !isHere()) return failure;
       if (id && target === goal?.list_id) goBack();
-      else openGoal(id ?? newId, target);
+      else openList(target);
       return null;
     });
   }
@@ -104,6 +106,24 @@ function GoalForm({ id, inList }: { id?: string; inList?: string }) {
       if (!failure && isHere()) openList(goal!.list_id);
       return failure;
     });
+  }
+
+  function askToShow() {
+    const show = () =>
+      void run(() => store.changeGoal(id!, 'show', pair?.paired_at ?? null));
+    Alert.alert(
+      `Show ${goal?.title} to ${partner}?`,
+      "They'll also see its to-dos and the name of its list. You can't hide it again.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Show', onPress: show },
+      ]
+    );
+  }
+
+  function askToRemove({ title: name, todos }: Goal) {
+    const what = todos.length === 1 ? 'to-do goes' : `${todos.length} to-dos go`;
+    confirmRemove(name, remove, todos.length > 0 ? `Its ${what} with it. ` : '');
   }
 
   return (
@@ -162,6 +182,17 @@ function GoalForm({ id, inList }: { id?: string; inList?: string }) {
       ) : (
         <Button kind="quiet" title="start a new list" onPress={() => setIsNewList(true)} />
       )}
+      {isPrivate ? (
+        <>
+          <AppText>Only you see this goal.</AppText>
+          <Button
+            kind="quiet"
+            title={`Show it to ${partner}?`}
+            disabled={busy}
+            onPress={askToShow}
+          />
+        </>
+      ) : null}
       {news ? <AppText accessibilityLiveRegion="polite">{news}</AppText> : null}
       <ErrorText code={error} />
       <Button kind="main" title="Save" disabled={busy} onPress={save} />
@@ -170,7 +201,7 @@ function GoalForm({ id, inList }: { id?: string; inList?: string }) {
           title="Remove"
           icon="bin"
           disabled={busy}
-          onPress={() => confirmRemove(goal.title, remove)}
+          onPress={() => askToRemove(goal)}
         />
       ) : null}
     </FormPage>
