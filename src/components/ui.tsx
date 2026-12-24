@@ -76,6 +76,8 @@ const CUT_OUTS = {
   reached: { fill: colors.onion, pen: colors.onion, color: colors.white, height: 64, size: 26 },
   /** Only the pen line. */
   quiet: { fill: 'none', pen: colors.onion, color: colors.ink, height: 46, size: 21 },
+  /** Lies over other things. */
+  tag: { fill: colors.white, pen: colors.onion, color: colors.ink, height: 46, size: 23 },
   /** On onion. */
   paper: { fill: colors.white, pen: colors.pink, color: colors.ink, height: 44, size: 21 },
 } as const;
@@ -267,6 +269,7 @@ const styles = StyleSheet.create({
   wide: { marginVertical: 4, marginHorizontal: 4 },
   reached: { marginVertical: 4, marginHorizontal: 4 },
   quiet: { marginVertical: 4, marginHorizontal: 4, paddingHorizontal: 26, alignSelf: 'flex-start' },
+  tag: { paddingVertical: 6 },
   paper: { paddingVertical: 6 },
   small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },
   smallSoft: { minHeight: 46, backgroundColor: colors.pink, ...corners(14, 11, 15, 12) },

@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoalsPage, PartTitle } from '@/components/goals-page';
 import { Heart } from '@/components/heart';
 import { HeartRow } from '@/components/heart-row';
-import { DashedNote, ListNote } from '@/components/list-note';
+import { DashedNote, ListNote, StarterNote } from '@/components/list-note';
 import { IdeaCard, SuggestionCard } from '@/components/pink-card';
 import {
   FIXED_TEXT,
@@ -52,6 +52,10 @@ function GuestGoals() {
   );
 }
 
+/** The air on the board: under the header, and from the last to-do to the lists. */
+const UNDER_HEADER = 15;
+const BETWEEN_PARTS = 43;
+
 /** More than this, and the server says no. */
 const MOST_LISTS = 10;
 
@@ -62,8 +66,9 @@ function SignedInGoals() {
   const { goals, loadError, side, setSide, store } = useGoals();
   const { act, busy, note, error } = useGoalActions(true);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setIsMenuOpen(false), []);
   useFreshStatus();
-  useFocusEffect(useCallback(() => () => setIsMenuOpen(false), []));
+  useFocusEffect(useCallback(() => closeMenu, [closeMenu]));
 
   const partner = status?.pair?.partner.display_name ?? null;
   const isMine = side === 'me';
@@ -130,8 +135,10 @@ function SignedInGoals() {
       header={
         partner ? <Switch partner={partner} side={side} onChange={setSide} /> : null
       }
-      overlay={isMenuOpen ? <Menu onClose={() => setIsMenuOpen(false)} /> : null}>
-      <View aria-hidden={isMenuOpen} style={styles.body}>
+      overlay={isMenuOpen ? <Menu onClose={closeMenu} /> : null}>
+      <View
+        aria-hidden={isMenuOpen}
+        style={{ gap: at(BETWEEN_PARTS), paddingTop: at(UNDER_HEADER) }}>
         {body}
       </View>
     </GoalsPage>
@@ -149,6 +156,12 @@ function Menu({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { at } = useBoard();
   const { top } = useSafeAreaInsets();
+  const navigation = useNavigation();
+  // The bottom bar is not covered, and Goals is already showing.
+  useEffect(
+    () => navigation.getParent()?.addListener('tabPress' as never, onClose),
+    [navigation, onClose]
+  );
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
@@ -168,7 +181,7 @@ function Menu({ onClose }: { onClose: () => void }) {
         {MENU.map(({ title, to, turn }) => (
           <View key={to} style={{ transform: [{ rotate: `${turn}deg` }] }}>
             <Button
-              kind="paper"
+              kind="tag"
               title={title}
               onPress={() => {
                 onClose();
@@ -249,6 +262,9 @@ function Lists({ side, all, partner }: ListsProps) {
   return (
     <View style={[styles.part, { paddingHorizontal: at(20) }]}>
       <PartTitle text={isMine ? 'my lists' : `${partner}'s lists`} />
+      {isMine && lists.length === 0 ? (
+        <AppText style={styles.empty}>A list holds your goals. Tap one to start.</AppText>
+      ) : null}
       <View style={[styles.notes, { rowGap: at(26), paddingTop: at(16) }]}>
         {lists.map(({ id, name }, index) => {
           const { open, reached } = goalsIn(all, id);
@@ -266,11 +282,11 @@ function Lists({ side, all, partner }: ListsProps) {
           );
         })}
         {isMine && lists.length === 0
-          ? FIRST_LISTS.map((name) => (
-              <DashedNote
+          ? FIRST_LISTS.map((name, index) => (
+              <StarterNote
                 key={name}
-                title={name}
-                label={`New list: ${name}`}
+                name={name}
+                index={index}
                 onPress={() => router.navigate({ pathname: '/edit-list', params: { name } })}
               />
             ))
@@ -362,7 +378,6 @@ function Lone({ text, children }: { text: string; children?: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  body: { gap: 18 },
   part: { gap: 4 },
   left: { alignSelf: 'flex-start' },
   empty: { fontFamily: fonts.hand, fontSize: 20, lineHeight: 20 * HAND_LINE, color: colors.inkSoft },

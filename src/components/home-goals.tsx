@@ -1,10 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Strike } from '@/components/drawing';
+import { SettledButton } from '@/components/settled-button';
 import { colors, fonts } from '@/components/theme';
-import { AppText, Button, usePressStyle } from '@/components/ui';
+import { AppText, usePressStyle } from '@/components/ui';
 import { longestWaiting, weekWords } from '@/lib/goal-words';
 import { useGoals } from '@/state/goals';
 import { usePairingStatus } from '@/state/pairing-status';
@@ -61,6 +62,7 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
           isStruck={kept !== null}
           onPress={() => router.navigate({ pathname: '/todo', params: { id: todo.id } })}>
           <SettledButton
+            kind="small"
             key={`${todo.id} ${kept !== null}`}
             title={kept ? 'Undo' : 'Check off'}
             label={`${kept ? 'Undo' : 'Check off'}: ${todo.words}`}
@@ -76,27 +78,6 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
         onPress={() => router.navigate('/goals')}
       />
     </>
-  );
-}
-
-const SETTLED_MS = 500;
-
-type SettledButtonProps = { title: string; label: string; disabled: boolean; onPress: () => void };
-
-/** Another button can turn into this one under a finger. So it does nothing until it has been seen. */
-function SettledButton({ onPress, ...props }: SettledButtonProps) {
-  const shownAt = useRef(Infinity);
-  useEffect(() => {
-    shownAt.current = Date.now();
-  }, []);
-  return (
-    <Button
-      kind="small"
-      {...props}
-      onPress={() => {
-        if (Date.now() - shownAt.current >= SETTLED_MS) onPress();
-      }}
-    />
   );
 }
 

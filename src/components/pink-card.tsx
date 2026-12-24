@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { SettledButton } from '@/components/settled-button';
 import { colors, corners, fonts, useBoard } from '@/components/theme';
 import { AppText, Button } from '@/components/ui';
 import { dayWords } from '@/lib/goal-words';
@@ -34,7 +35,7 @@ type SuggestionCardProps = {
 
 export function SuggestionCard({
   partner,
-  suggestion: { words, day },
+  suggestion: { id, words, day },
   goalTitle,
   isBusy,
   onAnswer,
@@ -44,7 +45,9 @@ export function SuggestionCard({
       line={`${partner} suggested${goalTitle ? ` for ${goalTitle}` : ''}`}
       words={words}
       day={dayWords(day)}>
-      <Button
+      {/* The next suggestion comes in the same place, where a second tap would answer it. */}
+      <SettledButton
+        key={`add ${id}`}
         kind="small"
         title="Add"
         label={`Add: ${words}`}
@@ -52,7 +55,8 @@ export function SuggestionCard({
         onPress={() => onAnswer(true)}
         style={styles.button}
       />
-      <Button
+      <SettledButton
+        key={`no ${id}`}
         kind="white"
         title="No"
         label={`No: ${words}`}

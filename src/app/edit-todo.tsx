@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Chip, Chips, Question } from '@/components/chips';
 import { DayPicker } from '@/components/day-picker';
@@ -55,22 +55,24 @@ function TodoForm({ id, inGoal, side }: TodoFormProps) {
   const [place, setPlace] = useState(found?.goal?.id ?? inGoal ?? THIS_WEEK);
   // One for each place, because a suggestion cannot move. Kept, so that trying again after a lost
   // reply cannot add it twice.
-  const [newIds, setNewIds] = useState<Record<string, string>>(() => ({
-    [isSuggestion ? String(place) : '']: randomUUID(),
-  }));
-  const idKey = isSuggestion ? String(place) : '';
-  const newId = newIds[idKey];
+  const newIds = useRef<Record<string, string>>({});
 
   const places = sideOf(goals, side)?.goals ?? [];
   const target = places.find((one) => one.id === place) ?? null;
-  const isPlaceThere = place === THIS_WEEK || target !== null;
-  const isThere = (id ? todo?.state === 'open' : sideOf(goals, side) !== null) && isPlaceThere;
-  const closing = useStillThere(isThere, todo && isPlaceThere ? 'changed' : 'gone');
+  const isThere = id ? todo?.state === 'open' : sideOf(goals, side) !== null;
+  const closing = useStillThere(isThere, todo ? 'changed' : 'gone');
+
+  // The goal went while they were writing. Their words stay, and go to this week unless they choose
+  // again.
+  const [hasLostPlace, setHasLostPlace] = useState(false);
+  if (isThere && place !== THIS_WEEK && !target) {
+    setPlace(THIS_WEEK);
+    setHasLostPlace(true);
+  }
 
   function choose(next: string | null) {
     setPlace(next);
-    const key = String(next);
-    if (isSuggestion) setNewIds((now) => (now[key] ? now : { ...now, [key]: randomUUID() }));
+    setHasLostPlace(false);
   }
 
   let news: string | null = null;
@@ -83,10 +85,12 @@ function TodoForm({ id, inGoal, side }: TodoFormProps) {
 
   function save() {
     const isHere = visit();
+    setHasLostPlace(false);
     void run(async () => {
       const read = readGoalText(words);
       if (!read.ok) return read.error;
       const written = { words: read.text, day };
+      const newId = (newIds.current[isSuggestion ? String(place) : ''] ??= randomUUID());
       if (isSuggestion) {
         // With the same id, the newest words replace the ones of an earlier try.
         const failure = await store.suggest(newId, written, place, pairedAt);
@@ -148,7 +152,7 @@ function TodoForm({ id, inGoal, side }: TodoFormProps) {
         ))}
       </Chips>
       {news ? <AppText accessibilityLiveRegion="polite">{news}</AppText> : null}
-      <ErrorText code={error} />
+      <ErrorText code={error ?? (hasLostPlace ? 'gone' : null)} />
       <Button
         kind="main"
         title={isSuggestion ? 'Suggest' : 'Save'}

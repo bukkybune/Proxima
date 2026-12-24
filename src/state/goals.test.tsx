@@ -233,6 +233,7 @@ describe('a goal', () => {
     expect(screen.getByText('by Friday')).toBeTruthy();
     changeGoals({ mine: sideOf(goalOf('Get a job', [])) });
     server.replies.answer_suggestion = [refused('gone')];
+    await advance(500);
     await press('Add: Ask for a referral');
     expect(lastSent('answer_suggestion')).toEqual({ p_id: 's1', p_add: true });
     expect(screen.getByText(ERROR_MESSAGES.gone)).toBeTruthy();
@@ -250,7 +251,7 @@ describe('a goal', () => {
     expect(announce).toHaveBeenCalledWith('You reached Get a job!');
     expect(screen.getByRole('button', { name: 'You got there!', selected: true })).toBeTruthy();
     expect(screen.queryByLabelText('add a to-do')).toBeNull();
-    expect(screen.getByText('Nothing here this week')).toBeTruthy();
+    expect(screen.getByText('All put away')).toBeTruthy();
     changeGoals({ mine: sideOf(job()) });
     await press('You got there!');
     expect(lastSent('change_goal')).toMatchObject({ p_action: 'reopen' });
@@ -387,7 +388,6 @@ describe('the forms', () => {
     ['/edit-goal?id=goal-Get-a-job'],
     ['/edit-list?id=list-my-goals'],
     ['/edit-todo?id=todo-Message-a-recruiter'],
-    ['/edit-todo?goal=goal-Get-a-job'],
     ['/did-it?id=todo-Message-a-recruiter'],
     ['/todo?id=todo-Send-it'],
   ])('leaves %s when what it is about disappears', async (url) => {

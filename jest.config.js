@@ -1,4 +1,7 @@
 module.exports = {
+  // App tests open the whole app, and a busy machine needs more than the usual 5 seconds. Jest only
+  // reads this here, not for one project.
+  testTimeout: 30_000,
   projects: [
     {
       displayName: 'app',

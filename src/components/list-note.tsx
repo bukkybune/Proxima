@@ -50,11 +50,53 @@ export function ListNote({ name, index, reached, total, onPress }: ListNoteProps
           style={[styles.name, { fontSize: at(NAME), lineHeight: at(NAME * HAND_LINE) }]}>
           {name}
         </Text>
-        <View style={[styles.hearts, { gap: at(5), paddingTop: at(4) }]}>
-          {Array.from({ length: total }, (_, heart) => (
-            <CheckHeart key={heart} width={at(23)} state={heart < reached ? 'done' : 'open'} />
-          ))}
-        </View>
+        {total > 0 ? (
+          <View style={[styles.hearts, { gap: at(5), paddingTop: at(4) }]}>
+            {Array.from({ length: total }, (_, heart) => (
+              <CheckHeart key={heart} width={at(23)} state={heart < reached ? 'done' : 'open'} />
+            ))}
+          </View>
+        ) : (
+          <Text
+            {...FIXED_TEXT}
+            style={[styles.none, { fontSize: at(17), lineHeight: at(17 * HAND_LINE) }]}>
+            {count}
+          </Text>
+        )}
+      </Paper>
+    </Pressable>
+  );
+}
+
+type StarterNoteProps = { name: string; index: number; onPress: () => void };
+
+/** A name to start a list with. Pale, and with a plus where a list has its hearts. */
+export function StarterNote({ name, index, onPress }: StarterNoteProps) {
+  const { at } = useBoard();
+  const { turn, tape } = LOOKS[index % LOOKS.length];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`New list: ${name}`}
+      onPress={onPress}
+      style={usePressStyle(null)}>
+      <Paper
+        color="pink"
+        turn={turn}
+        tape={tape}
+        width={WIDTH}
+        minHeight={HEIGHT}
+        style={{ paddingLeft: at(16), paddingRight: at(12), paddingTop: at(13), paddingBottom: at(14) }}>
+        <Text
+          {...FIXED_TEXT}
+          style={[styles.name, { fontSize: at(NAME), lineHeight: at(NAME * HAND_LINE) }]}>
+          {name}
+        </Text>
+        <Text
+          {...FIXED_TEXT}
+          style={[styles.plus, { fontSize: at(30), lineHeight: at(30 * HAND_LINE) }]}>
+          +
+        </Text>
       </Paper>
     </Pressable>
   );
@@ -64,8 +106,7 @@ const NAME = 25;
 
 type DashedNoteProps = {
   title: string;
-  /** When the title alone does not say what it does. */
-  label?: string;
+  label: string;
   onPress: () => void;
 };
 
@@ -76,7 +117,7 @@ export function DashedNote({ title, label, onPress }: DashedNoteProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label ?? title}
+      accessibilityLabel={label}
       onLayout={onLayout}
       onPress={onPress}
       style={usePressStyle([styles.dashed, { width: at(WIDTH), minHeight: at(HEIGHT), padding: at(16) }])}>
@@ -104,6 +145,8 @@ export function DashedNote({ title, label, onPress }: DashedNoteProps) {
 
 const styles = StyleSheet.create({
   name: { fontFamily: fonts.hand, color: colors.ink },
+  none: { marginTop: 'auto', fontFamily: fonts.hand, color: colors.inkSoft },
+  plus: { marginTop: 'auto', fontFamily: fonts.hand, color: colors.onion },
   hearts: { marginTop: 'auto', flexDirection: 'row', flexWrap: 'wrap' },
   dashed: { alignItems: 'center', justifyContent: 'center' },
   line: { position: 'absolute', left: 0, top: 0 },

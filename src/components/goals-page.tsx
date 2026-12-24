@@ -93,7 +93,7 @@ export function GoalsPage({
               <RoundButton icon="back" label="Back" onPress={goBack} style={{ marginTop: at(5) }} />
             ) : null}
             <View style={[styles.title, { marginTop: at((38 - size) * 0.7) }]}>
-              {titleRow(<PageTitle title={title} size={size} lines={hasBack ? 3 : 1} />)}
+              {titleRow(<PageTitle title={title} size={size} lines={hasBack ? 0 : 1} />)}
             </View>
             {action}
           </View>
