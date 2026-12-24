@@ -5,6 +5,7 @@ import { ERROR_MESSAGES } from '@/types/pairing';
 
 import {
   advance,
+  appClient,
   codeOnScreen,
   openApp,
   otherPhone,
@@ -24,10 +25,46 @@ beforeAll(startServer, 60_000);
 beforeEach(() => {
   jest.spyOn(Image, 'getSize').mockImplementation(() => undefined as never);
 });
-afterAll(async () => {
+afterEach(async () => {
+  server.intercept = null;
   await cleanup();
-  await server.db.close();
+  await appClient().auth.signOut({ scope: 'local' });
 });
+afterAll(() => server.db.close());
+
+/** The server does it, but its reply never comes, and nothing new does until `back` is called. */
+function loseReplyTo(name: string) {
+  let isLost = false;
+  server.intercept = async (path, init) => {
+    if (path.includes(name) && !isLost) {
+      isLost = true;
+      await server.answer(path, init);
+      throw new TypeError('Network request failed');
+    }
+    if (isLost && /get_my_status|get_goals/.test(path)) throw new TypeError('Network request failed');
+    return null;
+  };
+  return () => {
+    server.intercept = null;
+  };
+}
+
+/** Ada on this phone, on Goals with one goal, and Tolu on another. */
+async function pairUp(count: number) {
+  const tolu = otherPhone();
+  await tolu.signUp('Tolu', `tolu-${count}@example.com`);
+  await openApp();
+  await signUpOnScreen('Ada', `ada-${count}@example.com`);
+  await press('Create a code');
+  await tolu.redeemInvite(codeOnScreen());
+  await advance(3_000);
+  await press('Goals');
+  await fireEvent.press(screen.getAllByLabelText('Add a goal')[0]);
+  await settle();
+  await type('What do you want to get done?', 'Get a job');
+  await press('Save');
+  return tolu;
+}
 
 /** Presses a button that asks first, then the one that confirms. */
 async function pressAndConfirm(name: string) {
@@ -85,7 +122,7 @@ it('goes from a goal alone to one that two people share, and back', async () => 
   // Done, with a picture that only the two of them can open.
   await press('I did it: Fix my resume');
   await press('Choose a picture');
-  await press('I did it');
+  await press('Tell Tolu');
   expect(screen).toHavePathname('/goals');
   expect(screen.getByLabelText('Fix my resume, waiting for Tolu')).toBeTruthy();
   const [waiting] = (await tolu.getGoals()).theirs!.goals[0].todos;
@@ -106,4 +143,68 @@ it('goes from a goal alone to one that two people share, and back', async () => 
   expect(screen.queryByLabelText('You')).toBeNull();
   expect(screen.queryByText(/Tolu/)).toBeNull();
   expect(screen.queryByText(ERROR_MESSAGES.unexpected)).toBeNull();
+}, 120_000);
+
+it('keeps the newest words when the reply to an earlier try was lost', async () => {
+  const tolu = await pairUp(1);
+  const back = loseReplyTo('add_todo');
+  await press('Add a to-do');
+  await type('One small thing', 'call Bob');
+  await press('Save');
+  await type('One small thing', 'call Alice');
+  await press('Save');
+  back();
+  const words = async () => (await tolu.getGoals()).theirs!.goals[0].todos.map((todo) => todo.words);
+  expect(await words()).toEqual(['call Alice']);
+
+  await tolu.addGoal('Save money');
+  await advance(16_000);
+  await press('Tolu');
+  await press('Suggest');
+  const backAgain = loseReplyTo('suggest_todo');
+  await type('One small thing', 'idea one');
+  await press('Suggest');
+  await type('One small thing', 'idea two');
+  await press('Suggest');
+  backAgain();
+  expect(screen.getByText('Suggested.')).toBeTruthy();
+  const { rows } = await server.db.query("select words from public.suggestions where words like 'idea%'");
+  expect(rows).toEqual([{ words: 'idea two' }]);
+}, 120_000);
+
+it('never leaves a removed picture with the other person', async () => {
+  const tolu = await pairUp(2);
+  await press('Add a to-do');
+  await type('One small thing', 'Fix my resume');
+  await press('Save');
+  await press('I did it: Fix my resume');
+  await press('Choose a picture');
+  const back = loseReplyTo('move_todo');
+  await press('Tell Tolu');
+  const attached = await server.db.query('select * from public.proofs p join public.todos t on t.id = p.todo_id');
+  expect(attached.rows.length).toBeGreaterThan(0);
+  await press('Remove the picture');
+  await press('Tell Tolu');
+  back();
+  expect(screen).toHavePathname('/goals');
+  expect((await tolu.getGoals()).theirs!.goals[0].todos[0]).toMatchObject({ state: 'waiting', proof: null });
+}, 120_000);
+
+it('shows a new week to someone solo', async () => {
+  await openApp();
+  await signUpOnScreen('Ada', 'ada-3@example.com');
+  await press('Back');
+  await press('Goals');
+  await fireEvent.press(screen.getAllByLabelText('Add a goal')[0]);
+  await settle();
+  await type('What do you want to get done?', 'Read more');
+  await press('Save');
+  await press('Add a to-do');
+  await type('One small thing', '10 pages');
+  await press('Save');
+  await press('Done: 10 pages');
+  await server.db.query("update public.todos set done_at = done_at - interval '7 days'");
+  await advance(16_000);
+  expect(screen.queryByText('10 pages')).toBeNull();
+  expect(screen.getByLabelText('Add a small to-do for this week')).toBeTruthy();
 }, 120_000);
