@@ -14,6 +14,7 @@
     "android": {
       "package": "com.bukkybune.proxima",
       "allowBackup": false,
+      "blockedPermissions": ["android.permission.ACCESS_FINE_LOCATION"],
       "adaptiveIcon": {
         "backgroundColor": "#9C5575",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -38,6 +39,18 @@
           "cameraPermission": "Take a picture to show in your heart.",
           "photosPermission": "Choose a picture to show in your heart.",
           "microphonePermission": false
+        }
+      ],
+      "expo-localization",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "To show how far apart you two are. The other person only sees the distance.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
+          "isIosReducedAccuracyByDefault": true
         }
       ]
     ],

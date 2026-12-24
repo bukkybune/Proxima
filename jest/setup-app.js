@@ -67,6 +67,24 @@ jest.mock('expo-crypto', () => {
   };
 });
 
+// Nashville, on a phone where nobody was asked for the location yet.
+jest.mock('expo-location', () => {
+  const position = { coords: { latitude: 36.1627, longitude: -86.7816, accuracy: 2000 }, timestamp: 0 };
+  const undecided = { granted: false, canAskAgain: true, status: 'undetermined' };
+  const granted = { granted: true, canAskAgain: true, status: 'granted' };
+  return {
+    Accuracy: { Lowest: 1, Low: 2, Balanced: 3 },
+    getForegroundPermissionsAsync: jest.fn(async () => undecided),
+    requestForegroundPermissionsAsync: jest.fn(async () => granted),
+    getLastKnownPositionAsync: jest.fn(async () => null),
+    getCurrentPositionAsync: jest.fn(async () => position),
+  };
+});
+
+jest.mock('expo-localization', () => ({
+  getLocales: jest.fn(() => [{ languageTag: 'en-US', regionCode: 'US', measurementSystem: 'us' }]),
+}));
+
 jest.mock('expo-image-picker', () => {
   const picked = {
     canceled: false,
