@@ -17,6 +17,12 @@ import type {
   Todo,
   TodoAction,
 } from '../../src/types/goals';
+import type {
+  DeletableKind,
+  DeleteMemoryResult,
+  MemoriesPage,
+  MemoriesResult,
+} from '../../src/types/memories';
 import type { PairingResult, PairingStatus } from '../../src/types/pairing';
 import type { StartPictureResult } from '../../src/types/sharing';
 
@@ -187,6 +193,36 @@ export const suggestWeekTodo = (
   pairedAt: Id = null,
   id: Id = randomUUID(),
 ) => callGoals(db, userId, 'select public.suggest_week_todo($1, $2, $3, $4) as result', [id, words, day, pairedAt]);
+
+export const getMemories = (db: PGlite, userId: Id, zone: Id = 'UTC', before: Id = null) =>
+  call<MemoriesResult>(db, userId, 'select public.get_memories($1, $2) as result', [zone, before]);
+export const deleteMemory = (db: PGlite, userId: Id, kind: DeletableKind, id: Id, zone: Id = 'UTC') =>
+  call<DeleteMemoryResult>(db, userId, 'select public.delete_memory($1, $2, $3) as result', [kind, id, zone]);
+
+/** One page of memories from a call that must have worked. */
+export async function memoriesOf(
+  db: PGlite,
+  userId: string,
+  zone: Id = 'UTC',
+  before: Id = null,
+): Promise<MemoriesPage> {
+  const result = await getMemories(db, userId, zone, before);
+  if (!result.ok) throw new Error(`Expected success, got ${result.error}`);
+  return result.data;
+}
+
+/** What supabase-js does with `remove(paths)`. Returns the names that were removed. */
+export async function removeFiles(db: PGlite, userId: string, paths: string[]): Promise<string[]> {
+  const rows = await runAsStorage<{ name: string }>(
+    db,
+    'authenticated',
+    userId,
+    'storage.object.delete_many',
+    "delete from storage.objects where bucket_id = 'pictures' and name = any($1) returning name",
+    [paths],
+  );
+  return rows.map(({ name }) => name).sort();
+}
 
 const goalsIn = ({ mine, theirs }: Goals): Goal[] =>
   [mine, theirs].flatMap((side) => (side ? [...side.goals, ...side.reached] : []));
