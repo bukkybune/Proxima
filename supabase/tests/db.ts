@@ -23,6 +23,7 @@ import type {
   MemoriesPage,
   MemoriesResult,
 } from '../../src/types/memories';
+import type { NotesPage, NotesResult } from '../../src/types/notes';
 import type { PairingResult, PairingStatus } from '../../src/types/pairing';
 import type { StartPictureResult } from '../../src/types/sharing';
 
@@ -222,6 +223,41 @@ export async function removeFiles(db: PGlite, userId: string, paths: string[]): 
     [paths],
   );
   return rows.map(({ name }) => name).sort();
+}
+
+const callNotes = (db: PGlite, userId: Id, sql: string, params: unknown[] = []) =>
+  call<NotesResult>(db, userId, sql, params);
+export const getNotes = (db: PGlite, userId: Id, after: Id = null) =>
+  callNotes(db, userId, 'select public.get_notes($1) as result', [after]);
+export const addNote = (
+  db: PGlite,
+  userId: Id,
+  words: Id,
+  {
+    id = randomUUID() as Id,
+    quote = false as boolean | null,
+    saidBy = null as Id,
+    opensOn = null as Id,
+    pairedAt = null as Id,
+  } = {},
+) =>
+  callNotes(db, userId, 'select public.add_note($1, $2, $3, $4, $5, $6) as result', [
+    id,
+    words,
+    quote,
+    saidBy,
+    opensOn,
+    pairedAt,
+  ]);
+export const openNote = (db: PGlite, userId: Id, id: Id) =>
+  callNotes(db, userId, 'select public.open_note($1) as result', [id]);
+export const deleteNote = (db: PGlite, userId: Id, id: Id) =>
+  callNotes(db, userId, 'select public.delete_note($1) as result', [id]);
+
+/** The page from a call that must have worked. */
+export function notesOf(result: NotesResult): NotesPage {
+  if (!result.ok) throw new Error(`Expected success, got ${result.error}`);
+  return result.data;
 }
 
 const goalsIn = ({ mine, theirs }: Goals): Goal[] =>
