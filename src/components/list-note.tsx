@@ -30,6 +30,8 @@ type ListNoteProps = {
 /** One list, with a heart for each goal. */
 export function ListNote({ name, index, reached, total, onPress }: ListNoteProps) {
   const { at } = useBoard();
+  // Five hearts reach the corner that is folded over.
+  const isLastRowFull = total > 0 && total % 5 === 0;
   const count = total > 0 ? `${reached} of ${total} goals reached` : 'no goals yet';
   return (
     <Pressable
@@ -41,7 +43,7 @@ export function ListNote({ name, index, reached, total, onPress }: ListNoteProps
         {...LOOKS[index % LOOKS.length]}
         width={WIDTH}
         minHeight={HEIGHT}
-        style={{ paddingLeft: at(16), paddingRight: at(12), paddingTop: at(13), paddingBottom: at(18) }}>
+        style={{ paddingLeft: at(16), paddingRight: at(12), paddingTop: at(13), paddingBottom: at(isLastRowFull ? 26 : 18) }}>
         <Text
           {...FIXED_TEXT}
           numberOfLines={2}
