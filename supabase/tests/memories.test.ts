@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import type { Memory } from '../../src/types/memories';
 import type { DatabaseErrorCode } from '../../src/types/pairing';
 import {
+  addGoal,
   addList,
   addListGoal,
   addTodo,
@@ -30,6 +31,7 @@ import {
   removeTodo,
   runAs,
   runAsStorage,
+  saveGoal,
   sendPicture,
   setMood,
   signUp,
@@ -237,6 +239,8 @@ describe('who sees what', () => {
       const page = await memoriesOf(db, next);
       // Not even the name of what was deleted before they paired.
       expect([page.entries, page.gone, await files(next)]).toEqual([[], [], []]);
+      expect(await count(db, 'public.pictures where deleted_at is not null and pair_id in (select id from public.pairs where ended_at is null)')).toBe(0);
+      expect(await count(db, 'public.moods where deleted_at is not null and pair_id in (select id from public.pairs where ended_at is null)')).toBe(0);
       await unpair(db, ada);
     }
   });
@@ -306,6 +310,22 @@ describe('deleting', () => {
     expect((await memoriesOf(db, tolu)).gone).toEqual([proof]);
     expect(await files(tolu)).toEqual([inUse]);
   });
+});
+
+it('gone names the latest 300', async () => {
+  await pairUp(db, ada, tolu);
+  await db.query(
+    `insert into public.pictures (id, user_id, pair_id, size_bytes, created_at, deleted_at)
+     select gen_random_uuid(), $1, (select pair_id from public.pair_members where user_id = $1), 1, now() - interval '30 days', now() - i * interval '1 hour'
+     from generate_series(1, 310) i`,
+    [ada],
+  );
+  const todo = await newTodo(ada, null);
+  const proof = await didIt(ada, todo);
+  goalsOf(await moveTodo(db, ada, todo, 'take_back'));
+  const { rows } = await db.query<{ name: string }>(
+    "select id || '.jpg' as name from public.pictures order by deleted_at desc limit 299");
+  expect((await memoriesOf(db, tolu)).gone).toEqual([proof, ...rows.map(({ name }) => name)]);
 });
 
 describe('files', () => {
@@ -502,37 +522,51 @@ describe('goal pages', () => {
   const page = async (who: string, goal: string) =>
     (await memoriesOf(db, who)).entries.find((item) => item.kind === 'goal' && item.id === goal);
 
+  /** Makes everything there is this many days older. */
+  const passDays = (days: number) =>
+    db.exec(Object.entries({
+      goals: ['created_at', 'shown_at', 'finished_at'],
+      todos: ['created_at', 'said_at', 'done_at'],
+      proofs: ['created_at'],
+      pairs: ['created_at'],
+    }).map(([table, columns]) =>
+      `update public.${table} set ${columns.map((name) => `${name} = ${name} - interval '${days} days'`).join(', ')};`,
+    ).join('\n'));
+  const show = async (goal: string) => goalsOf(await changeGoal(db, ada, goal, 'show', await pairedAt(db, ada)));
+  const doAlone = async (goal: string) => goalsOf(await moveTodo(db, ada, await newTodo(ada, goal), 'check_off'));
+
   it('show only what each person may know', async () => {
     await pairUp(db, ada, zoe);
     const goal = await newGoal(ada, 'Save');
     const secret = await newGoal(ada, 'Secret', false);
     const old = await step(ada, zoe, goal);
     await unpair(db, ada);
-    await db.exec(`update public.goals set created_at = created_at - interval '80 days';
-      update public.todos set done_at = done_at - interval '40 days' where done_at is not null`);
+    await passDays(40);
     await pairUp(db, ada, tolu);
-    goalsOf(await changeGoal(db, ada, goal, 'show', await pairedAt(db, ada)));
-    await db.exec("update public.pairs set created_at = created_at - interval '36 days' where ended_at is null");
+    // Private in this pair for two weeks, with one thing done.
+    await doAlone(goal);
+    await passDays(14);
+    await show(goal);
     const steps = [];
     for (let i = 0; i < 4; i += 1) {
       steps.push(await step(ada, tolu, goal));
-      await db.query("update public.todos set done_at = now() - $2::int * interval '1 hour' where id = $1", [steps[i]!.todo, 10 - i]);
+      await passDays(4);
     }
+    const proofs = steps.map(({ proof }) => proof);
     expect(await page(tolu, goal)).toBeUndefined();
     for (const id of [goal, secret]) goalsOf(await changeGoal(db, ada, id, 'finish'));
-    const last = steps.slice(1).map(({ proof }) => proof);
-    expect(await page(ada, goal)).toMatchObject({ mine: true, shared: true, weeks: 11, todos: 5, pictures: last });
-    expect(await page(tolu, goal)).toMatchObject({ mine: false, shared: true, weeks: 5, todos: 4, pictures: last });
+    expect(await page(ada, goal)).toMatchObject({ mine: true, shared: true, weeks: 10, todos: 6, pictures: proofs.slice(1) });
+    expect(await page(tolu, goal)).toMatchObject({ mine: false, shared: true, weeks: 2, todos: 4, pictures: proofs.slice(1) });
     expect(await page(ada, secret)).toMatchObject({ shared: false, todos: 0, pictures: [] });
     expect(await page(tolu, secret)).toBeUndefined();
     // The proofs stay readable when their week is over, all but the one from the earlier pair.
-    await db.exec("update public.todos set done_at = done_at - interval '14 days' where done_at is not null");
-    expect(await files(tolu)).toEqual(steps.map(({ proof }) => proof).sort());
+    await passDays(14);
+    expect(await files(tolu)).toEqual([...proofs].sort());
     expect(await files(ada)).toContain(old.proof);
     expect(await files(zoe)).toEqual([]);
 
-    await deleteMemory(db, ada, 'proof', steps[3]!.proof);
-    for (const who of [ada, tolu]) expect(await page(who, goal)).toMatchObject({ pictures: steps.slice(0, 3).map(({ proof }) => proof) });
+    await deleteMemory(db, ada, 'proof', proofs[3]!);
+    for (const who of [ada, tolu]) expect(await page(who, goal)).toMatchObject({ pictures: proofs.slice(0, 3) });
     goalsOf(await changeGoal(db, ada, goal, 'reopen'));
     for (const who of [ada, tolu]) expect(await page(who, goal)).toBeUndefined();
     expect(await files(tolu)).toEqual([]);
@@ -541,7 +575,57 @@ describe('goal pages', () => {
     await unpair(db, tolu);
     expect(await page(tolu, goal)).toBeUndefined();
     expect(await files(tolu)).toEqual([]);
-    expect(await page(ada, goal)).toMatchObject({ shared: false, todos: 5 });
+    expect(await page(ada, goal)).toMatchObject({ shared: false, todos: 6 });
+  });
+
+  it('say nothing about the time before the goal was shown, which every way of showing marks', async () => {
+    const late = await newGoal(ada, 'Late');
+    await doAlone(late);
+    await passDays(30);
+    await pairUp(db, ada, tolu);
+    await doAlone(late);
+    await passDays(10);
+    const list = goalsOf(await getGoals(db, ada)).mine.lists[0]!.id;
+    const [shared, oldApp] = [randomUUID(), randomUUID()];
+    goalsOf(await addListGoal(db, ada, list, 'Shared', await at(ada), shared));
+    goalsOf(await addGoal(db, ada, 'Old app', await at(ada), oldApp));
+    const shownAt = async (id: string) =>
+      (await db.query<{ t: Date | null }>('select shown_at as t from public.goals where id = $1', [id])).rows[0]!.t;
+    expect(await shownAt(late)).toBeNull();
+    for (const id of [shared, oldApp]) expect(await shownAt(id)).not.toBeNull();
+    await show(late);
+    const first = await shownAt(late);
+    // Again, a new name and another list are not a new showing.
+    await show(late);
+    goalsOf(await saveGoal(db, ada, late, 'Later', goalsOf(await getGoals(db, ada)).mine.lists[1]!.id));
+    expect(await shownAt(late)).toEqual(first);
+    // Tolu sees this week's to-do on Goals, but the page must not say 40 days or two to-dos.
+    goalsOf(await changeGoal(db, ada, late, 'finish'));
+    expect(await page(tolu, late)).toMatchObject({ title: 'Later', weeks: 0, todos: 0, pictures: [] });
+    expect(await page(ada, late)).toMatchObject({ weeks: 5, todos: 2 });
+    // A new pair counts from its own showing.
+    goalsOf(await changeGoal(db, ada, late, 'reopen'));
+    await step(ada, tolu, late);
+    await unpair(db, ada);
+    await passDays(21);
+    await pairUp(db, ada, tolu);
+    await show(late);
+    await step(ada, tolu, late);
+    await passDays(8);
+    goalsOf(await changeGoal(db, ada, late, 'finish'));
+    expect(await page(tolu, late)).toMatchObject({ weeks: 1, todos: 1 });
+  });
+
+  it('never give a proof from before the goal was shown, even if a row said so', async () => {
+    await pairUp(db, ada, tolu);
+    const goal = await newGoal(ada, 'Save');
+    const { todo, proof } = await step(ada, tolu, goal);
+    await passDays(14);
+    goalsOf(await changeGoal(db, ada, goal, 'finish'));
+    expect(await files(tolu)).toEqual([proof]);
+    await db.query("update public.todos set done_at = (select shown_at from public.goals where id = $2) - interval '1 microsecond' where id = $1", [todo, goal]);
+    expect(await files(tolu)).toEqual([]);
+    expect(await page(tolu, goal)).toMatchObject({ todos: 0, pictures: [] });
   });
 });
 
@@ -654,7 +738,15 @@ describe('the migration on a database in use', () => {
       await send(tolu, 'back');
       const goal = await newGoal(ada, 'Reached');
       const now = await step(ada, tolu, goal);
-      for (const id of [kept, goal]) goalsOf(await changeGoal(old, ada, id, 'finish'));
+      // One that was private at first, and one shown to Tolu of which nothing proves when.
+      const [late, unknown] = [await newGoal(ada, 'Late', false), await newGoal(ada, 'Unknown', false)];
+      for (const id of [late, unknown]) {
+        goalsOf(await moveTodo(old, ada, await newTodo(ada, id), 'check_off'));
+        goalsOf(await changeGoal(old, ada, id, 'show', await pairedAt(old, ada)));
+      }
+      await step(ada, tolu, late);
+      await old.exec("update public.goals set created_at = created_at - interval '50 days'");
+      for (const id of [kept, goal, late, unknown]) goalsOf(await changeGoal(old, ada, id, 'finish'));
       const waiting = await newTodo(ada, null);
       await didIt(ada, waiting);
 
@@ -672,7 +764,7 @@ describe('the migration on a database in use', () => {
         const all: unknown[] = [(await old.query('select * from storage.objects order by name')).rows];
         for (const table of tables) {
           const { rows: found } = await old.query<{ x: Record<string, unknown> }>(`select to_jsonb(t) as x from public.${table} t order by 1`);
-          all.push(found.map(({ x: { deleted_at, ...row } }) => (deleted_at ? 'deleted' : row)));
+          all.push(found.map(({ x: { deleted_at, shown_at, ...row } }) => (deleted_at ? [shown_at] : row)));
         }
         return JSON.stringify(all.map((found) => (Array.isArray(found) ? found.map((row) => JSON.stringify(row)).sort() : found)));
       };
@@ -685,11 +777,16 @@ describe('the migration on a database in use', () => {
       expect([await rows(), await statuses()]).toEqual(snapshot);
 
       const readable = (await files(tolu)).map((name) => names[name] ?? 'proof');
-      expect(readable.sort()).toEqual(['back', 'one', 'proof', 'proof', 'two']);
+      expect(readable.sort()).toEqual(['back', 'one', 'proof', 'proof', 'proof', 'two']);
       expect(await files(tolu)).not.toContain(before.proof);
       expect(await files(tolu)).toContain(now.proof);
-      expect((await memoriesOf(old, tolu)).entries.filter(({ kind }) => kind === 'goal').map(brief)).toEqual(['them* Reached']);
-      expect((await memoriesOf(old, ada)).entries.filter(({ kind }) => kind !== 'mood')).toHaveLength(8);
+      // Goals shared before count from what proves they were shown. Nothing says they are older.
+      const pages = async (who: string) =>
+        (await memoriesOf(old, who)).entries.flatMap((item) => (item.kind === 'goal' ? [[item.title, item.weeks, item.todos]] : [])).sort();
+      expect(await pages(tolu)).toEqual([['Late', 0, 1], ['Reached', 0, 1], ['Unknown', 0, 0]]);
+      expect(await pages(ada)).toEqual([['Kept', 7, 1], ['Late', 7, 2], ['Reached', 7, 1], ['Unknown', 7, 1]]);
+      expect(await count(old, 'public.goals where shown_at is null')).toBe(0);
+      expect((await memoriesOf(old, ada)).entries.filter(({ kind }) => kind === 'picture')).toHaveLength(6);
     } finally {
       db = main;
       await old.close();
