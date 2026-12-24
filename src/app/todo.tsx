@@ -64,7 +64,7 @@ export default function TodoPage() {
               accessibilityRole="image"
               accessibilityLabel={`Picture: ${todo.words}`}
               style={styles.picture}>
-              <TapedPicture isWhole uri={uri} width={310} />
+              <TapedPicture uri={uri} width={310} />
             </View>
           )}
           <ErrorText code={error} />

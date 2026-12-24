@@ -139,14 +139,20 @@ export function PictureScene({ top, isCrowded }: PictureSceneProps) {
   );
 }
 
+/** After this it starts again, and the second one goes on where the first one ended. */
+export const MEMORIES_SCENE = 844;
+
 export function MemoriesScene({ top }: { top: number }) {
   return (
-    <Scene height={844} top={top}>
+    <Scene height={MEMORIES_SCENE} top={top}>
       <Path
         d="M-10 60C80 20 180 90 260 70S400 130 400 130V330C300 300 220 380 130 340S-10 360-10 360Z"
         fill={colors.memoriesPatch}
       />
-      <Path d="M-10 560C90 520 190 600 290 560S400 580 400 580V850H-10Z" fill={colors.memoriesPatch} />
+      <Path
+        d="M-10 560C90 520 190 600 290 560S400 580 400 580V806C320 776 230 846 130 812S-10 826-10 826Z"
+        fill={colors.memoriesPatch}
+      />
       <Doodles
         color={colors.onion}
         opacity={0.55}
@@ -348,14 +354,14 @@ export type RoundIconName = 'gear' | 'back' | 'plus';
 
 const ROUND_ICONS: Record<RoundIconName, string> = { gear: GEAR, back: ARROW, plus: PLUS };
 
-export function RoundIcon({ name }: { name: RoundIconName }) {
+export function RoundIcon({ name, color }: { name: RoundIconName; color: string }) {
   return (
     <Svg
       width={26}
       height={26}
       viewBox="0 0 26 26"
       fill="none"
-      stroke={name === 'plus' ? colors.ink : colors.white}
+      stroke={color}
       strokeWidth={2.2}
       strokeLinecap="round"
       strokeLinejoin="round">
@@ -502,6 +508,41 @@ export function TrailFlag() {
         <Path d={filled} fill={colors.white} />
         <Path d={lines} fill="none" />
       </G>
+    </Svg>
+  );
+}
+
+/** On the page of a goal that was reached. */
+export function Flag({ width }: { width: number }) {
+  const [filled, pole] = TAB_ICONS.goals;
+  return (
+    <Svg
+      width={width}
+      height={width * 1.07}
+      viewBox="0 0 30 30"
+      fill="none"
+      stroke={colors.white}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round">
+      <Path d={filled} fill={colors.pink} />
+      <Path d={pole} />
+    </Svg>
+  );
+}
+
+/** Where a picture will be. */
+export function EmptyHeart({ width }: { width: number }) {
+  return (
+    <Svg width={width} height={(width * 21) / 22} viewBox="-1 -1 22 21">
+      <Path
+        d={SMALL_HEART}
+        fill="none"
+        stroke={colors.onion}
+        strokeWidth={0.9}
+        strokeLinecap="round"
+        strokeDasharray={[1.8, 1.9]}
+      />
     </Svg>
   );
 }

@@ -30,9 +30,9 @@ export function useBoardSize(width: number, height: number) {
   return { ...size, onLayout };
 }
 
-type TapeProps = { left: number; width: number; turn: number };
+export type TapeProps = { left: number; width: number; turn: number };
 
-function Tape({ left, width, turn }: TapeProps) {
+export function Tape({ left, width, turn }: TapeProps) {
   const { at } = useBoard();
   return (
     <View

@@ -9,7 +9,7 @@ import type { Shown, ShownMood } from '@/state/sharing';
 import { QUICK_MOODS } from '@/types/emoji';
 
 /** What a screen reader says for an emoji. It has its own names for the ones we have none for. */
-function sayEmoji(emoji: string): string {
+export function sayEmoji(emoji: string): string {
   return QUICK_MOODS.find((quick) => isSameEmoji(quick.emoji, emoji))?.label ?? emoji;
 }
 
@@ -38,7 +38,7 @@ export function MoodBadge({ mood, size }: BadgeProps) {
   );
 }
 
-function Emoji({ emoji, size }: { emoji: string; size: number }) {
+export function Emoji({ emoji, size }: { emoji: string; size: number }) {
   return (
     // Android cuts an emoji off in a line that is not a good deal taller than it is.
     <Text {...FIXED_TEXT} style={[styles.emoji, { fontSize: size, lineHeight: size * 1.3 }]}>

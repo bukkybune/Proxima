@@ -1,60 +1,89 @@
-import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 
+import { Tape, type TapeProps } from '@/components/paper';
 import { FIXED_TEXT, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
 
 type TapedPictureProps = {
-  /** Undefined while it is on its way. */
-  uri: string | undefined;
-  /** On the board. */
+  /** Without one it is still on its way, or was refused. */
+  uri: string | null | undefined;
+  /** On the board, with the paper around it. */
   width: number;
-  /** Shows the whole picture instead of a strip of it. */
-  isWhole?: boolean;
-  caption?: string;
+  /** Of the picture, on the board. Without it, all of the picture shows. */
+  height?: number;
+  turn?: number;
+  tape?: TapeProps;
+  caption?: string | null;
+  /** Small, under the caption. */
+  note?: string | null;
+  /** In place of a picture. */
+  children?: ReactNode;
 };
 
-/** On the board, for the strip. */
-const STRIP = 82;
 const EDGE = 11;
 
 /** A picture on white paper, held by a piece of tape. */
-export function TapedPicture({ uri, width, isWhole = false, caption }: TapedPictureProps) {
+export function TapedPicture({
+  uri,
+  width,
+  height,
+  turn = -2,
+  tape,
+  caption,
+  note,
+  children,
+}: TapedPictureProps) {
   const { at } = useBoard();
-  const shape = useShape(isWhole ? uri : undefined);
+  const isWhole = height === undefined;
+  const shape = useShape(isWhole ? uri : null);
   // A tall picture gets narrower paper, so that all of it fits on the screen.
-  const inside = Math.min(at(width - 2 * EDGE), isWhole ? at(TALLEST) * shape : Infinity);
-  const height = isWhole ? inside / shape : at(STRIP);
-  const paper = inside + 2 * at(EDGE);
+  const inside = Math.min(width - 2 * EDGE, isWhole ? TALLEST * shape : Infinity);
+  const size = { width: at(inside), height: at(height ?? inside / shape) };
+  const paper = inside + 2 * EDGE;
+  const hasWords = Boolean(caption || note);
   return (
     <View
       style={[
         styles.paper,
-        { width: paper, padding: at(EDGE), paddingBottom: caption ? at(6) : at(EDGE) },
+        { width: at(paper), padding: at(EDGE), paddingBottom: at(hasWords ? 6 : EDGE) },
+        { transform: [{ rotate: `${turn}deg` }] },
       ]}>
       {uri ? (
         <Image
-          testID="proof-picture"
+          testID="taped-picture"
           source={{ uri }}
           resizeMode="cover"
-          style={[styles.picture, { width: inside, height }]}
+          // Decoded at the size it is shown, or many of them would fill a small phone's memory.
+          resizeMethod="resize"
+          fadeDuration={0}
+          style={[styles.picture, size]}
         />
       ) : (
-        <View style={[styles.picture, { width: inside, height }]} />
+        <View style={[styles.picture, styles.empty, size]}>{children}</View>
       )}
       {caption ? (
         <Text
           {...FIXED_TEXT}
+          numberOfLines={isWhole ? undefined : 2}
           style={[styles.caption, { fontSize: at(20), lineHeight: at(20 * HAND_LINE) }]}>
           {caption}
         </Text>
       ) : null}
-      <View
-        style={[
-          styles.tape,
-          { left: paper * 0.3, top: -at(13), width: at(64), height: at(25) },
-        ]}
-      />
+      {note ? <Note text={note} /> : null}
+      <Tape {...(tape ?? { left: paper * 0.3, width: 64, turn: -3 })} />
     </View>
+  );
+}
+
+/** A few small words that belong to what is above them. */
+export function Note({ text, color = colors.inkSoft }: { text: string; color?: string }) {
+  const { at } = useBoard();
+  return (
+    <Text
+      {...FIXED_TEXT}
+      style={[styles.note, { color, fontSize: at(16), lineHeight: at(16 * HAND_LINE) }]}>
+      {text}
+    </Text>
   );
 }
 
@@ -63,7 +92,7 @@ const USUAL_SHAPE = 4 / 3;
 const TALLEST = 340;
 
 /** Width over height. */
-function useShape(uri: string | undefined): number {
+function useShape(uri: string | null | undefined): number {
   const [shape, setShape] = useState(USUAL_SHAPE);
   useEffect(() => {
     if (!uri) return;
@@ -86,14 +115,14 @@ const styles = StyleSheet.create({
   paper: {
     backgroundColor: colors.white,
     borderRadius: 4,
-    boxShadow: `0px 3px 10px ${colors.shadow}`,
-    transform: [{ rotate: '-2deg' }],
+    ...Platform.select({
+      // Android draws a soft shadow again for every frame, which is slow with many of them.
+      android: { elevation: 3, shadowColor: colors.ink },
+      default: { boxShadow: `0px 3px 10px ${colors.shadow}` },
+    }),
   },
   picture: { borderRadius: 2, backgroundColor: colors.pink },
+  empty: { alignItems: 'center', justifyContent: 'center' },
   caption: { marginTop: 4, fontFamily: fonts.hand, color: colors.ink },
-  tape: {
-    position: 'absolute',
-    backgroundColor: colors.tape,
-    transform: [{ rotate: '-3deg' }],
-  },
+  note: { fontFamily: fonts.hand },
 });

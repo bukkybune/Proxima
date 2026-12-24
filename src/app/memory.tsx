@@ -1,0 +1,132 @@
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Blob, MemoriesScene } from '@/components/drawing';
+import { useOwner, usePicture } from '@/components/memory-pieces';
+import { Emoji, sayEmoji } from '@/components/mood';
+import { useGoBack } from '@/components/page';
+import { Note, TapedPicture } from '@/components/taped-picture';
+import { GAP, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
+import { AppText, Button, ErrorText, RoundButton, StatusBarOn } from '@/components/ui';
+import { dayOf, formatDay } from '@/lib/dates';
+import { memoryDay } from '@/lib/memory-rows';
+import { findMemory } from '@/state/memories-store';
+import { useMemories } from '@/state/memories';
+import { useAction } from '@/state/use-action';
+import type { DeletableKind, Memory } from '@/types/memories';
+
+const KINDS: DeletableKind[] = ['picture', 'proof', 'mood'];
+
+/** One picture or mood, large. */
+export default function MemoryScreen() {
+  const { kind: asked, id = '' } = useLocalSearchParams<{ kind?: string; id?: string }>();
+  const kind = KINDS.find((one) => one === asked) ?? 'picture';
+  const { entries } = useMemories();
+  const memory = findMemory(entries, kind, id);
+  const goBack = useGoBack('/memories');
+  const isGone = memory === null;
+  useEffect(() => {
+    // Deleted here or by the other person, or the pair ended.
+    if (isGone) goBack();
+    // Only when it goes, not each time there is a new way back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGone]);
+  return memory ? <OpenMemory memory={memory} kind={kind} id={id} onBack={goBack} /> : null;
+}
+
+type OpenMemoryProps = { memory: Memory; kind: DeletableKind; id: string; onBack: () => void };
+
+function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
+  const { top, bottom } = useSafeAreaInsets();
+  const { at } = useBoard();
+  const { store } = useMemories();
+  const { busy, error, run } = useAction();
+  const { name, whose, note } = useOwner(memory);
+
+  function askToDelete() {
+    Alert.alert(
+      kind === 'mood' ? 'Delete this mood?' : 'Delete this picture?',
+      memory.shared ? 'It goes away for both of you.' : undefined,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        // Once it is gone, the screen closes itself.
+        { text: 'Delete', style: 'destructive', onPress: () => void run(() => store.remove(kind, id)) },
+      ]
+    );
+  }
+
+  const day = formatDay(memoryDay(memory), dayOf());
+  return (
+    <View style={styles.page}>
+      <StatusBarOn background="light" />
+      <MemoriesScene top={top} />
+      <ScrollView
+        bounces={false}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingTop: top + at(20), paddingBottom: bottom + 24, paddingHorizontal: at(20) },
+        ]}>
+        <RoundButton isWhite icon="back" label="Back" onPress={onBack} style={styles.back} />
+        <View style={[styles.memory, { paddingTop: at(34) }]}>
+          {memory.kind === 'mood' ? (
+            <View accessible accessibilityLabel={`${name}, ${sayEmoji(memory.emoji)}`}>
+              <Blob width={at(180)} color={colors.white}>
+                <Emoji emoji={memory.emoji} size={at(102)} />
+              </Blob>
+            </View>
+          ) : (
+            <BigPicture
+              path={id}
+              label={`${whose} picture`}
+            />
+          )}
+          <Words memory={memory} />
+          <AppText style={styles.when}>{`${name}, ${day}`}</AppText>
+          {note ? <Note text={note} /> : null}
+        </View>
+        <ErrorText code={error} />
+        {memory.mine ? (
+          <Button
+            kind="quiet"
+            title="Delete"
+            icon="bin"
+            disabled={busy}
+            onPress={askToDelete}
+            style={styles.delete}
+          />
+        ) : null}
+      </ScrollView>
+    </View>
+  );
+}
+
+function BigPicture({ path, label }: { path: string; label: string }) {
+  const uri = usePicture(path);
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label}>
+      <TapedPicture uri={uri} width={326} />
+    </View>
+  );
+}
+
+function Words({ memory }: { memory: Memory }) {
+  const { at } = useBoard();
+  const words =
+    memory.kind === 'mood' ? memory.words : memory.kind === 'goal' ? memory.title : memory.caption;
+  if (!words) return null;
+  return (
+    <Text style={[styles.words, { fontSize: at(30), lineHeight: at(30 * HAND_LINE) }]}>{words}</Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.memories },
+  scroll: { flexGrow: 1, gap: GAP },
+  back: { alignSelf: 'flex-start' },
+  memory: { alignItems: 'center', gap: 6 },
+  words: { marginTop: 12, fontFamily: fonts.hand, color: colors.ink, textAlign: 'center' },
+  when: { color: colors.inkSoft, textAlign: 'center' },
+  delete: { marginTop: 'auto', alignSelf: 'center' },
+});

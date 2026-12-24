@@ -11,6 +11,11 @@ export const paperPath: Shape = (w, h) =>
 export const foldPath: Shape = (w, h) =>
   `M${w - 2} ${h - 24}L${w - 22} ${h - 22} ${w - 24} ${h - 3}Z`;
 
+/** The onion page of a goal that was reached. */
+export const onionPath: Shape = (w, h) =>
+  `M4 5C${0.31 * w} 1 ${0.66 * w} 7 ${w - 4} 3L${w - 2} ${h - 6}` +
+  `C${0.66 * w} ${h - 1} ${0.34 * w} ${h - 7} 3 ${h - 3}Z`;
+
 /** One ruled line, at `y`. */
 export const rulePath: Shape = (w, y) =>
   `M16 ${y}C${0.3 * w} ${y - 1} ${0.7 * w} ${y + 1} ${w - 16} ${y}`;
