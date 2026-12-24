@@ -40,7 +40,7 @@ const TABLES = [
   'suggestions',
   'todos',
 ];
-const POLICY_FUNCTIONS = ['can_read_picture', 'can_write_picture'];
+const POLICY_FUNCTIONS = ['can_delete_picture', 'can_read_picture', 'can_write_picture'];
 const DENIED = '42501';
 
 // Starting the database can take more than the usual 5 seconds on a busy machine.
@@ -236,11 +236,13 @@ describe('privacy', () => {
     "add_week_todo(null, 'x', null, null)",
     "save_todo(null, 'x', null, null)",
     "suggest_week_todo(null, 'x', null, null)",
+    "get_memories('UTC', null)",
+    "delete_memory('mood', 'x', 'UTC')",
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the twenty-six functions, each set up as the contract says', async () => {
+  it('exposes exactly the twenty-eight functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
@@ -254,11 +256,13 @@ describe('privacy', () => {
       'answer_suggestion',
       'change_goal',
       'create_invite',
+      'delete_memory',
       'edit_goal',
       'edit_list',
       'edit_todo',
       'finish_picture',
       'get_goals',
+      'get_memories',
       'get_my_status',
       'move_todo',
       'redeem_invite',
