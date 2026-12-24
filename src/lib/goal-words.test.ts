@@ -47,9 +47,12 @@ it("says the week on Home, and leaves out a side with nothing", () => {
   expect(weekWords(some, { ...some, done: 2 }, 'Tolu')).toBe('You 3 of 5, Tolu 2 of 5');
   expect(weekWords(some, nothing, 'Tolu')).toBe('You 3 of 5');
   expect(weekWords(nothing, some, 'Tolu')).toBe('Tolu 3 of 5');
-  expect(weekWords(nothing, nothing, 'Tolu')).toBeNull();
+  expect(weekWords(nothing, nothing, 'Tolu')).toBe('Add a goal');
+  const goalOnly = sideOf(goalOf('one', []));
+  expect(weekWords(goalOnly, nothing, 'Tolu')).toBe('Add a to-do');
+  expect(weekWords(goalOnly, null, null)).toBe('Add a to-do');
   expect(weekWords(some, null, null)).toBe('3 of 5');
-  expect(weekWords(nothing, null, null)).toBeNull();
+  expect(weekWords(nothing, null, null)).toBe('Add a goal');
 });
 
 it('finds the one that has waited longest', () => {
@@ -61,4 +64,12 @@ it('finds the one that has waited longest', () => {
   expect(longestWaiting(side)?.words).toBe('early');
   expect(longestWaiting(sideOf())).toBeNull();
   expect(longestWaiting(null)).toBeNull();
+});
+
+it('says that only this person sees a done one too, and that waiting is on the way', () => {
+  const done = todoOf('one', { state: 'done', checked_by: 'me', shared: false });
+  expect(todoLine(done, shown, MINE)).toBe('you checked it, only you see this');
+  expect(todoLine(done, hidden, MINE)).toBe('you checked it');
+  const waiting = goalOf('one', [todoOf('a', { state: 'waiting' }), todoOf('b'), todoOf('c')]);
+  expect(flagLine(waiting, THEIRS)).toBe('Tolu is on the way');
 });

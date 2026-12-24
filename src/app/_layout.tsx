@@ -13,7 +13,7 @@ import { colors } from '@/components/theme';
 import { AppText, Button, ErrorText, FullScreen } from '@/components/ui';
 import { isConfigured } from '@/lib/supabase';
 import { useBackToLeave } from '@/state/back-to-leave';
-import { GoalsProvider, useGoals } from '@/state/goals';
+import { GoalsProvider, goalsOf, useGoals } from '@/state/goals';
 import { PairingStatusProvider, StatusPolling, usePairingStatus } from '@/state/pairing-status';
 import { ReduceMotionProvider } from '@/state/reduce-motion';
 import { SessionProvider, useSession } from '@/state/session';
@@ -71,7 +71,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
   const { session, goal, isVisiting, retry: retrySession } = useSession();
   const { status, loadError, retry: retryStatus } = usePairingStatus();
   const { ready, isWaiting } = useSharing();
-  const { isWaiting: areGoalsWaiting } = useGoals();
+  const { goals, isWaiting: areGoalsWaiting } = useGoals();
   usePairedAnnouncement();
 
   const signedIn = session.phase === 'signedIn';
@@ -101,7 +101,10 @@ function Navigation({ isLate }: { isLate: boolean }) {
   // One timer, and one place that knows when the first answer is in.
   const always = (
     <>
-      <StatusPolling isWaiting={isWaiting || areGoalsWaiting} />
+      <StatusPolling
+        isWaiting={isWaiting || areGoalsWaiting}
+        hasGoals={goalsOf(goals, 'me').length > 0}
+      />
       {hasOpened || isLate ? <HideSplash /> : null}
     </>
   );

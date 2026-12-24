@@ -1,5 +1,5 @@
 import { Paths, type Directory } from 'expo-file-system';
-import { act, renderRouter, screen, testRouter } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import { AccessibilityInfo, Alert, Image } from 'react-native';
 
 import {
@@ -175,6 +175,7 @@ describe('loading', () => {
     now = goals({ version: 'v3', mine: sideOf(job()), theirs: sideOf(goalOf('Run more', [])) });
     await act(async () => late.resolve(okGoals(goals({ version: 'v2', theirs: sideOf(money()) }))));
     await settle();
+    await press('Tolu');
     expect(screen.getByText('Run more')).toBeTruthy();
     expect(screen.queryByText('Save money')).toBeNull();
   });
@@ -208,7 +209,7 @@ describe('the own side', () => {
     await press('Back');
     await press('Send it, waiting for Tolu');
     expect(screen).toHavePathname('/todo');
-    await press('Take back');
+    await press("It's not done yet");
     expect(lastSent('move_todo')).toMatchObject({ p_id: 'todo-Send-it', p_action: 'take_back' });
     expect(screen).toHavePathname('/goals');
   });
@@ -239,7 +240,7 @@ describe('the own side', () => {
     await press('Done: 10 pages');
     await press('Notes');
     await press('Goals');
-    expect(screen.getByText('you checked it')).toBeTruthy();
+    expect(screen.getByText('you checked it, only you see this')).toBeTruthy();
     expect(screen.queryByLabelText('Undo: 10 pages')).toBeNull();
   });
 
@@ -446,7 +447,8 @@ describe('the lists and forms', () => {
     await settle();
     await type('One small thing', 'Ask Joel');
     await press('Save');
-    expect(sent('add_todo')).toHaveLength(1);
+    // The server answers a repeat with what it has, and that has the old words.
+    expect(sent('add_todo').map(([, args]) => args?.p_id)).toEqual([id, id]);
     expect(lastSent('edit_todo')).toEqual({ p_id: id, p_words: 'Ask Joel', p_day: null });
   });
 
@@ -459,7 +461,7 @@ describe('the lists and forms', () => {
   });
 
   it.each([
-    ['Mark as finished', "Finish Get a job? It leaves this page, and what's done is kept.", 'Finish', 'finish'],
+    ['Mark as finished', 'Finish Get a job? It leaves Goals. What you did still counts this week.', 'Finish', 'finish'],
     ['Remove', "Remove Get a job? This can't be undone.", 'Remove', 'remove'],
   ])('asks before "%s"', async (button, expected, confirm, action) => {
     await open();
@@ -512,7 +514,7 @@ describe('"I did it" and proofs', () => {
     await open();
     await press('I did it: Message a recruiter');
     changeGoals({ mine: waiting(null) });
-    await press('I did it');
+    await press('Tell Tolu');
     expect(lastSent('move_todo')).toEqual({
       p_id: 'todo-Message-a-recruiter',
       p_action: 'did_it',
@@ -533,7 +535,7 @@ describe('"I did it" and proofs', () => {
     await press('Take a picture');
     const upload = pending<{ error: null }>();
     bucket.upload.mockReturnValue(upload.promise);
-    await press('I did it');
+    await press('Tell Tolu');
     expect(screen.getByText('Sending')).toBeTruthy();
     expect(sent('move_todo')).toEqual([]);
     changeGoals({ mine: waiting(PATH) });
@@ -550,9 +552,9 @@ describe('"I did it" and proofs', () => {
     await press('I did it: Message a recruiter');
     await press('Choose a picture');
     replies.move_todo = [failed(500), refused('picture_not_uploaded')];
-    await press('I did it');
+    await press('Tell Tolu');
     expect(screen.getByText(ERROR_MESSAGES.unexpected)).toBeTruthy();
-    await press('I did it');
+    await press('Tell Tolu');
     // The first upload was gone, so it started again.
     expect(sent('move_todo').map(([, args]) => args?.p_proof_path)).toEqual([PATH, PATH, PATH]);
     expect(bucket.upload).toHaveBeenCalledTimes(2);
@@ -564,7 +566,7 @@ describe('"I did it" and proofs', () => {
     await press('I did it: Message a recruiter');
     replies.move_todo = [failed(0)];
     changeGoals({ mine: waiting(null) });
-    await press('I did it');
+    await press('Tell Tolu');
     await settle();
     expect(screen).toHavePathname('/goals');
     expect(screen.getByText('waiting for Tolu')).toBeTruthy();
@@ -577,7 +579,7 @@ describe('"I did it" and proofs', () => {
     await press('Choose a picture');
     const upload = pending<{ error: null }>();
     bucket.upload.mockReturnValue(upload.promise);
-    await press('I did it');
+    await press('Tell Tolu');
     await press('Back');
     await act(async () => upload.resolve({ error: null }));
     await settle();
@@ -636,6 +638,7 @@ describe('Home', () => {
     expect(screen.getByLabelText("This week's goals, You 1 of 3, Tolu 1 of 3")).toBeTruthy();
     expect(screen.queryByText('How are you?')).toBeNull();
     changeGoals({ theirs: sideOf(goalOf('Save money', [])) });
+    await advance(500);
     await press('Check off: Cook at home');
     expect(screen.getByText('You checked it off')).toBeTruthy();
     expect(screen.getByLabelText('Undo: Cook at home')).toBeTruthy();
@@ -647,7 +650,9 @@ describe('Home', () => {
 
   it('undoes it, and opens it', async () => {
     await open('/');
+    await advance(500);
     await press('Check off: Cook at home');
+    await advance(500);
     await press('Undo: Cook at home');
     expect(lastSent('move_todo')).toMatchObject({ p_action: 'undo' });
     expect(screen.getByText("Tolu says it's done")).toBeTruthy();
@@ -658,8 +663,10 @@ describe('Home', () => {
   it('says why when Undo is refused because the goal is full, and keeps the row', async () => {
     await open('/');
     changeGoals({ theirs: sideOf(goalOf('Save money', [])) });
+    await advance(500);
     await press('Check off: Cook at home');
     replies.move_todo = [refused('too_many_todos')];
+    await advance(500);
     await press('Undo: Cook at home');
     expect(screen.getByText(ERROR_MESSAGES.too_many_todos)).toBeTruthy();
     expect(screen.getByText('You checked it off')).toBeTruthy();
@@ -669,6 +676,7 @@ describe('Home', () => {
   it('says why when checking off fails', async () => {
     await open('/');
     replies.move_todo = [refused('changed')];
+    await advance(500);
     await press('Check off: Cook at home');
     expect(screen.getByText(ERROR_MESSAGES.changed)).toBeTruthy();
     expect(screen.queryByText('You checked it off')).toBeNull();
@@ -721,10 +729,356 @@ it('asks again every 15 seconds after a lost reply, also solo, until it knows', 
   replies.move_todo = [failed(0)];
   supabase.rpc.mockImplementation(async () => failed(0));
   await press('Done: 10 pages');
+  await press('Notes');
   await advance(15_000);
   expect(callsTo('get_my_status')).toBe(before + 2);
   supabase.rpc.mockImplementation(async () => ok({ ...status }));
   await advance(15_000);
   await advance(60_000);
   expect(callsTo('get_my_status')).toBe(before + 3);
+});
+
+describe('answers that come late', () => {
+  const slow = (name: string) => {
+    const reply = pending<RpcReply>();
+    replies[name] = [reply.promise];
+    return async () => {
+      await act(async () => reply.resolve(okGoals(now)));
+      await settle();
+    };
+  };
+
+  it.each([
+    ['a to-do', 'add_todo', 'Add a to-do', 'One small thing'],
+    ['a goal', 'add_goal', null, 'What do you want to get done?'],
+  ])('do not close another screen after saving %s', async (_name, name, button, label) => {
+    await open();
+    if (button) await press(button);
+    else await testRouter.push('/edit-goal');
+    await type(label, 'Something');
+    const answer = slow(name);
+    await press('Save');
+    await press('Back');
+    await press('I did it: Message a recruiter');
+    await answer();
+    expect(screen).toHavePathname('/did-it');
+  });
+
+  it('do not close another screen after "Not yet"', async () => {
+    await open('/');
+    await press("Cook at home, Tolu says it's done");
+    const answer = slow('move_todo');
+    await press('Not yet');
+    await press('Back');
+    await press('Settings');
+    await answer();
+    expect(screen).toHavePathname('/settings');
+  });
+
+  it('do not close another screen after saving a mood', async () => {
+    await open('/mood');
+    await type('Any emoji', '🔥');
+    const reply = pending<RpcReply>();
+    supabase.rpc.mockImplementation(async (name) => (name === 'set_mood' ? reply.promise : ok({ ...status })));
+    await press('Save');
+    await press('Back');
+    await press('Settings');
+    await act(async () => reply.resolve(ok({ ...status })));
+    await settle();
+    expect(screen).toHavePathname('/settings');
+  });
+
+  it('do nothing to the next person who signs in', async () => {
+    await open();
+    await press('Tolu');
+    await press('Suggest');
+    await type('One small thing', 'Something');
+    const answer = slow('suggest_todo');
+    await press('Suggest');
+    await act(async () => emitAuth('SIGNED_IN', fakeSession('user-b')));
+    await settle();
+    await press('Settings');
+    await answer();
+    expect(screen).toHavePathname('/settings');
+    await press('Back');
+    await press('Goals');
+    expect(screen.queryByText('Suggested.')).toBeNull();
+  });
+
+  it('do not hide the next one that waits on Home', async () => {
+    await open('/');
+    await advance(500);
+    const answer = slow('move_todo');
+    await press('Check off: Cook at home');
+    await press('Goals');
+    changeGoals({ theirs: sideOf(goalOf('Save money', [todoOf('Pay rent', { state: 'waiting' })])) });
+    await answer();
+    await press('Home');
+    expect(screen.queryByText('You checked it off')).toBeNull();
+    expect(screen.getByLabelText('Check off: Pay rent')).toBeTruthy();
+  });
+
+  it('leave no Undo on Goals for someone who has been elsewhere', async () => {
+    await open();
+    await press('Tolu');
+    const answer = slow('move_todo');
+    await press('Check off: Cook at home');
+    await press('Notes');
+    await press('Goals');
+    changeGoals({
+      theirs: sideOf(goalOf('Save money', [todoOf('Cook at home', { state: 'done', checked_by: 'me' })])),
+    });
+    await answer();
+    expect(screen.getByText('you checked it')).toBeTruthy();
+    expect(screen.queryByLabelText('Undo: Cook at home')).toBeNull();
+  });
+});
+
+describe('after a lost reply', () => {
+  it('saves the new title of a goal that was added after all', async () => {
+    await open('/edit-goal');
+    replies.add_goal = [failed(0), okGoals(now)];
+    await type('What do you want to get done?', 'Secret A');
+    await press('Save');
+    const id = lastSent('add_goal')!.p_id as string;
+    changeGoals({ mine: sideOf(job(), { ...goalOf('Secret A', []), id }) });
+    replies.add_goal = [okGoals(now)];
+    await type('What do you want to get done?', 'Public B');
+    await press('Save');
+    expect(lastSent('edit_goal')).toEqual({ p_id: id, p_title: 'Public B' });
+  });
+
+  it('sends the newest words of a suggestion with the same id', async () => {
+    await open();
+    await press('Tolu');
+    await press('Suggest');
+    replies.suggest_todo = [failed(0)];
+    await type('One small thing', 'idea one');
+    await press('Suggest');
+    await type('One small thing', 'idea two');
+    await press('Suggest');
+    const [first, second] = sent('suggest_todo').map(([, args]) => args);
+    expect(second).toEqual({ ...first, p_words: 'idea two' });
+  });
+
+  it.each([
+    ['Mark as finished', 'You finished Get a job!'],
+    ['Remove', null],
+  ])('does not say that it is missing after "%s"', async (button, note) => {
+    await open();
+    await testRouter.push('/edit-goal?id=goal-Get-a-job');
+    replies.change_goal = [failed(0)];
+    changeGoals({ mine: sideOf() });
+    await pressAndConfirm(button);
+    await settle();
+    expect(screen).toHavePathname('/goals');
+    expect(screen.queryByText(ERROR_MESSAGES.gone)).toBeNull();
+    if (note) expect(screen.getByText(note)).toBeTruthy();
+    else expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a picture that was removed after a lost reply', () => {
+  const waiting = (proof: string | null) =>
+    sideOf(goalOf('Get a job', [todoOf('Message a recruiter', { state: 'waiting', proof })]));
+  const loseIt = async () => {
+    await open();
+    await press('I did it: Message a recruiter');
+    await press('Choose a picture');
+    replies.move_todo = [failed(0)];
+    // No news either, or the screen would close because it had worked.
+    replies.get_goals = [failed(0)];
+    await press('Tell Tolu');
+    await press('Remove the picture');
+  };
+  const steps = () => sent('move_todo').map(([, args]) => [args?.p_action, args?.p_proof_path]);
+
+  it('is taken back first', async () => {
+    await loseIt();
+    await press('Tell Tolu');
+    expect(steps()).toEqual([
+      ['did_it', PATH],
+      ['take_back', null],
+      ['did_it', null],
+    ]);
+    expect(screen).toHavePathname('/goals');
+  });
+
+  it('does not count as done when the goals say that they see it', async () => {
+    await loseIt();
+    changeGoals({ mine: waiting(PATH) });
+    await advance(15_000);
+    expect(screen).toHavePathname('/did-it');
+    changeGoals({ mine: waiting(null) });
+    await press('Tell Tolu');
+    expect(steps().slice(1)).toEqual([
+      ['take_back', null],
+      ['did_it', null],
+    ]);
+    expect(screen).toHavePathname('/goals');
+  });
+
+  it('is never reported as sent when taking it back fails', async () => {
+    await loseIt();
+    replies.move_todo = [failed(0)];
+    await press('Tell Tolu');
+    expect(screen).toHavePathname('/did-it');
+    expect(steps()).toHaveLength(2);
+    expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
+  });
+});
+
+it('goes back to Goals when the pair ends while a proof is on its way', async () => {
+  await open();
+  await press('I did it: Message a recruiter');
+  await press('Choose a picture');
+  const upload = pending<{ error: null }>();
+  bucket.upload.mockReturnValue(upload.promise);
+  await press('Tell Tolu');
+  status = { ...unpaired(), goals_version: 'alone' };
+  now = goals({
+    version: 'alone',
+    mine: sideOf(goalOf('Get a job', [todoOf('Message a recruiter', { shared: false })])),
+  });
+  await advance(15_000);
+  replies.move_todo = [refused('changed')];
+  await act(async () => upload.resolve({ error: null }));
+  await settle();
+  expect(screen).toHavePathname('/goals');
+  expect(screen.getByText(ERROR_MESSAGES.changed)).toBeTruthy();
+});
+
+describe('staying up to date', () => {
+  const solo = () => {
+    status = { ...unpaired(), goals_version: 'v1' };
+    now = goals({ version: 'v1', mine: sideOf(job()) });
+  };
+
+  it('asks again after the goals could not be loaded again, also solo', async () => {
+    solo();
+    await open();
+    changeGoals({ mine: sideOf(goalOf('Read more', [])) });
+    replies.get_goals = [failed(0)];
+    await press('Notes');
+    await advance(3_000);
+    await press('Goals');
+    expect(screen.getByText('Get a job')).toBeTruthy();
+    await press('Notes');
+    await advance(15_000);
+    await press('Goals');
+    expect(screen.getByText('Read more')).toBeTruthy();
+  });
+
+  it.each(['Goals', 'Home'])('asks for the status when %s comes into view', async (tab) => {
+    solo();
+    await open();
+    await press('Notes');
+    await advance(60_000);
+    const before = callsTo('get_my_status');
+    await press(tab);
+    expect(callsTo('get_my_status')).toBe(before + 1);
+  });
+
+  it('shows a new week within one poll, also solo', async () => {
+    solo();
+    await open();
+    changeGoals({ mine: sideOf(goalOf('Get a job', [todoOf('Send it')])) }, 'next-week');
+    await advance(15_000);
+    expect(screen.getByText('1 to go and the week is yours')).toBeTruthy();
+  });
+});
+
+it('starts over with their side and goal for another pair', async () => {
+  const more = goalOf('Run more', []);
+  changeGoals({ theirs: sideOf(money(), more) });
+  await open();
+  await press('Tolu');
+  await press('Save money, 1 of 3 this week');
+  await press('Run more, nothing this week yet');
+  const pairedBefore = status;
+  status = { ...unpaired(), goals_version: 'alone' };
+  now = goals({ version: 'alone', mine: sideOf(job()) });
+  await advance(15_000);
+  status = { ...pairedBefore, goals_version: 'again' };
+  status.pair = { ...status.pair!, paired_at: '2026-12-24T16:00:00.123456+00:00' };
+  now = goals({ version: 'again', mine: sideOf(job()), theirs: sideOf(money(), more) });
+  await advance(15_000);
+  expect(screen.getByText('Get a job')).toBeTruthy();
+  await press('Tolu');
+  expect(screen.getByText('Save money')).toBeTruthy();
+});
+
+it('says the day of a suggestion', async () => {
+  const suggestions = [{ id: 's1', words: 'Ask for a referral', day: 5 as const }];
+  changeGoals({ mine: sideOf({ ...goalOf('Read more', []), suggestions }) });
+  await open();
+  expect(screen.getByText('by Friday')).toBeTruthy();
+});
+
+it('ignores a tap on Check off that was meant for what was there before', async () => {
+  await open('/');
+  await press('Check off: Cook at home');
+  expect(sent('move_todo')).toEqual([]);
+  await advance(500);
+  await press('Check off: Cook at home');
+  expect(sent('move_todo')).toHaveLength(1);
+});
+
+it('moves only the pieces of the line that are on the screen', async () => {
+  const many = Array.from({ length: 10 }, (_, index) => todoOf(`step ${index}`));
+  changeGoals({ mine: sideOf(goalOf('Get a job', many)) });
+  await open();
+  const count = (id: string) => screen.queryAllByTestId(id, { includeHiddenElements: true }).length;
+  // Laid out far apart, as with long words and large text.
+  for (const [index, words] of many.map(({ words }, i) => [i, words] as const)) {
+    const row = screen.getByTestId(`row-${words}`);
+    await fireEvent(row, 'layout', { nativeEvent: { layout: { x: 0, y: index * 400, width: 390, height: 400 } } });
+  }
+  expect(count('flow') + count('still-flow')).toBe(10);
+  const atTop = count('flow');
+  expect(atTop).toBeGreaterThan(0);
+  expect(count('still-flow')).toBeGreaterThan(4);
+  await fireEvent.scroll(screen.getByTestId('goals-scroll'), {
+    nativeEvent: { contentOffset: { x: 0, y: 100_000 } },
+  });
+  expect(count('flow')).toBe(0);
+});
+
+describe('adding and finishing', () => {
+  it('opens a new goal right away', async () => {
+    await open();
+    await press('Get a job, 1 of 3 this week');
+    await press('New goal');
+    expect(screen.getByLabelText('What do you want to get done?').props.autoFocus).toBe(true);
+    await type('What do you want to get done?', 'Read more');
+    const reply = pending<RpcReply>();
+    replies.add_goal = [reply.promise];
+    await press('Save');
+    const id = lastSent('add_goal')!.p_id as string;
+    changeGoals({ mine: sideOf(job(), { ...goalOf('Read more', []), id }) });
+    await act(async () => reply.resolve(okGoals(now)));
+    await settle();
+    expect(screen).toHavePathname('/goals');
+    expect(screen.getByText('Read more')).toBeTruthy();
+    await press('Add a small to-do for this week');
+    expect(screen).toHavePathname('/edit-todo');
+    expect(screen.getByText('New to-do')).toBeTruthy();
+    expect(screen.getByLabelText('One small thing').props.autoFocus).toBe(true);
+  });
+
+  it('says what they finished', async () => {
+    await open();
+    await press('Get a job, 1 of 3 this week');
+    await press('Edit: Get a job');
+    changeGoals({ mine: sideOf() });
+    await pressAndConfirm('Mark as finished');
+    expect(screen).toHavePathname('/goals');
+    expect(screen.getByText('You finished Get a job!')).toBeTruthy();
+  });
+
+  it('asks on Home for a to-do when there is a goal', async () => {
+    changeGoals({ mine: sideOf(goalOf('Read more', [])), theirs: sideOf() });
+    await open('/');
+    expect(screen.getByLabelText("This week's goals, Add a to-do")).toBeTruthy();
+  });
 });

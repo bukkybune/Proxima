@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { FormPage, useGoBack } from '@/components/page';
@@ -9,48 +9,69 @@ import { GAP, fonts } from '@/components/theme';
 import { Announcement, AppText, Button, ErrorText } from '@/components/ui';
 import { useDraftPicture, type Draft } from '@/state/draft-picture';
 import { findTodo, useGoals } from '@/state/goals';
+import { usePairingStatus } from '@/state/pairing-status';
 import { useSharing } from '@/state/sharing';
 import { useStillThere } from '@/state/still-there';
 import { useAction } from '@/state/use-action';
+import { useVisit } from '@/state/visit';
+import type { ErrorCode } from '@/types/pairing';
+
+/** What a try sent. If only its reply was lost, this is what the other person sees. */
+type Try = { draft: Draft | null; path: string | null };
 
 export default function DidIt() {
   const { id = '' } = useLocalSearchParams<{ id?: string }>();
   const goBack = useGoBack('/goals');
+  const { status } = usePairingStatus();
   const { goals, store } = useGoals();
   const { sendProof } = useSharing();
   const { busy, error, run } = useAction();
+  const visit = useVisit();
   const { draft, pick, clear, isHere } = useDraftPicture();
   const [isSending, setIsSending] = useState(false);
-  /** Where an earlier try put this picture, in case only its last reply was lost. */
-  const uploaded = useRef<{ draft: Draft; path: string } | null>(null);
+  const [lastTry, setLastTry] = useState<Try | null>(null);
 
   const found = findTodo(goals, id);
   const todo = found?.side === 'me' ? found.todo : null;
-  const canSay = todo?.shared === true && todo.state === 'open';
-  // Already waiting means an earlier try worked, and only its reply was lost.
-  const reason = todo?.state === 'waiting' ? null : todo ? 'changed' : 'gone';
+  const isWaiting = todo?.state === 'waiting';
+  const isSameTry = lastTry?.draft === draft;
+  // An earlier try worked without a reply, but the person has chosen otherwise since. The other
+  // person sees the old picture until this is sent again.
+  const isOtherwise = isWaiting && lastTry !== null && !(isSameTry && todo.proof === lastTry.path);
+  const canSay = todo?.shared === true && (todo.state === 'open' || isOtherwise);
+  // Already waiting as they wanted it: there is nothing left to do or say.
+  const reason = isWaiting ? null : todo ? 'changed' : 'gone';
   const closing = useStillThere(canSay, reason);
 
+  async function say(): Promise<ErrorCode | null> {
+    if (todo && (isOtherwise || (lastTry && !isSameTry))) {
+      const failure = await store.move(todo, 'take_back');
+      if (failure || !isHere.current) return failure;
+    }
+    if (!draft) {
+      setLastTry({ draft: null, path: null });
+      return store.didIt(id, null, () => isHere.current);
+    }
+    return sendProof({
+      todoId: id,
+      bytes: draft.bytes,
+      uploadedPath: isSameTry && !isOtherwise ? lastTry.path : null,
+      onUploaded: (path) => setLastTry({ draft, path }),
+      isWanted: () => isHere.current,
+    });
+  }
+
   function send() {
+    const isStillHere = visit();
     void run(async () => {
       setIsSending(true);
-      const failure = await closing(() =>
-        draft
-          ? sendProof({
-              todoId: id,
-              bytes: draft.bytes,
-              uploadedPath: uploaded.current?.draft === draft ? uploaded.current.path : null,
-              onUploaded: (path) => {
-                uploaded.current = { draft, path };
-              },
-              isWanted: () => isHere.current,
-            })
-          : store.didIt(id, null)
-      ).finally(() => setIsSending(false));
-      if (!failure && isHere.current) goBack();
+      const failure = await closing(say).finally(() => setIsSending(false));
+      if (!failure && isStillHere()) goBack();
       return failure;
     });
   }
+
+  const partner = status?.pair?.partner.display_name;
 
   return (
     <FormPage title="I did it" fallback="/goals">
@@ -67,7 +88,7 @@ export default function DidIt() {
       {draft ? <Button title="Remove the picture" disabled={busy} onPress={clear} /> : null}
       <ErrorText code={error} />
       <Announcement message={isSending ? 'Sending' : null} />
-      <Button kind="main" title="I did it" disabled={busy || !canSay} onPress={send} />
+      <Button kind="main" title={partner ? `Tell ${partner}` : 'I did it'} disabled={busy || !canSay} onPress={send} />
     </FormPage>
   );
 }

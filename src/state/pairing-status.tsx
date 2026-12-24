@@ -1,7 +1,8 @@
-import { usePathname } from 'expo-router';
+import { useFocusEffect, usePathname } from 'expo-router';
 import {
   createContext,
   use,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -48,6 +49,8 @@ const EMPTY: Snapshot = {
 /** After these the last status may be wrong. With `network` the change may have worked. */
 const MAY_BE_OUT_OF_DATE: ErrorCode[] = ['already_paired', 'not_paired', 'network'];
 
+const JUST_NOW_MS = 2_000;
+
 /** One signed-in person's status. A different person gets a new store, so nothing carries over. */
 export class PairingStore {
   private snapshot = EMPTY;
@@ -60,6 +63,7 @@ export class PairingStore {
   private changesPending = 0;
   private changeCount = 0;
   private loadAfterChange = false;
+  private answeredAt = 0;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -89,6 +93,11 @@ export class PairingStore {
       this.loading = null;
     });
     return this.loading;
+  };
+
+  /** Asks again, unless the last answer has only just arrived. */
+  refresh = () => {
+    if (this.snapshot.status && Date.now() - this.answeredAt > JUST_NOW_MS) void this.load();
   };
 
   retry = (): Promise<void> => {
@@ -191,6 +200,7 @@ export class PairingStore {
     const { status, pendingMood, isUncertain } = this.snapshot;
     const stillPending = pendingMood === answered ? null : pendingMood;
     if (result.ok) {
+      this.answeredAt = Date.now();
       this.set({
         status: result.data,
         loadError: null,
@@ -277,25 +287,36 @@ export function usePairingStatus(): PairingStatusValue {
   return value;
 }
 
+/** Asks for the status each time this screen comes into view. */
+export function useFreshStatus() {
+  const { store } = usePairingStatus();
+  useFocusEffect(useCallback(() => store.refresh(), [store]));
+}
+
 const SLOW_POLL_MS = 15_000;
 const FAST_POLL_MS = 3_000;
 /** Where someone waits for the other person to enter their code. */
 const WAITING_ROUTES = ['/pair', '/enter-code'];
+/** Where a new week shows, also to someone solo. */
+const WEEK_ROUTES = ['/home', '/goals'];
 
 type StatusPollingProps = {
   /** Something else is waiting for an answer: see `isWaiting` in SharingProvider. */
   isWaiting: boolean;
+  hasGoals: boolean;
 };
 
 /** The app's only timer for the status. Rendered once, near the root. */
-export function StatusPolling({ isWaiting }: StatusPollingProps) {
+export function StatusPolling({ isWaiting, hasGoals }: StatusPollingProps) {
   const { status, loadError, isUncertain, store } = usePairingStatus();
   const pathname = usePathname();
   const foreground = useForeground();
 
   const isOnWaitingRoute = Boolean(status?.invite) && WAITING_ROUTES.includes(pathname);
   const isUnresolved = loadError !== null || isUncertain || isWaiting;
-  const isNeeded = foreground && (Boolean(status?.pair || status?.invite) || isUnresolved);
+  const isShowingWeek = hasGoals && WEEK_ROUTES.includes(pathname);
+  const isNeeded =
+    foreground && (Boolean(status?.pair || status?.invite) || isUnresolved || isShowingWeek);
   const intervalMs = isOnWaitingRoute ? FAST_POLL_MS : SLOW_POLL_MS;
 
   useEffect(() => {

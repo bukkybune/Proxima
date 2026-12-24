@@ -96,7 +96,9 @@ it.each([
       goals({ mine: sideOf(goalOf('Read more', [todoOf('10 pages', { shared: false, state })])) })
     );
   });
-  expect(screen.getByTestId('flow', { includeHiddenElements: true })).toBeTruthy();
+  expect(
+    screen.getAllByTestId(isStill ? 'still-flow' : 'flow', { includeHiddenElements: true })
+  ).toHaveLength(1);
   expect(repeat.mock.calls.length > 0).toBe(!isStill);
   expect(moving('pop')).toBe(0);
   await press('Done: 10 pages');

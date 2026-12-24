@@ -7,21 +7,24 @@ import { Button, ErrorText, Field } from '@/components/ui';
 import { lastEmoji, readWords } from '@/lib/text';
 import { useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
+import { useVisit } from '@/state/visit';
 
 export default function Mood() {
   const goBack = useGoBack();
   const { me, setMood } = useSharing();
   const { busy, error, run } = useAction();
+  const visit = useVisit();
   const [emoji, setEmoji] = useState(me.mood?.emoji ?? '');
   const [words, setWords] = useState(me.mood?.words ?? '');
 
   function save() {
+    const isHere = visit();
     void run(async () => {
       if (!emoji) return 'emoji_invalid';
       const read = readWords(words);
       if (!read.ok) return read.error;
       const failure = await setMood(emoji, read.words);
-      if (!failure) goBack();
+      if (!failure && isHere()) goBack();
       return failure;
     });
   }

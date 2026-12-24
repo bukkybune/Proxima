@@ -11,6 +11,7 @@ import { usePairingStatus } from '@/state/pairing-status';
 import { useSharing } from '@/state/sharing';
 import { useStillThere } from '@/state/still-there';
 import { useAction } from '@/state/use-action';
+import { useVisit } from '@/state/visit';
 import type { ErrorCode } from '@/types/pairing';
 
 export default function TodoPage() {
@@ -20,6 +21,7 @@ export default function TodoPage() {
   const { goals, store } = useGoals();
   const { findProof } = useSharing();
   const { busy, error, run } = useAction();
+  const visit = useVisit();
 
   const partner = status?.pair?.partner.display_name ?? null;
   const found = findTodo(goals, id);
@@ -29,12 +31,15 @@ export default function TodoPage() {
   const reason = !todo ? 'gone' : isMine ? null : 'changed';
   const closing = useStillThere(todo !== undefined && todo.state !== 'open', reason);
 
-  const answer = (change: () => Promise<ErrorCode | null>) =>
+  /** `leadsTo` is what the screen would otherwise say if only the reply was lost. */
+  function answer(change: () => Promise<ErrorCode | null>, leadsTo: 'gone' | 'changed') {
+    const isHere = visit();
     void run(async () => {
-      const failure = await closing(change);
-      if (!failure) goBack();
+      const failure = await closing(change, { reason: leadsTo });
+      if (!failure && isHere()) goBack();
       return failure;
     });
+  }
 
   function askToRemove() {
     Alert.alert(`Remove ${todo?.words}?`, "This can't be undone.", [
@@ -42,7 +47,7 @@ export default function TodoPage() {
       {
         text: 'Remove',
         style: 'destructive',
-        onPress: () => answer(() => store.removeTodo(id)),
+        onPress: () => answer(() => store.removeTodo(id), 'gone'),
       },
     ]);
   }
@@ -76,20 +81,20 @@ export default function TodoPage() {
                 kind="main"
                 title="Check off"
                 disabled={busy}
-                onPress={() => answer(() => store.move(todo, 'check_off'))}
+                onPress={() => answer(() => store.move(todo, 'check_off'), 'changed')}
               />
               <Button
                 title="Not yet"
                 disabled={busy}
-                onPress={() => answer(() => store.move(todo, 'not_yet'))}
+                onPress={() => answer(() => store.move(todo, 'not_yet'), 'changed')}
               />
             </>
           ) : null}
           {isWaiting && isMine ? (
             <Button
-              title="Take back"
+              title="It's not done yet"
               disabled={busy}
-              onPress={() => answer(() => store.move(todo, 'take_back'))}
+              onPress={() => answer(() => store.move(todo, 'take_back'), 'changed')}
             />
           ) : null}
           {todo.state === 'done' && isMine ? (

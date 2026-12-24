@@ -23,6 +23,9 @@ export default function GoalList() {
 
   return (
     <FormPage title={isMine ? 'Your goals' : `${partner}'s goals`} fallback="/goals">
+      {isMine ? (
+        <Button kind="main" title="New goal" onPress={() => router.navigate('/edit-goal')} />
+      ) : null}
       {goals && !isMine && shown.length === 0 ? (
         <AppText>{`No goals from ${partner} yet.`}</AppText>
       ) : null}
@@ -43,9 +46,6 @@ export default function GoalList() {
           }
         />
       ))}
-      {isMine ? (
-        <Button kind="main" title="New goal" onPress={() => router.navigate('/edit-goal')} />
-      ) : null}
     </FormPage>
   );
 }

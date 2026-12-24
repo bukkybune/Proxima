@@ -22,7 +22,7 @@ import {
 import { Button, ErrorText, RoundButton, StatusBarOn, usePressStyle } from '@/components/ui';
 import { isSameEmoji, lengthOf } from '@/lib/text';
 import { usePassingError } from '@/state/message';
-import { usePairingStatus } from '@/state/pairing-status';
+import { useFreshStatus, usePairingStatus } from '@/state/pairing-status';
 import { useIsStill } from '@/state/reduce-motion';
 import { useSession } from '@/state/session';
 import { useSharing, type ShownMood } from '@/state/sharing';
@@ -45,6 +45,7 @@ export default function Home() {
   const { session, setGoal } = useSession();
   const { status } = usePairingStatus();
   const { me, them, setMood } = useSharing();
+  useFreshStatus();
   const isStill = useIsStill();
   const textSize = useTextSize();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
