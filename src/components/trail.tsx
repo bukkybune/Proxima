@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, use, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -12,10 +12,9 @@ import {
 import Svg from 'react-native-svg';
 
 import { TRAIL_FLAG, TRAIL_HEART, TrailFlag, TrailHeart } from '@/components/drawing';
-import { FlowingPath, PopOnChange } from '@/components/motion';
+import { DashedPath, DriftingPath, PopOnChange, useFlow } from '@/components/motion';
 import { TapedPicture } from '@/components/taped-picture';
 import {
-  BOARD_WIDTH,
   FIXED_TEXT,
   HAND_LINE,
   colors,
@@ -41,6 +40,8 @@ type TrailProps = {
   rows: TrailRow[];
   /** Beside the flag. */
   end: string;
+  /** Makes the words beside the flag a button. */
+  onEnd?: () => void;
   isBusy: boolean;
 };
 
@@ -54,18 +55,120 @@ const HAND = 17;
 
 const acrossAt = (index: number) => ACROSS[index % ACROSS.length];
 
-/** The line from heart to heart, bending outwards at each. */
-function trailPath(middles: number[]): string {
-  return middles.slice(1).reduce((path, y1, index) => {
+type Point = [x: number, y: number];
+type Piece = { points: Point[]; before: number };
+
+const pointAt = ([a, b, c, d]: Point[], t: number): Point => {
+  const along = (axis: 0 | 1) =>
+    (1 - t) ** 3 * a[axis] +
+    3 * (1 - t) ** 2 * t * b[axis] +
+    3 * (1 - t) * t ** 2 * c[axis] +
+    t ** 3 * d[axis];
+  return [along(0), along(1)];
+};
+
+const LENGTH_STEPS = 24;
+
+function lengthOf(points: Point[]): number {
+  let length = 0;
+  for (let step = 0; step < LENGTH_STEPS; step += 1) {
+    const [x0, y0] = pointAt(points, step / LENGTH_STEPS);
+    const [x1, y1] = pointAt(points, (step + 1) / LENGTH_STEPS);
+    length += Math.hypot(x1 - x0, y1 - y0);
+  }
+  return length;
+}
+
+/** The line from heart to heart, bending outwards at each. One piece for each step. */
+function trailPieces(middles: number[]): Piece[] {
+  let before = 0;
+  return middles.slice(1).map((y1, index) => {
     const [x0, x1, y0] = [acrossAt(index), acrossAt(index + 1), middles[index]];
     const reach = Math.max((y1 - y0) / 2, 34);
     const out = index % 2 === 0 ? -BEND : BEND;
-    return `${path}C${x0 + out} ${y0 + reach} ${x1 - out} ${y1 - reach} ${x1} ${y1}`;
-  }, `M${acrossAt(0)} ${middles[0]}`);
+    const points: Point[] = [[x0, y0], [x0 + out, y0 + reach], [x1 - out, y1 - reach], [x1, y1]];
+    const piece = { points, before };
+    before += lengthOf(points);
+    return piece;
+  });
 }
 
+/** Room around a piece for the pen. */
+const PEN = 3;
+
+/** A steady distance to scroll before the trail looks again at what is on the screen. */
+export const SCROLL_STEP = 200;
+/** How many of those steps the page has been scrolled. */
+export const ScrolledSteps = createContext(0);
+
+/**
+ * Each piece is a small drawing of its own. Moving dashes are drawn again for every frame, and one
+ * drawing as tall as the list is too much for some phones. Only pieces on the screen move.
+ */
+function TrailLine({ middles, top }: { middles: number[]; top: number }) {
+  const { at } = useBoard();
+  const { height } = useWindowDimensions();
+  const { flow, isMoving } = useFlow();
+  const scrolled = use(ScrolledSteps) * SCROLL_STEP - top;
+  return trailPieces(middles).map(({ points, before }, index) => {
+    const across = points.map(([x]) => x);
+    const [left, right] = [Math.min(...across) - PEN, Math.max(...across) + PEN];
+    const [start, end] = [points[0][1] - PEN, points[3][1] + PEN];
+    const isOnScreen = at(end) > scrolled && at(start) < scrolled + SCROLL_STEP + height;
+    const [from, ...rest] = points.map((point) => point.join(' '));
+    const line = {
+      d: `M${from}C${rest.join(' ')}`,
+      before,
+      fill: 'none',
+      stroke: colors.onion,
+      strokeWidth: 3,
+      strokeLinecap: 'round',
+    } as const;
+    return (
+      <Svg
+        key={index}
+        width={at(right - left)}
+        height={at(end - start)}
+        viewBox={`${left} ${start} ${right - left} ${end - start}`}
+        style={{ position: 'absolute', left: at(left), top: at(start) }}>
+        {isMoving && isOnScreen ? <DriftingPath {...line} flow={flow} /> : <DashedPath {...line} />}
+      </Svg>
+    );
+  });
+}
+
+const EMPTY_HEIGHT = 2 * STEP;
+
+/** Where a trail will be: one heart that waits, the line, and the flag. */
+export function EmptyTrail() {
+  const { at } = useBoard();
+  const [heart, flag] = [STEP / 2, STEP * 1.5];
+  return (
+    <View aria-hidden style={{ height: at(EMPTY_HEIGHT) }}>
+      <TrailLine middles={[heart, flag]} top={0} />
+      <View style={{ position: 'absolute', ...placeOf(at, 0, heart, TRAIL_HEART, HEART_MIDDLE) }}>
+        <TrailHeart state="waiting" />
+      </View>
+      <View style={{ position: 'absolute', ...placeOf(at, 1, flag, TRAIL_FLAG, 0.5) }}>
+        <TrailFlag />
+      </View>
+    </View>
+  );
+}
+
+/** The heart's own middle is a little above the middle of its square. */
+const HEART_MIDDLE = 0.452;
+
+const placeOf = (
+  at: (size: number) => number,
+  index: number,
+  middle: number,
+  size: number,
+  down: number
+) => ({ left: at(acrossAt(index) - 0.5 * size), top: at(middle - down * size) });
+
 /** This week's to-dos, from the first heart down to the flag. */
-export function Trail({ rows, end, isBusy }: TrailProps) {
+export function Trail({ rows, end, onEnd, isBusy }: TrailProps) {
   const { at, scale } = useBoard();
   // Rows grow with their words, so the hearts go where the rows turn out to be.
   const [tops, setTops] = useState<Record<string, number>>({});
@@ -76,47 +179,40 @@ export function Trail({ rows, end, isBusy }: TrailProps) {
     const top = tops[id] ?? index * at(STEP);
     return (top + (heights[id] ?? at(STEP)) / 2) / scale;
   });
-  const bottom = middles[middles.length - 1] + TRAIL_FLAG / 2;
+  const [top, setTop] = useState(0);
 
   const measureRow = (id: string) => ({ nativeEvent }: LayoutChangeEvent) =>
     setTops((now) => ({ ...now, [id]: nativeEvent.layout.y }));
   const measureWords = (id: string) => ({ nativeEvent }: LayoutChangeEvent) =>
     setHeights((now) => ({ ...now, [id]: nativeEvent.layout.height }));
 
-  const place = (index: number, size: number, x: number, y: number): ViewStyle => ({
+  const place = (index: number, size: number, down: number): ViewStyle => ({
     position: 'absolute',
-    left: at(acrossAt(index) - x * size),
-    top: at(middles[index] - y * size),
+    ...placeOf(at, index, middles[index], size, down),
   });
 
   return (
-    <View>
+    <View onLayout={({ nativeEvent }) => setTop(nativeEvent.layout.y)}>
       <View aria-hidden style={styles.drawing}>
-        <Svg width={at(BOARD_WIDTH)} height={at(bottom)} viewBox={`0 0 ${BOARD_WIDTH} ${bottom}`}>
-          <FlowingPath
-            d={trailPath(middles)}
-            fill="none"
-            stroke={colors.onion}
-            strokeWidth={3}
-            strokeLinecap="round"
-          />
-        </Svg>
+        <TrailLine middles={middles} top={top} />
         {rows.map(({ todo }, index) => (
           <PopOnChange
             key={todo.id}
             value={todo.state}
             isAllowed={todo.state === 'done'}
-            // The heart's own middle is a little above the middle of its square.
-            style={place(index, TRAIL_HEART, 0.5, 0.452)}>
+            style={place(index, TRAIL_HEART, HEART_MIDDLE)}>
             <TrailHeart state={todo.state} />
           </PopOnChange>
         ))}
-        <View style={place(rows.length, TRAIL_FLAG, 0.5, 0.5)}>
+        <View style={place(rows.length, TRAIL_FLAG, 0.5)}>
           <TrailFlag />
         </View>
       </View>
       {rows.map((row) => (
-        <View key={row.todo.id} onLayout={measureRow(row.todo.id)} style={{ paddingLeft: at(118) }}>
+        <View
+          key={row.todo.id}
+          testID={`row-${row.todo.words}`}
+          onLayout={measureRow(row.todo.id)} style={{ paddingLeft: at(118) }}>
           <View
             onLayout={measureWords(row.todo.id)}
             style={[styles.row, { minHeight: at(STEP), paddingRight: at(20) }]}>
@@ -144,11 +240,15 @@ export function Trail({ rows, end, isBusy }: TrailProps) {
           styles.row,
           { minHeight: at(STEP), paddingLeft: at(118), paddingRight: at(20) },
         ]}>
-        <Text
-          {...FIXED_TEXT}
-          style={[styles.end, { fontSize: at(21), lineHeight: at(21 * HAND_LINE) }]}>
-          {end}
-        </Text>
+        {onEnd ? (
+          <Button kind="smallSoft" title={end} onPress={onEnd} style={styles.endButton} />
+        ) : (
+          <Text
+            {...FIXED_TEXT}
+            style={[styles.end, { fontSize: at(21), lineHeight: at(21 * HAND_LINE) }]}>
+            {end}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -208,6 +308,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    // Or else the words of a short row stay at its top, above the middle of the heart.
+    alignContent: 'center',
     columnGap: 10,
     paddingVertical: 1,
   },
@@ -222,5 +324,6 @@ const styles = StyleSheet.create({
   },
   button: { minHeight: 44, paddingHorizontal: 16, ...corners(14, 11, 15, 12) },
   proof: { alignSelf: 'flex-start' },
+  endButton: { flexShrink: 1 },
   end: { flex: 1, fontFamily: fonts.hand, color: colors.ink },
 });

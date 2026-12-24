@@ -70,14 +70,16 @@ type ButtonProps = {
   disabled?: boolean;
   /** `main` once per screen at most. `small` and `white` sit next to or on top of something. */
   kind?: 'main' | 'soft' | 'small' | 'smallSoft' | 'white' | 'glass' | 'link';
+  /** Before the title. */
+  icon?: RoundIconName;
   /** When several on a screen have the same title. */
   label?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ title, onPress, disabled = false, kind = 'soft', label, style }: ButtonProps) {
+export function Button({ title, onPress, disabled = false, kind = 'soft', icon, label, style }: ButtonProps) {
   const isLink = kind === 'link';
-  const pressStyle = usePressStyle([styles.button, styles[kind], style], disabled);
+  const pressStyle = usePressStyle([styles.button, styles[kind], icon && styles.withIcon, style], disabled);
   return (
     <Pressable
       accessibilityRole={isLink ? 'link' : 'button'}
@@ -86,6 +88,7 @@ export function Button({ title, onPress, disabled = false, kind = 'soft', label,
       disabled={disabled}
       onPress={onPress}
       style={pressStyle}>
+      {icon ? <RoundIcon name={icon} /> : null}
       <AppText
         style={[
           styles.buttonText,
@@ -193,6 +196,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...corners(19, 16, 21, 17),
   },
+  withIcon: { flexDirection: 'row', gap: 4 },
   main: { backgroundColor: colors.ink },
   soft: { backgroundColor: colors.pink },
   small: { minHeight: 46, backgroundColor: colors.ink, ...corners(14, 11, 15, 12) },

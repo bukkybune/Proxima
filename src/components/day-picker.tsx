@@ -51,9 +51,9 @@ function DayButton({ name, short, isChosen, width, onPress }: DayButtonProps) {
       onPress={onPress}
       style={usePressStyle([
         styles.day,
-        { flexBasis: width, backgroundColor: isChosen ? colors.pink : colors.white },
+        { flexBasis: width, backgroundColor: isChosen ? colors.ink : colors.white },
       ])}>
-      <Text {...FIXED_TEXT} style={styles.short}>
+      <Text {...FIXED_TEXT} style={[styles.short, isChosen && styles.onInk]}>
         {short}
       </Text>
     </Pressable>
@@ -72,4 +72,5 @@ const styles = StyleSheet.create({
     ...corners(14, 11, 15, 12),
   },
   short: { fontFamily: fonts.semiBold, fontSize: 15, color: colors.ink },
+  onInk: { color: colors.white },
 });

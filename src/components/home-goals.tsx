@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Strike } from '@/components/drawing';
@@ -9,6 +9,7 @@ import { longestWaiting, weekWords } from '@/lib/goal-words';
 import { useGoals } from '@/state/goals';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useAction } from '@/state/use-action';
+import { useVisit } from '@/state/visit';
 import type { Todo } from '@/types/goals';
 import type { ErrorCode } from '@/types/pairing';
 
@@ -24,6 +25,7 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
   const { status } = usePairingStatus();
   const { goals, store } = useGoals();
   const { busy, run } = useAction();
+  const visit = useVisit();
   // Stays where it was after the tap, until they look at another screen.
   const [checked, setChecked] = useState<Todo | null>(null);
   useFocusEffect(useCallback(() => () => setChecked(null), []));
@@ -36,8 +38,11 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
 
   function move(target: Todo, action: 'check_off' | 'undo') {
     onError(null);
+    const isHere = visit();
     void run(async () => {
       const failure = await store.move(target, action);
+      // On their way back they see what waits now, not this one.
+      if (!isHere()) return null;
       onError(failure);
       // Refused because the goal is full, so it is still checked off and can still be undone.
       if (failure === 'too_many_todos') return null;
@@ -55,8 +60,8 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
           line={kept ? 'You checked it off' : `${partner} says it's done`}
           isStruck={kept !== null}
           onPress={() => router.navigate({ pathname: '/todo', params: { id: todo.id } })}>
-          <Button
-            kind="small"
+          <SettledButton
+            key={`${todo.id} ${kept !== null}`}
             title={kept ? 'Undo' : 'Check off'}
             label={`${kept ? 'Undo' : 'Check off'}: ${todo.words}`}
             disabled={busy}
@@ -71,6 +76,27 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
         onPress={() => router.navigate('/goals')}
       />
     </>
+  );
+}
+
+const SETTLED_MS = 500;
+
+type SettledButtonProps = { title: string; label: string; disabled: boolean; onPress: () => void };
+
+/** Another button can turn into this one under a finger. So it does nothing until it has been seen. */
+function SettledButton({ onPress, ...props }: SettledButtonProps) {
+  const shownAt = useRef(Infinity);
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, []);
+  return (
+    <Button
+      kind="small"
+      {...props}
+      onPress={() => {
+        if (Date.now() - shownAt.current >= SETTLED_MS) onPress();
+      }}
+    />
   );
 }
 
@@ -124,16 +150,15 @@ export function PanelRow({ title, line, isStruck = false, onPress, children }: P
   );
 }
 
-function WeekRow({ words, onPress }: { words: string | null; onPress: () => void }) {
-  const line = words ?? 'Add a goal';
+function WeekRow({ words, onPress }: { words: string; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`This week's goals, ${line}`}
+      accessibilityLabel={`This week's goals, ${words}`}
       onPress={onPress}
       style={usePressStyle(styles.week)}>
       <AppText style={styles.weekTitle}>{"This week's goals"}</AppText>
-      <AppText style={styles.weekLine}>{line}</AppText>
+      <AppText style={styles.weekLine}>{words}</AppText>
     </Pressable>
   );
 }
@@ -151,6 +176,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    alignContent: 'center',
     justifyContent: 'space-between',
     columnGap: 12,
     borderTopWidth: 1,

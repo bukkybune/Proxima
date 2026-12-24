@@ -11,6 +11,7 @@ import Animated, {
   withRepeat,
   withTiming,
   type CSSAnimationProperties,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { Path, type PathProps } from 'react-native-svg';
 
@@ -106,8 +107,8 @@ export function Wiggle({ children, style, count }: BoxProps & { count: number })
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const DASH_LENGTH = 34;
 
-/** A dashed line that flows from its start to its end. */
-export function FlowingPath(props: PathProps) {
+/** How far the dashes have drifted. One can move several lines. */
+export function useFlow(): { flow: SharedValue<number>; isMoving: boolean } {
   const isMoving = useIsMoving();
   const offset = useSharedValue(0);
   useEffect(() => {
@@ -119,10 +120,32 @@ export function FlowingPath(props: PathProps) {
     offset.value = withRepeat(once, -1, false, undefined, reduceMotion);
     return () => cancelAnimation(offset);
   }, [isMoving, offset]);
-  const animatedProps = useAnimatedProps(() => ({ strokeDashoffset: offset.value }));
+  return { flow: offset, isMoving };
+}
+
+const DASHES = [8, 9];
+
+type DashedPathProps = PathProps & {
+  flow: SharedValue<number>;
+  /** How long the line before this one is, so that the dashes go on evenly. */
+  before?: number;
+};
+
+/** A dashed line that flows from its start to its end. */
+export function FlowingPath(props: PathProps) {
+  return <DriftingPath {...props} flow={useFlow().flow} />;
+}
+
+export function DriftingPath({ flow, before = 0, ...props }: DashedPathProps) {
+  const animatedProps = useAnimatedProps(() => ({ strokeDashoffset: flow.value + before }));
   return (
-    <AnimatedPath {...props} strokeDasharray={[8, 9]} animatedProps={animatedProps} testID="flow" />
+    <AnimatedPath {...props} strokeDasharray={DASHES} animatedProps={animatedProps} testID="flow" />
   );
+}
+
+/** The same line, standing still. */
+export function DashedPath({ before = 0, ...props }: PathProps & { before?: number }) {
+  return <Path {...props} strokeDasharray={DASHES} strokeDashoffset={before} testID="still-flow" />;
 }
 
 /** From the person's own badge to the other heart, on the board. */

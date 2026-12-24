@@ -15,23 +15,23 @@ import {
   fonts,
   useBoard,
 } from '@/components/theme';
-import { Trail, type TrailRow } from '@/components/trail';
+import { EmptyTrail, SCROLL_STEP, ScrolledSteps, Trail, type TrailRow } from '@/components/trail';
 import {
   Announcement,
   AppText,
   Button,
   ErrorText,
-  RoundButton,
   StatusBarOn,
   usePressStyle,
 } from '@/components/ui';
-import { countWords, flagLine, todoLine } from '@/lib/goal-words';
+import { countWords, dayWords, flagLine, todoLine } from '@/lib/goal-words';
 import { goalsOf, useGoals, type Side } from '@/state/goals';
 import { useJustChecked, usePassingError } from '@/state/message';
-import { usePairingStatus } from '@/state/pairing-status';
+import { useFreshStatus, usePairingStatus } from '@/state/pairing-status';
 import { useSession } from '@/state/session';
 import { useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
+import { useVisit } from '@/state/visit';
 import type { Goal, Suggestion, Todo } from '@/types/goals';
 import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
 
@@ -50,7 +50,7 @@ function GuestGoals() {
   };
   return (
     <GoalsPage>
-      <Lone text="Sign in to set your goals.">
+      <Lone isEmpty text="Sign in to set your goals.">
         <Button kind="main" title="Sign in" onPress={open('/sign-in')} />
         <Button kind="link" title="Create an account" onPress={open('/sign-up')} />
       </Lone>
@@ -66,6 +66,8 @@ function SignedInGoals() {
   const { busy, run } = useAction();
   const [error, setError] = usePassingError();
   const [justChecked, remember] = useJustChecked();
+  const visit = useVisit();
+  useFreshStatus();
   useFocusEffect(useCallback(() => () => setNote(null), [setNote]));
 
   const partner = status?.pair?.partner.display_name ?? null;
@@ -74,21 +76,25 @@ function SignedInGoals() {
   const goal = findShown(side);
   const who = { isMine, partner };
 
-  function act(change: () => Promise<ErrorCode | null>) {
+  /** What comes after is only for someone who is still looking. */
+  function act(change: () => Promise<ErrorCode | null>, onDone?: () => void) {
     setNote(null);
     setError(null);
+    const isHere = visit();
     void run(async () => {
-      setError(await change());
+      const failure = await change();
+      if (!isHere()) return null;
+      setError(failure);
+      if (!failure) onDone?.();
       return null;
     });
   }
 
   const checkOff = (todo: Todo) =>
-    act(async () => {
-      const failure = await store.move(todo, 'check_off');
-      if (!failure) remember(todo.id);
-      return failure;
-    });
+    act(
+      () => store.move(todo, 'check_off'),
+      () => remember(todo.id)
+    );
 
   function show({ id, title }: Goal) {
     Alert.alert(
@@ -134,16 +140,15 @@ function SignedInGoals() {
     };
   }
 
-  const plus =
-    isMine && goals
-      ? {
-          label: goal ? 'Add a to-do' : 'Add a goal',
-          onPress: () =>
-            router.navigate(
-              goal ? { pathname: '/edit-todo', params: { goal: goal.id } } : '/edit-goal'
-            ),
-        }
-      : undefined;
+  const addGoal = () => router.navigate('/edit-goal');
+  const addTodo = (to: Goal) => () =>
+    router.navigate({ pathname: '/edit-todo', params: { goal: to.id } });
+  let plus: Plus | undefined;
+  if (isMine && goals) {
+    plus = goal
+      ? { label: 'Add a to-do', words: 'To-do', onPress: addTodo(goal) }
+      : { label: 'Add a goal', words: 'Goal', onPress: addGoal };
+  }
 
   let body: ReactNode;
   if (!goals) {
@@ -156,11 +161,11 @@ function SignedInGoals() {
     );
   } else if (!goal) {
     body = isMine ? (
-      <Lone text="What do you want to get done?">
-        <Button kind="main" title="Add a goal" onPress={() => router.navigate('/edit-goal')} />
+      <Lone isEmpty text="What do you want to get done?">
+        <Button kind="main" title="Add a goal" onPress={addGoal} />
       </Lone>
     ) : (
-      <Lone text={`No goals from ${partner} yet.`} />
+      <Lone isEmpty text={`No goals from ${partner} yet.`} />
     );
   } else {
     body = (
@@ -169,6 +174,7 @@ function SignedInGoals() {
           key={goal.id}
           rows={goal.todos.map((todo) => toRow(todo, goal))}
           end={flagLine(goal, who)}
+          onEnd={isMine && goal.total === 0 ? addTodo(goal) : undefined}
           isBusy={busy}
         />
         <Card
@@ -197,38 +203,45 @@ function SignedInGoals() {
           ) : null}
         </>
       }
-      message={
-        <>
-          <Announcement message={error ? null : note} />
-          <ErrorText code={error} />
-        </>
-      }>
+      note={note}
+      error={error}>
       {body}
     </GoalsPage>
   );
 }
 
+type Plus = { label: string; words: string; onPress: () => void };
+
 type GoalsPageProps = {
-  plus?: { label: string; onPress: () => void };
+  plus?: Plus;
   /** Under the title, on onion. */
   header?: ReactNode;
   /** Above the bottom bar, whatever has been scrolled to. */
-  message?: ReactNode;
+  note?: string | null;
+  error?: ErrorCode | null;
   children: ReactNode;
 };
 
 /** From the title down to where the wave starts, on the board. */
 const TITLE_HEIGHT = 80;
 
-function GoalsPage({ plus, header, message, children }: GoalsPageProps) {
+function GoalsPage({ plus, header, note = null, error = null, children }: GoalsPageProps) {
   const { top } = useSafeAreaInsets();
   const { at, scale } = useBoard();
   // The wave goes under whatever is in the header.
   const [height, setHeight] = useState(136);
+  const [steps, setSteps] = useState(0);
   return (
     <View style={styles.page}>
       <StatusBarOn background="dark" />
-      <ScrollView bounces={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        testID="goals-scroll"
+        bounces={false}
+        contentContainerStyle={styles.scroll}
+        scrollEventThrottle={100}
+        onScroll={({ nativeEvent }) =>
+          setSteps(Math.max(0, Math.floor(nativeEvent.contentOffset.y / SCROLL_STEP)))
+        }>
         <HeaderScene height={height} top={top} />
         <View
           onLayout={({ nativeEvent }) => setHeight((nativeEvent.layout.height - top) / scale)}
@@ -236,19 +249,24 @@ function GoalsPage({ plus, header, message, children }: GoalsPageProps) {
           <View style={[styles.titleRow, { minHeight: at(TITLE_HEIGHT - 15), paddingLeft: at(22) }]}>
             <PageTitle title="Goals" />
             {plus ? (
-              <RoundButton
+              <Button
+                kind="white"
                 icon="plus"
+                title={plus.words}
                 label={plus.label}
                 onPress={plus.onPress}
-                style={{ marginTop: at(5), marginRight: at(18) }}
+                style={[styles.plus, { marginTop: at(5), marginRight: at(18) }]}
               />
             ) : null}
           </View>
           {header}
         </View>
-        {children}
+        <ScrolledSteps value={steps}>{children}</ScrolledSteps>
       </ScrollView>
-      <View style={styles.message}>{message}</View>
+      <View style={[styles.message, (note || error) && styles.hasMessage]}>
+        <Announcement message={error ? null : note} />
+        <ErrorText code={error} />
+      </View>
     </View>
   );
 }
@@ -295,7 +313,7 @@ function SwitchButton({ name, uri, isChosen, onPress }: SwitchButtonProps) {
       style={usePressStyle([
         styles.switchButton,
         { minHeight: Math.max(at(54), 48), paddingHorizontal: at(12), gap: at(8) },
-        { backgroundColor: isChosen ? colors.white : colors.glassSoft },
+        { backgroundColor: isChosen ? colors.white : colors.patchDark },
       ])}>
       <View style={styles.switchHeart}>
         <Heart isSmall width={at(42)} uri={uri} />
@@ -320,7 +338,7 @@ function GoalTitle({ goal, onPress }: { goal: Goal; onPress: () => void }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[goal.title, count].filter(Boolean).join(', ')}
-      accessibilityHint="Shows all goals"
+      accessibilityHint="Shows all goals, and adds new ones"
       onPress={onPress}
       style={usePressStyle([styles.goal, { marginTop: at(14), marginBottom: -at(13), paddingHorizontal: at(22) }])}>
       <View style={styles.goalName}>
@@ -378,7 +396,8 @@ function Card({ side, goal, partner, isBusy, onAnswer, onShow }: CardProps) {
     return (
       <PinkCard
         line={`${partner} suggested${isElsewhere ? ` for ${asked.title}` : ''}`}
-        words={suggestion.words}>
+        words={suggestion.words}
+        day={dayWords(suggestion.day)}>
         <Button
           kind="small"
           title="Add"
@@ -412,29 +431,40 @@ function Card({ side, goal, partner, isBusy, onAnswer, onShow }: CardProps) {
   );
 }
 
-type PinkCardProps = { line: string; words: string; children: ReactNode };
+type PinkCardProps = { line: string; words: string; day?: string | null; children: ReactNode };
 
-function PinkCard({ line, words, children }: PinkCardProps) {
+function PinkCard({ line, words, day, children }: PinkCardProps) {
   const { at } = useBoard();
   return (
     <View style={[styles.card, { marginHorizontal: at(20) }]}>
       <View accessible style={styles.cardWords}>
         <AppText style={styles.cardLine}>{line}</AppText>
         <AppText style={styles.cardTitle}>{words}</AppText>
+        {day ? <AppText style={styles.cardLine}>{day}</AppText> : null}
       </View>
       <View style={styles.cardButtons}>{children}</View>
     </View>
   );
 }
 
+type LoneProps = {
+  text: string;
+  /** Shows what will be here. */
+  isEmpty?: boolean;
+  children?: ReactNode;
+};
+
 /** When there is no trail: one line, and what to do about it. */
-function Lone({ text, children }: { text: string; children?: ReactNode }) {
+function Lone({ text, isEmpty = false, children }: LoneProps) {
   const { at } = useBoard();
   return (
-    <View style={[styles.lone, { paddingHorizontal: at(20) }]}>
-      <AppText style={styles.loneText}>{text}</AppText>
-      {children}
-    </View>
+    <>
+      {isEmpty ? <EmptyTrail /> : null}
+      <View style={[styles.lone, { paddingHorizontal: at(20) }]}>
+        <AppText style={styles.loneText}>{text}</AppText>
+        {children}
+      </View>
+    </>
   );
 }
 
@@ -442,7 +472,10 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page },
   scroll: { flexGrow: 1, paddingBottom: 10 },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  message: { paddingHorizontal: 20 },
+  plus: { alignSelf: 'flex-start', paddingLeft: 10, paddingRight: 14 },
+  // The gap makes up for the empty one of the two, which takes back as much.
+  message: { paddingHorizontal: 20, gap: GAP },
+  hasMessage: { paddingVertical: 10 },
   switch: { flexDirection: 'row' },
   switchButton: {
     flex: 1,

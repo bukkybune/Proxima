@@ -37,9 +37,9 @@ type GoalsValue = {
   setNote: (note: string | null) => void;
 };
 
-type View = { side: Side; chosen: Record<Side, string | null>; note: string | null };
+type View = { pairedAt: string | null; side: Side; chosen: Record<Side, string | null>; note: string | null };
 
-const FIRST_VIEW: View = { side: 'me', chosen: { me: null, them: null }, note: null };
+const FIRST_VIEW: View = { pairedAt: null, side: 'me', chosen: { me: null, them: null }, note: null };
 
 const GoalsContext = createContext<GoalsValue | null>(null);
 
@@ -56,6 +56,9 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
     setView(FIRST_VIEW);
   }
   const { store } = current;
+  const pairedAt = status?.pair?.paired_at ?? null;
+  // Another pair, or none: nothing they chose while looking at the last person's goals stays.
+  if (view.pairedAt !== pairedAt) setView((now) => ({ ...FIRST_VIEW, pairedAt, note: now.note }));
 
   const latest = useRef({ signOut, pairingStore });
   useEffect(() => {
@@ -71,7 +74,6 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
   }, [store, userId]);
 
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const pairedAt = status?.pair?.paired_at ?? null;
 
   useEffect(() => {
     if (status) store.sync(status.goals_version, status.pair?.paired_at ?? null);

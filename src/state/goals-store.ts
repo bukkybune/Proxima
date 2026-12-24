@@ -9,7 +9,7 @@ type GoalsSnapshot = {
   pairedAt: string | null;
   /** Set only when there is nothing to show because the first load failed. */
   loadError: ErrorCode | null;
-  /** A change got no reply, so it may have worked, and no goals have arrived since. */
+  /** A change or a load got no answer, and no goals have arrived since. */
   isUncertain: boolean;
 };
 
@@ -165,7 +165,10 @@ export class GoalsStore {
       this.set({ goals: reply.data, pairedAt: this.pairedAt, loadError: null, isUncertain: false });
     } else if (reply.error === 'not_signed_in') {
       this.handlers.onSessionEnded();
-    } else if (!this.snapshot.goals) {
+    } else if (this.snapshot.goals) {
+      // What is here may be old, so it is worth asking again.
+      this.set({ isUncertain: true });
+    } else {
       this.set({ loadError: reply.error });
     }
   }

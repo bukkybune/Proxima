@@ -30,43 +30,46 @@ type Who = {
 
 /** The line under a to-do. */
 export function todoLine(todo: Todo, goal: Goal, { isMine, partner }: Who): string | null {
+  const onlyYou = isMine && !todo.shared && goal.shared && ONLY_YOU;
   if (todo.state === 'done') {
-    if (todo.checked_by === 'me') return 'you checked it';
-    return todo.checked_by === 'them' && partner ? `${partner} checked it` : 'checked off';
+    const byThem = todo.checked_by === 'them' && partner ? `${partner} checked it` : 'checked off';
+    const checked = todo.checked_by === 'me' ? 'you checked it' : byThem;
+    return [checked, onlyYou].filter(Boolean).join(', ');
   }
   if (todo.state === 'waiting') {
     return isMine ? `waiting for ${partner}` : `${partner} says it's done`;
   }
-  const isPrivate = isMine && !todo.shared && goal.shared;
-  return [dayWords(todo.day), isPrivate && ONLY_YOU].filter(Boolean).join(', ') || null;
+  return [dayWords(todo.day), onlyYou].filter(Boolean).join(', ') || null;
 }
 
 /** Beside the flag. */
-export function flagLine({ done, total }: Goal, { isMine, partner }: Who): string {
+export function flagLine({ done, total, todos }: Goal, { isMine, partner }: Who): string {
   if (isMine) {
     if (total === 0) return 'Add a small to-do for this week';
     const left = total - done;
     return left === 0 ? 'The week is yours' : `${left} to go and the week is yours`;
   }
   if (total === 0) return 'Nothing here this week';
-  if (done === 0) return `${partner} is getting started`;
+  const isWaiting = todos.some(({ state }) => state === 'waiting');
+  if (done === 0) return `${partner} is ${isWaiting ? 'on the way' : 'getting started'}`;
   if (done === total) return `${partner} did it all`;
   if (done * 2 === total) return `${partner} is halfway there`;
   return done * 2 < total ? `${partner} is on the way` : `${partner} is almost there`;
 }
 
-/** Home's row. Null when neither has a to-do this week. */
+/** Home's row. With no to-do this week on either side, it is what this person can add. */
 export function weekWords(
   mine: GoalsSide,
   theirs: GoalsSide | null,
   partner: string | null
-): string | null {
-  if (!theirs) return mine.total > 0 ? countWords(mine) : null;
+): string {
+  const next = mine.goals.length > 0 ? 'Add a to-do' : 'Add a goal';
+  if (!theirs) return mine.total > 0 ? countWords(mine) : next;
   const sides = [
     mine.total > 0 && `You ${countWords(mine)}`,
     theirs.total > 0 && `${partner} ${countWords(theirs)}`,
   ];
-  return sides.filter(Boolean).join(', ') || null;
+  return sides.filter(Boolean).join(', ') || next;
 }
 
 /** The one of theirs that has waited longest for this person's answer. */
