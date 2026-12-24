@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -29,7 +29,9 @@ type PageTitleProps = {
 /** Handwriting with a pen line under it. Shrinks to stay on one line. */
 const TITLE = 38;
 /** A longer title would run into the doodles of a form's header. */
-const ROOM_FOR_DOODLES = 15;
+const ROOM_FOR_DOODLES = 16;
+/** Large letters reach further. */
+const ROOM_WHEN_LARGE = 15;
 
 export function PageTitle({
   title,
@@ -59,24 +61,31 @@ export function PageTitle({
   );
 }
 
+export type ScrollRef = ComponentRef<typeof ScrollView>;
+
 type FormPageProps = {
   title: string;
   children: ReactNode;
   fallback?: Href;
   /** For the first page of all. */
   hasBack?: boolean;
+  scrollRef?: Ref<ScrollRef>;
 };
 
 /** A screen on the page colour, under a wavy header, usually with a way back. Fits above the keyboard. */
-export function FormPage({ title, children, fallback, hasBack = true }: FormPageProps) {
+export function FormPage({ title, children, fallback, hasBack = true, scrollRef }: FormPageProps) {
   const insets = useSafeAreaInsets();
   const { at } = useBoard();
   const textSize = useTextSize();
   const goBack = useGoBack(fallback);
+  const isLong =
+    title.length > ROOM_FOR_DOODLES ||
+    (textSize > 1 && title.length * textSize > ROOM_WHEN_LARGE);
   return (
     <KeyboardAvoidingView style={styles.page} behavior="padding">
       <StatusBarOn background="dark" />
       <ScrollView
+        ref={scrollRef}
         bounces={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}>
@@ -84,7 +93,7 @@ export function FormPage({ title, children, fallback, hasBack = true }: FormPage
           <HeaderScene
             height={SHORT_HEADER}
             top={insets.top}
-            doodles={title.length * textSize > ROOM_FOR_DOODLES ? 'none' : 'form'}
+            doodles={isLong ? 'none' : 'form'}
           />
           <View
             style={[

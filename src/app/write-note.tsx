@@ -5,7 +5,7 @@ import { Alert, Keyboard, StyleSheet } from 'react-native';
 
 import { Chip, Chips, Question } from '@/components/chips';
 import { NoteField } from '@/components/note-field';
-import { FormPage, useGoBack } from '@/components/page';
+import { FormPage, useGoBack, type ScrollRef } from '@/components/page';
 import { SealCalendar } from '@/components/seal-calendar';
 import { HAND_LINE, fonts } from '@/components/theme';
 import { AppText, Button, ErrorText } from '@/components/ui';
@@ -16,6 +16,7 @@ import { isBlank, readNote, readWords } from '@/lib/text';
 import type { NewNote } from '@/lib/notes';
 import { useNotes } from '@/state/notes';
 import { usePairingStatus } from '@/state/pairing-status';
+import { useIsStill } from '@/state/reduce-motion';
 import { useToday } from '@/state/today';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
@@ -36,6 +37,8 @@ export default function WriteNote() {
     />
   );
 }
+
+const SHOWN_MS = 100;
 
 type NoteFormProps = { isSealed: boolean; pairedAt: string; partner: string };
 
@@ -59,11 +62,15 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   const tries = useRef({ id: firstId, content: '' });
   const [isSent, setIsSent] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
+  const isThrownAway = useRef(false);
 
-  const hasWords = !(isBlank(words) && isBlank(saidBy));
+  const hasWords = !isBlank(words) || (isQuote && !isBlank(saidBy));
   usePreventRemove(hasWords && !isSent && !isLeaving, ({ repeat }) => {
     const leave = () => {
       setIsLeaving(true);
+      isThrownAway.current = true;
+      // It may be on its way, or have arrived without a reply. This waits until that is over.
+      if (tries.current.content) void store.remove(tries.current.id);
       repeat();
     };
     Alert.alert('Throw this note away?', undefined, [
@@ -86,6 +93,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
     if (earlier.content && earlier.content !== content) {
       const failure = await store.remove(earlier.id);
       if (failure) return failure;
+      if (isThrownAway.current) return null;
       tries.current = { id: randomUUID(), content };
     } else {
       tries.current = { ...earlier, content };
@@ -116,8 +124,23 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
     });
   }
 
+  // What comes after the calendar is below the screen on most phones.
+  const isStill = useIsStill();
+  const page = useRef<ScrollRef>(null);
+  useEffect(() => {
+    if (!picked) return;
+    // Once it is there, and the keyboard is on its way out.
+    const timer = setTimeout(() => page.current?.scrollToEnd({ animated: !isStill }), SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [isStill, picked]);
+
+  const isNameTooLong = error === 'words_too_long';
+  const hasPassed = picked !== null && !day;
   return (
-    <FormPage title={isSealed ? 'Seal a note' : 'Write a note'} fallback="/notes">
+    <FormPage
+      title={isSealed ? 'Seal a note' : 'Write a note'}
+      fallback="/notes"
+      scrollRef={page}>
       <NoteField
         label={`to ${partner}`}
         words={words}
@@ -125,6 +148,8 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
         isQuote={isQuote}
         saidBy={saidBy}
         onChangeSaidBy={setSaidBy}
+        saidByError={isNameTooLong ? error : null}
+        isEditable={!busy}
       />
       <Chips>
         <Chip
@@ -153,7 +178,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
           ) : null}
         </>
       ) : null}
-      <ErrorText code={error} />
+      <ErrorText code={isNameTooLong ? null : (error ?? (hasPassed ? 'day_invalid' : null))} />
       {isSealed && !day ? null : (
         <Button
           kind="main"

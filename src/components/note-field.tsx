@@ -11,8 +11,10 @@ import {
 import { QuoteMark } from '@/components/drawing';
 import { FORM, IS_TYPING_STRAIGHT, LINE, Paper, PaperLabel, WRITING, useRules } from '@/components/paper';
 import { FIXED_TEXT, HAND_LINE, MIN_TAP, colors, fonts, useBoard } from '@/components/theme';
+import { ErrorText } from '@/components/ui';
 import { lengthOf } from '@/lib/text';
 import { MAX_NOTE_LENGTH } from '@/types/notes';
+import type { ErrorCode } from '@/types/pairing';
 
 /** From here on it says how many characters are left. */
 const NEAR_LIMIT = 20;
@@ -25,6 +27,10 @@ type NoteFieldProps = {
   isQuote: boolean;
   saidBy: string;
   onChangeSaidBy: (name: string) => void;
+  /** Shown under that line, because the note has a limit of its own. */
+  saidByError: ErrorCode | null;
+  /** False while it is being sent. The words stay as they look. */
+  isEditable: boolean;
 };
 
 const WHO = 'who said it? (you can skip it)';
@@ -32,6 +38,7 @@ const WHO = 'who said it? (you can skip it)';
 /** The paper that will be sent. A quote has a line for who said it. */
 export function NoteField(props: NoteFieldProps) {
   const { label, words, onChangeWords, isQuote, saidBy, onChangeSaidBy } = props;
+  const { saidByError, isEditable } = props;
   const { at } = useBoard();
   const { fontScale } = useWindowDimensions();
   const { rules, onLayout } = useRules(3);
@@ -57,6 +64,7 @@ export function NoteField(props: NoteFieldProps) {
             {...HAND}
             accessibilityLabel={label}
             autoFocus
+            editable={isEditable}
             multiline
             scrollEnabled={false}
             // A note is one stretch of words, so Return only puts the keyboard away.
@@ -92,6 +100,7 @@ export function NoteField(props: NoteFieldProps) {
           <TextInput
             {...HAND}
             accessibilityLabel={WHO}
+            editable={isEditable}
             returnKeyType="done"
             value={saidBy}
             onChangeText={onChangeSaidBy}
@@ -101,6 +110,11 @@ export function NoteField(props: NoteFieldProps) {
               { minHeight: Math.max(at(38), MIN_TAP), fontSize: at(NAME) },
             ]}
           />
+          {saidByError ? (
+            <View style={{ paddingTop: at(6) }}>
+              <ErrorText code={saidByError} />
+            </View>
+          ) : null}
         </View>
       ) : null}
     </Paper>
