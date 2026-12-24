@@ -44,7 +44,10 @@ const Seal = () => (
   </G>
 );
 
-const Flap = () => <Path d={ENVELOPE.flap} fill={colors.memoriesPatch} {...PEN} />;
+/** Its inside is darker, so that light paper stands out in front of it. */
+const Flap = ({ isInside = false }: { isInside?: boolean }) => (
+  <Path d={ENVELOPE.flap} fill={isInside ? colors.pinkFold : colors.memoriesPatch} {...PEN} />
+);
 
 /** Closed, with a heart on it. */
 export function Envelope() {
@@ -149,7 +152,7 @@ export function OpenEnvelope({
         </Drawing>
         <Animated.View testID="open-flap" style={[place, hinge, back]}>
           <Drawing>
-            <Flap />
+            <Flap isInside />
           </Drawing>
         </Animated.View>
       </Animated.View>

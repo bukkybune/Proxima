@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates';
 import * as api from '@/lib/notes';
 import type { NewNote, NotesReply } from '@/lib/notes';
 import type { Envelope, Note, NotesPage } from '@/types/notes';
@@ -51,6 +52,8 @@ export class NotesStore {
   private status: PairingStatus | null = null;
   /** Of the first page. */
   private version: string | null = null;
+  /** Older pages may still have what was deleted, whatever the version says. */
+  private isStale = false;
   /** Goes up when an answer that is on its way is about someone else. */
   private era = 0;
   private calls: Promise<unknown> = Promise.resolve();
@@ -82,11 +85,16 @@ export class NotesStore {
     if (before && before.pair?.paired_at !== status.pair?.paired_at) {
       this.era += 1;
       this.version = null;
+      this.isStale = false;
       this.isLoading = false;
       this.isLoadingMore = false;
       this.set(EMPTY);
       if (this.isWatched) void this.load();
-    } else if (this.isWatched && this.version !== null && this.version !== status.notes_version) {
+    } else if (
+      this.isWatched &&
+      this.version !== null &&
+      (this.isStale || this.version !== status.notes_version)
+    ) {
       void this.load();
     }
   }
@@ -97,7 +105,7 @@ export class NotesStore {
     const { status } = this;
     const isNewer = status !== null && status !== this.snapshot.statusThen;
     const hasNews = isNewer && (status.notes_new || status.notes_version !== this.version);
-    if (this.version === null || hasNews) void this.load();
+    if (this.version === null || this.isStale || hasNews) void this.load();
     return () => {
       this.isWatched = false;
     };
@@ -138,6 +146,7 @@ export class NotesStore {
       if (reply.ok) {
         this.set({ notes: null, next: null });
         this.takeFirst(reply.data);
+        this.isStale = false;
       } else if (reply.error === 'not_signed_in') this.handlers.onSessionEnded();
       else this.set({ pullError: reply.error });
     });
@@ -219,6 +228,7 @@ export class NotesStore {
       statusThen: status,
       ...NO_ERRORS,
     });
+    this.dropDeleted();
     // Now they saw what the status calls new.
     if (status?.notes_new) this.handlers?.onOutOfDate();
   }
@@ -235,21 +245,46 @@ export class NotesStore {
 
   /**
    * What was deleted on older pages is not in an answer about the first. So those that are here are
-   * asked for again, from the end of the first page on.
+   * asked for again, from the end of the first page on. If that fails, the next status tries again.
    */
   private async checkOlder(from: string | null) {
     let after = from;
+    this.isStale = after !== null && after !== this.snapshot.next;
     while (after !== null && after !== this.snapshot.next) {
       const reply = await this.loadAfter(after);
-      if (!reply?.ok) return;
+      // An answer that leads nowhere new would be asked for forever.
+      if (!reply?.ok || reply.data.next === after) return;
       after = reply.data.next;
     }
+    this.isStale = false;
+    this.dropDeleted();
+  }
+
+  /** What was opened on this visit goes too, when it is not in its place any more. */
+  private dropDeleted() {
+    const { notes, ready, next, opened } = this.snapshot;
+    if (opened.length === 0 || !notes) return;
+    const here = new Set([...ready, ...notes].map(({ id }) => id));
+    const last = notes.findLast((one) => one.kind === 'note');
+    const left = opened.filter(
+      (one) => here.has(one.id) || (next !== null && (!last || isAbove(last, one)))
+    );
+    if (left.length < opened.length) this.set({ opened: left });
   }
 
   private set(part: Partial<NotesSnapshot>) {
     this.snapshot = { ...this.snapshot, ...part };
     this.listeners.forEach((listener) => listener());
   }
+}
+
+/** On the page, as the server orders it. */
+function isAbove(one: Note, other: Note): boolean {
+  // One that was sealed is at its opening day.
+  const placeOf = ({ at, opens_at, waiting }: Note) =>
+    parseTimestamp(opens_at !== null && !waiting ? opens_at : at);
+  const difference = placeOf(one) - placeOf(other);
+  return difference === 0 ? one.id > other.id : difference > 0;
 }
 
 type Held = Pick<NotesSnapshot, 'notes' | 'next'>;

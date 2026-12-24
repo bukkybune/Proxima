@@ -250,6 +250,20 @@ describe('an envelope', () => {
     expect(screen.getAllByText('Happy new week.')).toHaveLength(1);
   });
 
+  it('goes from the screen when its writer deletes it, also just after it was opened', async () => {
+    has([note('Hi')], { ready: [READY] });
+    await open();
+    has([READY, note('Hi')]);
+    await tap(/you can open it now$/);
+    expect(screen.getByText('Happy new week.')).toBeTruthy();
+    has([note('Hi')], { version: 'v2' });
+    supabase.rpc.mockResolvedValue(ok({ ...paired(), notes_version: 'v2' }));
+    await advance(15_000);
+    expect(screen.queryByText('Happy new week.')).toBeNull();
+    expect(screen.queryByTestId('open-flap')).toBeNull();
+    expect(screen.getByText('Hi')).toBeTruthy();
+  });
+
   it('says nothing when opening does not get through, and is there again', async () => {
     has([], { ready: [READY] });
     await open();
