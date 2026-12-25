@@ -49,7 +49,6 @@ export function Distance({ km, isWhisper, top }: DistanceProps) {
         minimumFontScale={0.6}
         style={[
           styles.onOnion,
-          !words && styles.whisper,
           { width: at(DISTANCE.width), fontSize: at(size), lineHeight: at(size * HAND_LINE) },
           styles.distance,
         ]}>
@@ -150,7 +149,6 @@ export function CountdownSlip({ countdown, isWhisper, isCelebrating, top }: Coun
             minimumFontScale={0.7}
             style={[
               styles.onOnion,
-              styles.whisper,
               styles.slip,
               { paddingLeft: at(8), fontSize: at(17), lineHeight: at(17 * HAND_LINE) },
             ]}>
@@ -216,7 +214,6 @@ const styles = StyleSheet.create({
   tap: { position: 'absolute', justifyContent: 'center' },
   onOnion: { fontFamily: fonts.hand, color: colors.white },
   onPaper: { fontFamily: fonts.hand, color: colors.ink },
-  whisper: { opacity: 0.72 },
   distance: { transform: [{ rotate: '-4deg' }] },
   bothUp: { position: 'absolute', flexDirection: 'row', alignItems: 'center' },
   slip: { transform: [{ rotate: '-4deg' }] },

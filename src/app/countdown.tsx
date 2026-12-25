@@ -3,7 +3,7 @@ import { Alert, Keyboard } from 'react-native';
 
 import { Question } from '@/components/chips';
 import { MonthCalendar } from '@/components/month-calendar';
-import { FormPage, useGoBack, useShowEnd } from '@/components/page';
+import { FormPage, useGoBack, usePageScroll } from '@/components/page';
 import { PaperField } from '@/components/paper';
 import { Button, ErrorText } from '@/components/ui';
 import { yearAhead } from '@/lib/calendar';
@@ -49,7 +49,7 @@ function CountdownForm({ pairedAt, saved }: CountdownFormProps) {
   // A day can pass while the form is open.
   const hasPassed = tapped !== null && picked === tapped && !day;
   const canSave = day !== null && !isBlank(words);
-  const page = useShowEnd(canSave ? tapped : null);
+  const { scroll, scrollTo } = usePageScroll();
 
   /** `change` says why it did not work. Nobody writes over what they have not seen. */
   function send(change: () => Promise<ErrorCode | null>) {
@@ -63,6 +63,8 @@ function CountdownForm({ pairedAt, saved }: CountdownFormProps) {
           setWords(newest.words);
           setPicked(newest.day);
         }
+        // Where the new words are.
+        scrollTo('top');
       }
       if (!failure && isHere()) goBack();
       return failure;
@@ -89,8 +91,9 @@ function CountdownForm({ pairedAt, saved }: CountdownFormProps) {
   }
 
   return (
-    <FormPage title="Count the days" scrollRef={page}>
+    <FormPage title="Count the days" scroll={scroll}>
       <PaperField label="till" autoFocus={!shown} value={words} onChangeText={setWords} />
+      <ErrorText code={error === 'changed' ? error : null} />
       <Question text="which day?" />
       <MonthCalendar
         // Opens at the month of what is new in it.
@@ -102,9 +105,13 @@ function CountdownForm({ pairedAt, saved }: CountdownFormProps) {
           Keyboard.dismiss();
           setPicked(next);
           setTapped(next);
+          // "Save" is below the screen on most phones.
+          if (!isBlank(words)) scrollTo('end');
         }}
       />
-      <ErrorText code={error ?? (hasPassed ? 'day_invalid' : null)} />
+      <ErrorText
+        code={error === 'changed' ? null : (error ?? (hasPassed ? 'day_invalid' : null))}
+      />
       {canSave ? <Button kind="main" title="Save" disabled={busy} onPress={save} /> : null}
       {shown ? (
         <Button title="Remove" icon="bin" disabled={busy} onPress={() => askToRemove(shown)} />

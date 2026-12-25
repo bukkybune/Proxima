@@ -61,7 +61,8 @@ export default function Home() {
   const countdown = countdownWords(home?.countdown ?? null, useToday());
   const isCelebrating = useCelebration(countdown?.isToday ? (home?.countdown?.day ?? null) : null);
   const km = home?.distance_km ?? null;
-  const hasDistance = km !== null || whisper === 'distance';
+  // Three lines of their own words reach the distance, and with large text the whisper too.
+  const hasTwoLines = km !== null || (whisper === 'distance' && textSize > 1);
 
   const isGuest = session.phase !== 'signedIn';
   const partner = status?.pair?.partner.display_name ?? null;
@@ -215,7 +216,7 @@ export default function Home() {
             accessibilityHint="Change your mood"
             onPress={openMood}
             style={wordsPressStyle}>
-            <Person name="You" words={me.mood?.words ?? null} lines={hasDistance ? 2 : 3} />
+            <Person name="You" words={me.mood?.words ?? null} lines={hasTwoLines ? 2 : 3} />
           </Pressable>
           <View accessible style={[place(22, 397), { width: at(partner ? PARTNER_WIDTH : NOBODY_WIDTH) }]}>
             <Person

@@ -1,5 +1,14 @@
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,20 +28,40 @@ export function useGoBack(fallback: Href = '/home') {
 
 const SHOWN_MS = 100;
 
+type PageScroll = {
+  page: RefObject<ScrollRef | null>;
+  /** Hears where the content starts, under the header. */
+  onContentTop: (y: number) => void;
+};
+
 /**
- * For a page where something shows up below the screen. Give the result to its `scrollRef`. It goes
- * to the end each time `reason` is another one, and not for null.
+ * For a page that shows something new outside the screen. Give `scroll` to the page. A number is a
+ * place in its content, as `onLayout` says it.
  */
-export function useShowEnd(reason: string | null) {
+export function usePageScroll() {
   const isStill = useIsStill();
   const page = useRef<ScrollRef>(null);
-  useEffect(() => {
-    if (reason === null) return;
-    // Once it is there, and the keyboard is on its way out.
-    const timer = setTimeout(() => page.current?.scrollToEnd({ animated: !isStill }), SHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [isStill, reason]);
-  return page;
+  const contentTop = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const scrollTo = useCallback(
+    (place: 'top' | 'end' | number) => {
+      clearTimeout(timer.current);
+      const animated = !isStill;
+      // Once it is there, and the keyboard is on its way in or out.
+      timer.current = setTimeout(() => {
+        if (place === 'end') page.current?.scrollToEnd({ animated });
+        else page.current?.scrollTo({ y: place === 'top' ? 0 : contentTop.current + place, animated });
+      }, SHOWN_MS);
+    },
+    [isStill]
+  );
+  const onContentTop = useCallback((y: number) => {
+    contentTop.current = y;
+  }, []);
+  const scroll = useMemo((): PageScroll => ({ page, onContentTop }), [onContentTop]);
+  return { scroll, scrollTo };
 }
 
 type PageTitleProps = {
@@ -80,7 +109,7 @@ export function PageTitle({
   );
 }
 
-export type ScrollRef = ComponentRef<typeof ScrollView>;
+type ScrollRef = ComponentRef<typeof ScrollView>;
 
 type FormPageProps = {
   title: string;
@@ -88,11 +117,11 @@ type FormPageProps = {
   fallback?: Href;
   /** For the first page of all. */
   hasBack?: boolean;
-  scrollRef?: Ref<ScrollRef>;
+  scroll?: PageScroll;
 };
 
 /** A screen on the page colour, under a wavy header, usually with a way back. Fits above the keyboard. */
-export function FormPage({ title, children, fallback, hasBack = true, scrollRef }: FormPageProps) {
+export function FormPage({ title, children, fallback, hasBack = true, scroll }: FormPageProps) {
   const insets = useSafeAreaInsets();
   const { at } = useBoard();
   const textSize = useTextSize();
@@ -104,7 +133,7 @@ export function FormPage({ title, children, fallback, hasBack = true, scrollRef 
     <KeyboardAvoidingView style={styles.page} behavior="padding">
       <StatusBarOn background="dark" />
       <ScrollView
-        ref={scrollRef}
+        ref={scroll?.page}
         bounces={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}>
@@ -126,6 +155,7 @@ export function FormPage({ title, children, fallback, hasBack = true, scrollRef 
           </View>
         </View>
         <View
+          onLayout={({ nativeEvent }) => scroll?.onContentTop(nativeEvent.layout.y)}
           style={[
             styles.content,
             { paddingLeft: insets.left + at(20), paddingRight: insets.right + at(20) },

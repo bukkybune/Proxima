@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import * as Location from 'expo-location';
-import { AccessibilityInfo, Dimensions, Linking, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, Linking, ScrollView, StyleSheet } from 'react-native';
 
 import {
   emitAppState,
+  emitAuth,
   failed,
   fakeSession,
   ok,
@@ -180,6 +181,18 @@ describe('on Home', () => {
     serve();
     await open();
     expect(has('how far?')).toBe(true);
+  });
+
+  it.each([
+    [1, 3],
+    [1.3, 2],
+  ])('leaves their own words alone while it whispers, text %d', async (fontScale, lines) => {
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale });
+    const words = 'waiting for the longest bus in all of it';
+    status = () => withHome({}, words);
+    await open();
+    expect(has('how far?')).toBe(true);
+    expect(screen.getByText(words).props.numberOfLines).toBe(lines);
   });
 
   it('gives long words a second line on a paper that grows upwards', async () => {
@@ -712,11 +725,34 @@ describe('a city', () => {
     expect((await savedSource()).source).toEqual({ from: 'city', name: 'Lagos, Nigeria' });
   });
 
-  it('is nothing when no name fits', async () => {
+  it('says so when no name fits, but not before anything was searched', async () => {
     await open('/distance');
+    await type('pick a city', 'q');
+    await settle();
+    expect(screen.queryByText('No city found.')).toBeNull();
     await type('pick a city', 'qqqq');
     await settle();
+    expect(screen.getByText('No city found.')).toBeTruthy();
     expect(screen.queryByLabelText(/, (?!CC)[A-Z]/)).toBeNull();
+  });
+
+  it('moves the field to the top, so that the cities fit over the keyboard', async () => {
+    const scroll = jest.spyOn(ScrollView.prototype as { scrollTo: (to: object) => void }, 'scrollTo');
+    await open('/distance');
+    const layout = (y: number) => ({ nativeEvent: { layout: { x: 0, y, width: 350, height: 90 } } });
+    let node = screen.getByLabelText('pick a city').parent;
+    while (node && !node.props.onLayout) node = node.parent;
+    await fireEvent(node!, 'layout', layout(300));
+    scroll.mockClear();
+    await type('pick a city', 'lag');
+    await settle();
+    await advance(200);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.calls[0][0]).toMatchObject({ y: 300 });
+    await type('pick a city', 'lago');
+    await settle();
+    await advance(200);
+    expect(scroll).toHaveBeenCalledTimes(1);
   });
 
   it('comes from a list that is named, with a way to its page', async () => {
@@ -737,6 +773,18 @@ describe('the time zone', () => {
     await advance(60_000);
     expect(sent('save_time_zone')).toEqual([{ p_zone: zone }]);
     expect(alertText()).toBeNull();
+  });
+
+  it('is sent for each of two people who use the same phone', async () => {
+    serve({ time_zone: null });
+    await open('/settings');
+    expect(sent('save_time_zone')).toHaveLength(1);
+    await press('Sign out');
+    // The other one of the same pair.
+    await act(async () => emitAuth('SIGNED_IN', fakeSession('user-b')));
+    await settle();
+    await advance(1_000);
+    expect(sent('save_time_zone')).toEqual([{ p_zone: zone }, { p_zone: zone }]);
   });
 
   it('is not sent when it is already there', async () => {
@@ -763,6 +811,30 @@ describe('/countdown', () => {
       { p_words: "Tolu's birthday", p_day: '2027-01-05', p_seen: null, p_paired_at: PAIRED_AT },
     ]);
     expect(screen).toHavePathname('/settings');
+  });
+
+  it('goes to the end only when a day is tapped, and to the top for a newer one', async () => {
+    type Scroll = { scrollTo: (to: object) => void; scrollToEnd: () => void };
+    const toEnd = jest.spyOn(ScrollView.prototype as Scroll, 'scrollToEnd');
+    const to = jest.spyOn(ScrollView.prototype as Scroll, 'scrollTo');
+    toEnd.mockClear();
+    to.mockClear();
+    serve({ countdown: till('the trip', '2027-01-05') });
+    await open('/countdown');
+    await press('January 6, 2027');
+    await advance(200);
+    expect(toEnd).toHaveBeenCalledTimes(1);
+    await type('till', '');
+    await type('till', 'my trip');
+    await advance(200);
+    expect(toEnd).toHaveBeenCalledTimes(1);
+    home = { countdown: till('Tolu comes home', '2027-02-02', 'v2') };
+    replies.save_countdown = () => refused('changed');
+    await press('Save');
+    await advance(200);
+    expect(to).toHaveBeenLastCalledWith(expect.objectContaining({ y: 0 }));
+    // Beside the new words, so that both are seen.
+    expect(alertText()).toBe(ERROR_MESSAGES.changed);
   });
 
   it('says when the words are too long, and keeps everything after a lost reply', async () => {

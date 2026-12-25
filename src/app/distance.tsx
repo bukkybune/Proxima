@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, Linking, StyleSheet, View } from 'react-native';
 
 import { Chip, Chips } from '@/components/chips';
-import { FormPage, useShowEnd } from '@/components/page';
+import { FormPage, usePageScroll } from '@/components/page';
 import { PaperSheet } from '@/components/paper';
 import { HAND_LINE, colors, fonts } from '@/components/theme';
 import { AppText, Button, ErrorText, Field } from '@/components/ui';
@@ -20,8 +20,15 @@ export default function DistancePage() {
   const { home, source, isReady, store } = useHomeExtras();
   const { busy, error, run } = useAction();
   const [input, setInput] = useState('');
-  const cities = useCities(input);
-  const page = useShowEnd(cities.length > 0 ? 'cities' : null);
+  const found = useCities(input);
+  const cities = found ?? [];
+  const { scroll, scrollTo } = usePageScroll();
+  const fieldTop = useRef(0);
+  // The keyboard leaves little room, and the cities are under the field.
+  const hasCities = cities.length > 0;
+  useEffect(() => {
+    if (hasCities) scrollTo(fieldTop.current);
+  }, [hasCities, scrollTo]);
   const partner = status?.pair?.partner.display_name;
   if (!home || !isReady) return <FormPage title="How far apart">{null}</FormPage>;
 
@@ -44,7 +51,7 @@ export default function DistancePage() {
   }
 
   return (
-    <FormPage title="How far apart" scrollRef={page}>
+    <FormPage title="How far apart" scroll={scroll}>
       <PaperSheet>
         <AppText style={styles.promise}>
           {`${partner} only sees the distance, never where you are.`}
@@ -74,15 +81,25 @@ export default function DistancePage() {
         />
       )}
       <ErrorText code={error} />
-      <Field
-        label="pick a city"
-        autoCorrect={false}
-        autoCapitalize="words"
-        returnKeyType="search"
-        value={input}
-        onChangeText={setInput}
-      />
-      {cities.length > 0 ? (
+      <View
+        onLayout={({ nativeEvent }) => {
+          fieldTop.current = nativeEvent.layout.y;
+        }}>
+        <Field
+          label="pick a city"
+          autoCorrect={false}
+          autoCapitalize="words"
+          returnKeyType="search"
+          value={input}
+          onChangeText={setInput}
+        />
+      </View>
+      {found && !hasCities ? (
+        <AppText accessibilityLiveRegion="polite" style={styles.none}>
+          No city found.
+        </AppText>
+      ) : null}
+      {hasCities ? (
         <Chips>
           {cities.map((city, index) => (
             <Chip
@@ -123,21 +140,21 @@ function usingWords(source: PlaceSource | null): string {
   return 'Using your last place.';
 }
 
-/** What fits what was typed. An answer about older letters is dropped. */
-function useCities(input: string): City[] {
-  const [found, setFound] = useState<{ input: string; cities: City[] }>({ input: '', cities: [] });
+/** What fits what was typed. Null until that is known, or when too little was typed. */
+function useCities(input: string): City[] | null {
+  const [found, setFound] = useState<City[] | null>(null);
   useEffect(() => {
     let isHere = true;
-    const show = (cities: City[]) => {
-      if (isHere) setFound({ input, cities });
+    // An answer about older letters is dropped. Until the next is here, the last one stays.
+    const show = (cities: City[] | null) => {
+      if (isHere) setFound(cities);
     };
-    searchCities(input).then(show, () => show([]));
+    searchCities(input).then(show, () => show(null));
     return () => {
       isHere = false;
     };
   }, [input]);
-  // The last ones stay until the next are here, but not after the field was cleared.
-  return input ? found.cities : [];
+  return input ? found : null;
 }
 
 const styles = StyleSheet.create({
@@ -145,5 +162,6 @@ const styles = StyleSheet.create({
   now: { gap: 2, paddingHorizontal: 4 },
   using: { fontFamily: fonts.hand, fontSize: 24, lineHeight: 24 * HAND_LINE },
   center: { textAlign: 'center', color: colors.inkSoft },
+  none: { paddingHorizontal: 4 },
   remove: { alignSelf: 'center' },
 });
