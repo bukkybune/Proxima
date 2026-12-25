@@ -9,8 +9,8 @@ const dayAt = (number: number) => new Date(number * DAY_MS).toISOString().slice(
 
 export type DayRange = { first: string; last: string };
 
-/** What a note can be sealed until: from today to the same day a year ahead. */
-export function sealRange(today: string): DayRange {
+/** What can be chosen in a calendar: from today to the same day a year ahead. */
+export function yearAhead(today: string): DayRange {
   const [year, month, date] = today.split('-').map(Number);
   const lastOfMonth = new Date(Date.UTC(year + 1, month, 0)).getUTCDate();
   // February 29 becomes February 28.

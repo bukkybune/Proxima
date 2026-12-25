@@ -207,7 +207,8 @@ export function paired(): PairingStatus {
       paired_at: '2026-12-22T16:00:00.123456+00:00',
       partner: { display_name: 'Tolu', mood: null, picture: null },
       home: {
-        time_zone: null,
+        // This machine's own, so that nothing has to be sent.
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         has_place: false,
         distance_km: null,
         both_up: false,

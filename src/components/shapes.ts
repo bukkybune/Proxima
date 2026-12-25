@@ -11,6 +11,9 @@ export const paperPath: Shape = (w, h) =>
 export const foldPath: Shape = (w, h) =>
   `M${w - 2} ${h - 24}L${w - 22} ${h - 22} ${w - 24} ${h - 3}Z`;
 
+/** The small paper with the countdown, 122 by 54. */
+export const slipPath = 'M3 4C40 1 80 5 119 2L120 50C82 53 42 49 2 52Z';
+
 /** An envelope, 266 by 158. All of these fit on each other. */
 export const ENVELOPE = {
   body: 'M5 8C80 3 180 6 261 4 264 54 262 104 263 152 180 156 90 152 4 155 2 104 6 56 5 8Z',

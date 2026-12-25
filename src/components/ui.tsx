@@ -95,6 +95,8 @@ type ButtonProps = {
   icon?: ButtonIconName | null;
   /** When several on a screen have the same title. */
   label?: string;
+  /** For a link that only has to be there. */
+  isSmall?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -107,6 +109,7 @@ export function Button({
   kind = 'soft',
   icon = kind === 'main' ? 'heart' : undefined,
   label,
+  isSmall = false,
   style,
 }: ButtonProps) {
   const isLink = kind === 'link' || kind === 'lightLink';
@@ -134,6 +137,7 @@ export function Button({
           styles.buttonText,
           (kind === 'small' || kind === 'glass' || kind === 'lightLink') && styles.onInk,
           isLink && styles.linkText,
+          isSmall && styles.smallText,
           cutOut && [
             styles.cutOutText,
             { color: cutOut.color, fontSize: cutOut.size, lineHeight: cutOut.size * HAND_LINE },
@@ -279,6 +283,7 @@ const styles = StyleSheet.create({
   buttonText: { fontFamily: fonts.semiBold, textAlign: 'center' },
   cutOutText: { flexShrink: 1, fontFamily: fonts.hand },
   onInk: { color: colors.white },
+  smallText: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.inkSoft },
   linkText: { textDecorationLine: 'underline' },
   field: { marginHorizontal: 4, gap: 4 },
   label: { fontFamily: fonts.hand, fontSize: 20, lineHeight: 20 * HAND_LINE },

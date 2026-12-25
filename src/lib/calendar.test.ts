@@ -1,12 +1,12 @@
-import { monthAfter, monthName, sealRange, weeksOf } from '@/lib/calendar';
+import { monthAfter, monthName, weeksOf, yearAhead } from '@/lib/calendar';
 
 it.each([
   ['2026-12-24', '2027-12-24'],
   ['2027-02-28', '2028-02-28'],
   ['2028-02-29', '2029-02-28'],
   ['2026-12-31', '2027-12-31'],
-])('can be sealed from today, %s, to the same day a year ahead', (today, last) => {
-  expect(sealRange(today)).toEqual({ first: today, last });
+])('goes from today, %s, to the same day a year ahead', (today, last) => {
+  expect(yearAhead(today)).toEqual({ first: today, last });
 });
 
 it('writes a month in weeks from Sunday', () => {

@@ -14,6 +14,7 @@ import { AppText, Button, ErrorText, FullScreen } from '@/components/ui';
 import { isConfigured } from '@/lib/supabase';
 import { useBackToLeave } from '@/state/back-to-leave';
 import { GoalsProvider, useGoals } from '@/state/goals';
+import { HomeExtrasProvider } from '@/state/home-extras';
 import { MemoriesProvider } from '@/state/memories';
 import { NotesProvider } from '@/state/notes';
 import { PairingStatusProvider, StatusPolling, usePairingStatus } from '@/state/pairing-status';
@@ -51,7 +52,9 @@ export default function RootLayout() {
             <SharingProvider>
               <MemoriesProvider>
                 <NotesProvider>
-                  <Navigation isLate={isLate} />
+                  <HomeExtrasProvider>
+                    <Navigation isLate={isLate} />
+                  </HomeExtrasProvider>
                 </NotesProvider>
               </MemoriesProvider>
             </SharingProvider>
@@ -163,6 +166,8 @@ function Navigation({ isLate }: { isLate: boolean }) {
           </Stack.Protected>
           <Stack.Protected guard={isPaired} redirectTo="(tabs)">
             <Stack.Screen name="picture/them" options={{ title: 'Picture' }} />
+            <Stack.Screen name="distance" options={{ title: 'How far apart' }} />
+            <Stack.Screen name="countdown" options={{ title: 'Count the days' }} />
             <Stack.Screen name="write-note" options={{ title: 'Write a note' }} />
           </Stack.Protected>
         </Stack>

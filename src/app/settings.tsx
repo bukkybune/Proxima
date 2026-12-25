@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { Alert } from 'react-native';
 
 import { FormPage } from '@/components/page';
@@ -9,6 +10,7 @@ import { useSession } from '@/state/session';
 import { useAction } from '@/state/use-action';
 
 export default function Settings() {
+  const router = useRouter();
   const { signOut } = useSession();
   const { status, unpair } = usePairingStatus();
   const unpairing = useAction();
@@ -34,6 +36,12 @@ export default function Settings() {
       <PaperWords words={partner ? `${me.display_name} and ${partner}` : me.display_name}>
         {pair ? <AppText>{`Paired since ${formatDate(pair.paired_at)}`}</AppText> : null}
       </PaperWords>
+      {pair ? (
+        <>
+          <Button title="Distance" onPress={() => router.navigate('/distance')} />
+          <Button title="Countdown" onPress={() => router.navigate('/countdown')} />
+        </>
+      ) : null}
       <ErrorText code={unpairing.error} />
       {pair ? <Button title="Unpair" disabled={unpairing.busy} onPress={askToUnpair} /> : null}
       <Button

@@ -68,9 +68,16 @@ type HomeSceneProps = {
   /** Leaves out the doodles that this much text would run into. */
   isCrowdedMine: boolean;
   isCrowdedTheirs: boolean;
+  /** Something is where the countdown goes. */
+  hasCountdown: boolean;
 };
 
-export function HomeScene({ top, isCrowdedMine, isCrowdedTheirs }: HomeSceneProps) {
+export function HomeScene({
+  top,
+  isCrowdedMine,
+  isCrowdedTheirs,
+  hasCountdown,
+}: HomeSceneProps) {
   return (
     <Scene height={640} top={top}>
       <Path
@@ -87,19 +94,21 @@ export function HomeScene({ top, isCrowdedMine, isCrowdedTheirs }: HomeSceneProp
       />
       <Doodles
         items={[
-          ['heart', 44, 346, 1.15, -14],
+          ...when(!hasCountdown, [
+            ['heart', 44, 346, 1.15, -14],
+            ['spark', 104, 364, 0.95],
+          ]),
           ...when(!isCrowdedMine, [['heart', 352, 166, 0.8, 16]]),
           ...when(!isCrowdedTheirs, [
             ['heart', 116, 486, 0.75, 10],
             ['spark', 28, 494, 0.8],
           ]),
           ['heart', 330, 500, 0.95, -10],
-          ['spark', 104, 364, 0.95],
           ['spark', 222, 74, 0.75],
           ['spark', 284, 514, 0.7],
         ]}
         squiggle="M160 512c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0"
-        dots={`M62 372l.1.1M136 340l.1.1M372 252l.1.1M246 80l.1.1${isCrowdedTheirs ? '' : 'M74 516l.1.1'}`}
+        dots={`M372 252l.1.1M246 80l.1.1${isCrowdedTheirs ? '' : 'M74 516l.1.1'}${hasCountdown ? '' : 'M62 372l.1.1M136 340l.1.1'}`}
       />
     </Scene>
   );
@@ -246,6 +255,24 @@ export function QuoteMark({ width, isClosing = false }: { width: number; isClosi
         <Path d={QUOTE_MARK} />
         <Path d={QUOTE_MARK} transform="translate(18.5 -1) rotate(4 10 15)" />
       </G>
+    </Svg>
+  );
+}
+
+/** For "you're both up". */
+export function Sun({ size }: { size: number }) {
+  return (
+    <Svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke={colors.pink}
+      strokeWidth={1.9}
+      strokeLinecap="round">
+      <Circle cx={10} cy={10} r={3.7} fill={colors.pink} />
+      <Path d="M10 1.5v2.2M10 16.5v2.2M1.5 10h2.2M16.3 10h2.2M4 4l1.5 1.5M14.6 14.5L16 16M16 4l-1.5 1.5M5.5 14.5L4 16" />
     </Svg>
   );
 }

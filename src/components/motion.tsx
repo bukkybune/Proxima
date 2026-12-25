@@ -15,7 +15,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Path, type PathProps } from 'react-native-svg';
 
-import { FIXED_TEXT } from '@/components/theme';
+import { TitleHeart } from '@/components/drawing';
+import { FIXED_TEXT, useBoard } from '@/components/theme';
 import { useForeground } from '@/state/foreground';
 import { useIsStill } from '@/state/reduce-motion';
 
@@ -106,6 +107,58 @@ export function PopOnChange({
       style={[style, !isStill && isAllowed && shown.changes > 0 && (isGentle ? TICK : POP)]}>
       {children}
     </Animated.View>
+  );
+}
+
+/** Pops when `isOn` turns true. */
+export function PopWhen({ children, isOn }: { children: ReactNode; isOn: boolean }) {
+  return (
+    <Animated.View testID="pop-when" style={isOn && POP}>
+      {children}
+    </Animated.View>
+  );
+}
+
+const rise = (x: number): CSSAnimationProperties['animationName'] => ({
+  '0%': { opacity: 0, transform: [{ translateY: 0 }, { translateX: 0 }, { scale: 0.5 }] },
+  '20%': { opacity: 1, transform: [{ translateY: -20 }, { translateX: x * 0.3 }, { scale: 1 }] },
+  '65%': { opacity: 1, transform: [{ translateY: -62 }, { translateX: x * 0.8 }, { scale: 1 }] },
+  '100%': { opacity: 0, transform: [{ translateY: -96 }, { translateX: x }, { scale: 0.9 }] },
+});
+
+/** Where each starts, how large it is, where it drifts and when it goes. */
+const RISING = [
+  { left: 0, size: 15, x: -8, delay: 0 },
+  { left: 26, size: 20, x: 7, delay: 0.16 },
+  { left: 52, size: 13, x: -5, delay: 0.36 },
+  { left: 74, size: 18, x: 9, delay: 0.08 },
+  { left: 96, size: 14, x: 4, delay: 0.28 },
+];
+
+/** A few small hearts, once, in under two seconds. Not for when things are still. */
+export function Celebration() {
+  const { at } = useBoard();
+  return (
+    <>
+      {RISING.map(({ left, size, x, delay }) => (
+        <Animated.View
+          key={left}
+          testID="rising-heart"
+          style={[
+            styles.rising,
+            { left: at(left) },
+            {
+              animationName: rise(x),
+              animationDuration: '1.4s',
+              animationDelay: `${delay}s`,
+              animationTimingFunction: 'ease-out',
+              animationFillMode: 'both',
+            },
+          ]}>
+          <TitleHeart size={at(size)} />
+        </Animated.View>
+      ))}
+    </>
   );
 }
 
@@ -239,6 +292,7 @@ export function FlyingEmoji({ emoji, scale, top, onDone }: FlyingEmojiProps) {
 }
 
 const styles = StyleSheet.create({
+  rising: { position: 'absolute', top: 0 },
   flying: {
     position: 'absolute',
     left: 0,

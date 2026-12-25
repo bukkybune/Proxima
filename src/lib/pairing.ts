@@ -1,4 +1,6 @@
 import { call, isObject, isPath, isText, isTextOrNull, type Reply } from '@/lib/rpc';
+import type { Square } from '@/lib/place';
+import { PLACE_STEPS, type HomeExtras } from '@/types/home';
 import { NEEDED_DATABASE_LEVEL, type PairingStatus } from '@/types/pairing';
 
 export type PairingResponse = Reply<PairingStatus>;
@@ -38,6 +40,57 @@ export function finishPicture(path: string, caption: string | null): Promise<Pai
   return call('finish_picture', isStatus, { p_path: path, p_caption: caption });
 }
 
+/** What the clock says here. The database works out daylight saving by itself. */
+export function saveTimeZone(zone: string): Promise<PairingResponse> {
+  return call('save_time_zone', isStatus, { p_zone: zone });
+}
+
+/** Never anything more exact than a square. `pairedAt` is the pair it is meant for. */
+export function savePlace({ north, east }: Square, pairedAt: string): Promise<PairingResponse> {
+  return call('save_place', isStatus, {
+    p_latitude: north / PLACE_STEPS,
+    p_longitude: east / PLACE_STEPS,
+    p_paired_at: pairedAt,
+  });
+}
+
+export function removePlace(): Promise<PairingResponse> {
+  return call('remove_place', isStatus);
+}
+
+/** `seen` is the `changed_at` of the one that this replaces, or null. */
+export function saveCountdown(
+  words: string,
+  day: string,
+  seen: string | null,
+  pairedAt: string
+): Promise<PairingResponse> {
+  return call('save_countdown', isStatus, {
+    p_words: words,
+    p_day: day,
+    p_seen: seen,
+    p_paired_at: pairedAt,
+  });
+}
+
+export function removeCountdown(seen: string): Promise<PairingResponse> {
+  return call('remove_countdown', isStatus, { p_seen: seen });
+}
+
+function isHome(value: unknown): value is HomeExtras {
+  if (!isObject(value) || !isTextOrNull(value.time_zone)) return false;
+  const { has_place, both_up, distance_km, countdown } = value;
+  const countdownOk =
+    countdown === null ||
+    (isObject(countdown) && [countdown.words, countdown.day, countdown.changed_at].every(isText));
+  return (
+    typeof has_place === 'boolean' &&
+    typeof both_up === 'boolean' &&
+    (distance_km === null || typeof distance_km === 'number') &&
+    countdownOk
+  );
+}
+
 function isPerson(value: unknown): value is Record<string, unknown> {
   if (!isObject(value) || !isText(value.display_name)) return false;
   const { mood, picture } = value;
@@ -62,7 +115,7 @@ function isStatus(value: unknown): value is PairingStatus {
   const { pair, invite } = value;
   const pairOk =
     pair === null ||
-    (isObject(pair) && isText(pair.paired_at) && isPerson(pair.partner));
+    (isObject(pair) && isText(pair.paired_at) && isPerson(pair.partner) && isHome(pair.home));
   const inviteOk =
     invite === null ||
     (isObject(invite) && isText(invite.code) && isText(invite.expires_at));

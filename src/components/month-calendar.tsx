@@ -17,7 +17,7 @@ const EDGE = 8;
 const DAY = (WIDTH - 2 * EDGE) / 7;
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-type SealCalendarProps = {
+type MonthCalendarProps = {
   day: string | null;
   range: DayRange;
   today: string;
@@ -25,7 +25,7 @@ type SealCalendarProps = {
 };
 
 /** One month at a time, written by hand on a sheet. */
-export function SealCalendar({ day, range, today, onChange }: SealCalendarProps) {
+export function MonthCalendar({ day, range, today, onChange }: MonthCalendarProps) {
   const { at } = useBoard();
   const [month, setMonth] = useState(monthOf(day ?? range.first));
   const name = monthName(month, today);

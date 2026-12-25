@@ -5,12 +5,12 @@ import { Alert, Keyboard, StyleSheet, View } from 'react-native';
 
 import { Chip, Chips, Question } from '@/components/chips';
 import { NoteField } from '@/components/note-field';
-import { FormPage, useGoBack, type ScrollRef } from '@/components/page';
-import { SealCalendar } from '@/components/seal-calendar';
+import { FormPage, useGoBack, useShowEnd } from '@/components/page';
+import { MonthCalendar } from '@/components/month-calendar';
 import { SealTime } from '@/components/seal-time';
 import { GAP, HAND_LINE, fonts } from '@/components/theme';
 import { AppText, Button, ErrorText } from '@/components/ui';
-import { sealRange } from '@/lib/calendar';
+import { yearAhead } from '@/lib/calendar';
 import { openMoment } from '@/lib/note-words';
 import { firstTime, momentOf } from '@/lib/seal-time';
 import { isBlank, readNote, readWords } from '@/lib/text';
@@ -18,7 +18,6 @@ import type { NewNote } from '@/lib/notes';
 import { useHasPassed } from '@/state/has-passed';
 import { useNotes } from '@/state/notes';
 import { usePairingStatus } from '@/state/pairing-status';
-import { useIsStill } from '@/state/reduce-motion';
 import { useToday } from '@/state/today';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
@@ -40,8 +39,6 @@ export default function WriteNote() {
   );
 }
 
-const SHOWN_MS = 100;
-
 type NoteFormProps = { isSealed: boolean; pairedAt: string; partner: string };
 
 function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
@@ -55,7 +52,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   const [isQuote, setIsQuote] = useState(false);
   const [saidBy, setSaidBy] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
-  const range = sealRange(today);
+  const range = yearAhead(today);
   // A day can pass while the form is open.
   const day = picked && picked >= range.first && picked <= range.last ? picked : null;
   const [time, setTime] = useState(0);
@@ -146,14 +143,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   }
 
   // What comes after the calendar is below the screen on most phones.
-  const isStill = useIsStill();
-  const page = useRef<ScrollRef>(null);
-  useEffect(() => {
-    if (!picked) return;
-    // Once it is there, and the keyboard is on its way out.
-    const timer = setTimeout(() => page.current?.scrollToEnd({ animated: !isStill }), SHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [isStill, picked]);
+  const page = useShowEnd(picked);
 
   const isNameTooLong = error === 'words_too_long';
   let wrongTime: ErrorCode | null = null;
@@ -190,7 +180,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
       {isSealed ? (
         <>
           <Question text="until which day?" />
-          <SealCalendar
+          <MonthCalendar
             day={day}
             range={range}
             today={today}
