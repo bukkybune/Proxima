@@ -17,11 +17,17 @@ import {
   finishPicture,
   getMyStatus,
   redeemInvite,
+  removeCountdown,
+  removePlace,
+  saveCountdown,
+  savePlace,
+  saveTimeZone,
   setMood,
   startPicture,
   unpair,
   type PairingResponse,
 } from '@/lib/pairing';
+import type { Square } from '@/lib/place';
 import type { Reply } from '@/lib/rpc';
 import { isForeground, useForeground } from '@/state/foreground';
 import { useSession } from '@/state/session';
@@ -152,6 +158,17 @@ export class PairingStore {
       return reply;
     });
 
+  saveTimeZone = (zone: string) => this.change(() => saveTimeZone(zone));
+
+  /** `isWanted` is asked when its turn comes. If not, nothing is sent. */
+  savePlace = (square: Square, pairedAt: string, isWanted: () => boolean) =>
+    this.changeSeen(async () => (isWanted() ? savePlace(square, pairedAt) : null));
+  removePlace = () => this.change(removePlace);
+
+  saveCountdown = (words: string, day: string, seen: string | null, pairedAt: string) =>
+    this.changeSeen(() => saveCountdown(words, day, seen, pairedAt));
+  removeCountdown = (seen: string) => this.changeSeen(() => removeCountdown(seen));
+
   uploadInTurn = <Result,>(upload: () => Promise<Result>): Promise<Result> => {
     const done = this.uploads.then(upload);
     this.uploads = done.catch(() => {});
@@ -194,6 +211,15 @@ export class PairingStore {
     });
     this.changes = done;
     return done;
+  }
+
+  /** Refused because something else was there by then. Once this is done, the status has that. */
+  private async changeSeen(
+    request: () => Promise<PairingResponse | null>
+  ): Promise<ErrorCode | null> {
+    const error = await this.change(request);
+    if (error === 'changed') await this.loadFresh();
+    return error;
   }
 
   /** Waits out a call sent before the change, because its answer will be thrown away. */

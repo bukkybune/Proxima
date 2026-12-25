@@ -5,6 +5,7 @@ import Svg from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HomeScene, PanelEdge, TitleHeart } from '@/components/drawing';
+import { BothUp, CountdownSlip, Distance } from '@/components/home-extras';
 import { Heart, heartHeight } from '@/components/heart';
 import { HomeGoals, PanelRow } from '@/components/home-goals';
 import { MoodBadge, QuickMoods, sayMood, sayPicture } from '@/components/mood';
@@ -20,12 +21,15 @@ import {
   useTextSize,
 } from '@/components/theme';
 import { Button, ErrorText, RoundButton, StatusBarOn, usePressStyle } from '@/components/ui';
+import { countdownWords } from '@/lib/countdown';
 import { isSameEmoji, lengthOf } from '@/lib/text';
+import { useCelebration, useHomeExtras } from '@/state/home-extras';
 import { usePassingError } from '@/state/message';
 import { useFreshStatus, usePairingStatus } from '@/state/pairing-status';
 import { useIsStill } from '@/state/reduce-motion';
 import { useSession } from '@/state/session';
 import { useSharing, type ShownMood } from '@/state/sharing';
+import { useToday } from '@/state/today';
 
 /** Where the light panel starts on the board. */
 const PANEL_TOP = 602;
@@ -52,6 +56,12 @@ export default function Home() {
   const [error, setError] = usePassingError();
   const [flight, setFlight] = useState<{ emoji: string; count: number } | null>(null);
   const taps = useRef(0);
+
+  const { home, whisper } = useHomeExtras();
+  const countdown = countdownWords(home?.countdown ?? null, useToday());
+  const isCelebrating = useCelebration(countdown?.isToday ? (home?.countdown?.day ?? null) : null);
+  const km = home?.distance_km ?? null;
+  const hasDistance = km !== null || whisper === 'distance';
 
   const isGuest = session.phase !== 'signedIn';
   const partner = status?.pair?.partner.display_name ?? null;
@@ -97,6 +107,7 @@ export default function Home() {
             top={top}
             isCrowdedMine={isCrowded(me.mood)}
             isCrowdedTheirs={isCrowded(them.mood)}
+            hasCountdown={countdown !== null || whisper === 'countdown'}
           />
           <View style={place(22, 14)}>
             <Title
@@ -204,7 +215,7 @@ export default function Home() {
             accessibilityHint="Change your mood"
             onPress={openMood}
             style={wordsPressStyle}>
-            <Person name="You" words={me.mood?.words ?? null} lines={3} />
+            <Person name="You" words={me.mood?.words ?? null} lines={hasDistance ? 2 : 3} />
           </Pressable>
           <View accessible style={[place(22, 397), { width: at(partner ? PARTNER_WIDTH : NOBODY_WIDTH) }]}>
             <Person
@@ -213,6 +224,15 @@ export default function Home() {
               lines={4}
             />
           </View>
+
+          {home?.both_up ? <BothUp top={top} /> : null}
+          <Distance km={km} isWhisper={whisper === 'distance'} top={top} />
+          <CountdownSlip
+            countdown={countdown}
+            isWhisper={whisper === 'countdown'}
+            isCelebrating={isCelebrating}
+            top={top}
+          />
 
           <View style={[place(18, 534), { right: at(18) }]}>
             <QuickMoods chosen={me.mood?.emoji ?? null} onChoose={(emoji) => void choose(emoji)} />

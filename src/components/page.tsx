@@ -1,11 +1,12 @@
 import { useRouter, type Href } from 'expo-router';
-import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeaderScene, SHORT_HEADER, Underline } from '@/components/drawing';
 import { FIXED_TEXT, GAP, HAND_LINE, colors, fonts, useBoard, useTextSize } from '@/components/theme';
 import { RoundButton, StatusBarOn } from '@/components/ui';
+import { useIsStill } from '@/state/reduce-motion';
 
 /** Goes back, or to `fallback` when this screen was opened directly. */
 export function useGoBack(fallback: Href = '/home') {
@@ -14,6 +15,24 @@ export function useGoBack(fallback: Href = '/home') {
     if (router.canGoBack()) router.back();
     else router.replace(fallback);
   };
+}
+
+const SHOWN_MS = 100;
+
+/**
+ * For a page where something shows up below the screen. Give the result to its `scrollRef`. It goes
+ * to the end each time `reason` is another one, and not for null.
+ */
+export function useShowEnd(reason: string | null) {
+  const isStill = useIsStill();
+  const page = useRef<ScrollRef>(null);
+  useEffect(() => {
+    if (reason === null) return;
+    // Once it is there, and the keyboard is on its way out.
+    const timer = setTimeout(() => page.current?.scrollToEnd({ animated: !isStill }), SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [isStill, reason]);
+  return page;
 }
 
 type PageTitleProps = {
