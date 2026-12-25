@@ -405,7 +405,7 @@ describe('loose to-dos', () => {
     await pairUp(db, ada, tolu);
     const old = await pairedAt(db, ada);
     const id = randomUUID();
-    goalsOf(await addWeekTodo(db, ada, ' both ', 9, old, id));
+    goalsOf(await addWeekTodo(db, ada, ' for two ', 9, old, id));
     const before = await getGoals(db, ada);
     expect(await addWeekTodo(db, ada, 'other', 1, null, id)).toEqual(before);
     expect(await addWeekTodo(db, tolu, 'x', 1, null, id)).toEqual(failure('gone'));
@@ -413,12 +413,12 @@ describe('loose to-dos', () => {
       expect(await addWeekTodo(db, ada, words)).toEqual(failure(error));
       expect(await saveTodo(db, ada, id, words)).toEqual(failure(error));
     }
-    expect((await goals(tolu)).theirs).toMatchObject({ total: 1, loose: { todos: [{ id, words: 'both', day: null }] } });
+    expect((await goals(tolu)).theirs).toMatchObject({ total: 1, loose: { todos: [{ id, words: 'for two', day: null }] } });
     await expectHidden(tolu, ['SOLO', solo]);
     await unpair(db, ada);
     await pairUp(db, ada, zoe);
     goalsOf(await addWeekTodo(db, ada, 'STALE', null, old));
-    await expectHidden(zoe, ['SOLO', 'both', 'STALE']);
+    await expectHidden(zoe, ['SOLO', 'for two', 'STALE']);
     expect((await goals(ada)).mine.loose.todos.map(({ shared }) => shared)).toEqual([false, false, false]);
   });
 
