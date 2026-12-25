@@ -150,6 +150,23 @@ export function otherPhone() {
       if (!reply.ok) throw new Error(reply.error);
       return reply.data;
     },
+    /** Its clock is the phone's own, unless it says otherwise. */
+    saveTimeZone: (p_zone: string) => call('save_time_zone', { p_zone }),
+    savePlace: async (p_latitude: number, p_longitude: number) => {
+      const status = await call('get_my_status');
+      const p_paired_at = status.ok ? (status.data.pair?.paired_at ?? null) : null;
+      return call('save_place', { p_latitude, p_longitude, p_paired_at });
+    },
+    saveCountdown: async (p_words: string, p_day: string) => {
+      const status = await call('get_my_status');
+      const pair = status.ok ? status.data.pair : null;
+      return call('save_countdown', {
+        p_words,
+        p_day,
+        p_seen: pair?.home.countdown?.changed_at ?? null,
+        p_paired_at: pair?.paired_at ?? null,
+      });
+    },
     deletePicture: (p_id: string) =>
       call('delete_memory', { p_kind: 'picture', p_id, p_zone: 'UTC' }),
     /** Sealed when it has a moment to open at. */
