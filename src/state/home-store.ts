@@ -11,6 +11,7 @@ import {
   type Whisper,
 } from '@/lib/home-storage';
 import { findSquare, isSameSquare, type Square } from '@/lib/place';
+import { isForeground, isForegroundSoon } from '@/state/foreground';
 import type { PairingStore } from '@/state/pairing-status';
 import type { ErrorCode } from '@/types/pairing';
 
@@ -19,9 +20,12 @@ type HomeSnapshot = Seen & {
   isReady: boolean;
   /** Null when this phone has nothing to do with the place. */
   source: PlaceSource | null;
-  /** The phone said no the last time this looked. */
-  isRefused: boolean;
 };
+
+const NOWHERE: PlaceSource = { from: 'nothing' };
+
+/** After these it may have been saved all the same. */
+const MAY_HAVE_WORKED: ErrorCode[] = ['network', 'unexpected'];
 
 type Pair = { pairedAt: string; hasPlace: boolean };
 
@@ -31,7 +35,6 @@ export class HomeStore {
     ...NOTHING_SEEN,
     isReady: false,
     source: null,
-    isRefused: false,
   };
   private listeners = new Set<() => void>();
   private pairing: PairingStore | null = null;
@@ -39,6 +42,8 @@ export class HomeStore {
   private pair: Pair | null | undefined;
   /** Goes up with every choice. A place that was looked for before that is not sent any more. */
   private choice = 0;
+  /** How many choices are still being looked for or sent. */
+  private deciding = 0;
   private lastSent: Square | null = null;
   /** Read from the phone before the first status said which pair this is. */
   private saved: SavedSource | null = null;
@@ -73,21 +78,25 @@ export class HomeStore {
   }
 
   /** After a tap, so the phone may ask. */
-  sharePhone = async (): Promise<ErrorCode | null> => {
-    const choice = this.choose();
-    const found = await findSquare(true);
-    if (choice !== this.choice) return null;
-    this.set({ isRefused: !found.ok && found.error === 'location_not_allowed' });
-    return found.ok ? this.send(found.data, { from: 'phone' }, choice) : found.error;
-  };
+  sharePhone = (): Promise<ErrorCode | null> =>
+    this.decide(async (choice) => {
+      const found = await findSquare(true);
+      if (choice !== this.choice) return null;
+      if (!found.ok) return found.error;
+      // The phone's own question covers the app for a moment.
+      if (!(await isForegroundSoon())) return 'location_unavailable';
+      return this.send(found.data, { from: 'phone' }, () => choice === this.choice);
+    });
 
   pickCity = ({ label, square }: City): Promise<ErrorCode | null> =>
-    this.send(square, { from: 'city', name: label }, this.choose());
+    this.decide((choice) =>
+      this.send(square, { from: 'city', name: label }, () => choice === this.choice)
+    );
 
   /** Nobody else is told, not even the database. */
   stop = () => {
     this.choose();
-    this.setSource({ from: 'nothing' });
+    this.setSource(NOWHERE);
   };
 
   removePlace = async (): Promise<ErrorCode | null> => {
@@ -98,13 +107,23 @@ export class HomeStore {
 
   /** While the app is open. Never asks, and says nothing when it does not work. */
   refresh = async (): Promise<void> => {
-    if (this.snapshot.source?.from !== 'phone') return;
     const { choice } = this;
+    const isWanted = () =>
+      choice === this.choice &&
+      this.deciding === 0 &&
+      this.snapshot.source?.from === 'phone' &&
+      // Found too late: it waits for the next time.
+      isForeground();
+    if (!isWanted()) return;
     const found = await findSquare(false);
-    if (choice !== this.choice) return;
-    this.set({ isRefused: !found.ok && found.error === 'location_not_allowed' });
-    if (!found.ok || (this.lastSent && isSameSquare(this.lastSent, found.data))) return;
-    await this.send(found.data, { from: 'phone' }, choice);
+    if (choice !== this.choice || this.deciding > 0) return;
+    if (!found.ok) {
+      // Turned off in the phone. Turning it on again is not the same as asking for this.
+      if (found.error === 'location_not_allowed') this.stop();
+      return;
+    }
+    if (!isWanted() || (this.lastSent && isSameSquare(this.lastSent, found.data))) return;
+    await this.send(found.data, { from: 'phone' }, isWanted);
   };
 
   markOpened = (whisper: Whisper) => {
@@ -119,16 +138,42 @@ export class HomeStore {
     return this.choice;
   }
 
+  /**
+   * Until it is known what the database has, this phone says and sends nothing. The same goes for
+   * what is saved, in case the app is closed meanwhile.
+   */
+  private async decide(
+    work: (choice: number) => Promise<ErrorCode | null>
+  ): Promise<ErrorCode | null> {
+    const choice = this.choose();
+    const { source } = this.snapshot;
+    if (source) this.save(NOWHERE);
+    this.deciding += 1;
+    const failure = await work(choice);
+    this.deciding -= 1;
+    if (!failure || choice !== this.choice || !source) return failure;
+    if (MAY_HAVE_WORKED.includes(failure)) {
+      this.lastSent = null;
+      this.setSource(NOWHERE);
+    } else this.save(source);
+    return failure;
+  }
+
+  /** `isWanted` is asked again right before it leaves the phone. */
   private async send(
     square: Square,
     source: PlaceSource,
-    choice: number
+    isWanted: () => boolean
   ): Promise<ErrorCode | null> {
     const { pair, pairing } = this;
     if (!pair || !pairing) return null;
-    const isWanted = () => choice === this.choice;
-    const failure = await pairing.savePlace(square, pair.pairedAt, isWanted);
-    if (failure || !isWanted()) return failure;
+    const { choice } = this;
+    let hasLeft = false;
+    const failure = await pairing.savePlace(square, pair.pairedAt, () => {
+      hasLeft = isWanted();
+      return hasLeft;
+    });
+    if (failure || !hasLeft || choice !== this.choice) return failure;
     this.lastSent = square;
     this.setSource(source);
     return null;
@@ -164,13 +209,17 @@ export class HomeStore {
   }
 
   private setSource(source: PlaceSource | null) {
-    const { pair, userId } = this;
     if (!source) {
       this.choose();
       this.lastSent = null;
       if (!this.snapshot.source) return;
     }
     this.set({ source });
+    this.save(source);
+  }
+
+  private save(source: PlaceSource | null) {
+    const { pair, userId } = this;
     writeSource(source && pair && userId ? { userId, pairedAt: pair.pairedAt, source } : null);
   }
 

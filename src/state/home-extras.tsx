@@ -11,12 +11,14 @@ import {
 } from 'react';
 
 import { writeSource, type Whisper } from '@/lib/home-storage';
+import { countdownWords } from '@/lib/countdown';
 import { timeZone } from '@/lib/memories';
 import { useForeground } from '@/state/foreground';
 import { HomeStore } from '@/state/home-store';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useIsStill } from '@/state/reduce-motion';
 import { useSession } from '@/state/session';
+import { useToday } from '@/state/today';
 
 const HomeContext = createContext<HomeStore | null>(null);
 
@@ -68,7 +70,7 @@ export function HomeExtrasProvider({ children }: { children: ReactNode }) {
     const sent = `${pair.paired_at} ${zone}`;
     if (pair.home.time_zone === zone || sentZones.current.has(sent)) return;
     sentZones.current.add(sent);
-    void pairingStore.saveTimeZone(zone);
+    void pairingStore.saveTimeZone(zone, pair.paired_at);
   }, [pair, pairingStore]);
 
   return <HomeContext value={store}>{children}</HomeContext>;
@@ -80,16 +82,17 @@ export function useHomeExtras() {
   const { status } = usePairingStatus();
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const home = status?.pair?.home ?? null;
+  const today = useToday();
   return useMemo(() => {
     const { isReady, opened } = snapshot;
     let whisper: Whisper | null = null;
     if (isReady && home) {
       // One at a time, and the second only once the first has nothing more to say.
       if (!opened.distance && !home.has_place) whisper = 'distance';
-      else if (!opened.countdown && !home.countdown) whisper = 'countdown';
+      else if (!opened.countdown && !countdownWords(home.countdown, today)) whisper = 'countdown';
     }
     return { ...snapshot, home, whisper, store };
-  }, [home, snapshot, store]);
+  }, [home, snapshot, store, today]);
 }
 
 /** For the page itself, however they got there. */

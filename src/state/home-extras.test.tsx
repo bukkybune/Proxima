@@ -182,6 +182,40 @@ describe('on Home', () => {
     expect(has('how far?')).toBe(true);
   });
 
+  it('gives long words a second line on a paper that grows upwards', async () => {
+    await saveSeen(true, true);
+    const slip = () => {
+      const { height } = StyleSheet.flatten(screen.getByTestId('slip').props.style);
+      let node = screen.getByTestId('slip').parent;
+      let top: number | undefined;
+      for (; node && top === undefined; node = node.parent) {
+        top = StyleSheet.flatten(node.props.style)?.top as number | undefined;
+      }
+      return { height: height as number, bottom: (top ?? 0) + (height as number) };
+    };
+    const measure = (width: number) =>
+      fireEvent(screen.getByTestId('slip-measure', { includeHiddenElements: true }), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } },
+      });
+    serve({ countdown: till("Tolu's birthday", '2027-01-05') });
+    await open();
+    const short = slip();
+    expect(screen.getByText("till Tolu's birthday").props.numberOfLines).toBe(1);
+    home = { countdown: till('the big trip to Zanzibar', '2027-01-05', 'v2') };
+    await advance(15_000);
+    const words = screen.getByText('till the big trip to Zanzibar');
+    expect(words.props.numberOfLines).toBe(2);
+    // Never smaller than 14 on the board, where it starts at 16.
+    expect(words.props.minimumFontScale).toBe(14 / 16);
+    expect(slip().height).toBeGreaterThan(short.height);
+    expect(slip().bottom).toBeCloseTo(short.bottom);
+    // The phone knows better how wide they are.
+    await measure(20);
+    expect(slip()).toEqual(short);
+    await measure(2_000);
+    expect(slip().height).toBeGreaterThan(short.height);
+  });
+
   it('counts down over midnight, and drops it once the day is over', async () => {
     jest.setSystemTime(new Date(2026, 11, 24, 23, 59, 30));
     serve({ countdown: till("Tolu's birthday", '2026-12-25') });
@@ -351,18 +385,69 @@ describe('the location', () => {
     expect(alertText()).toBe(ERROR_MESSAGES.location_unavailable);
   });
 
-  it('counts as stopped when it is turned off later in the phone, without a word', async () => {
+  it('is stopped for good when it is turned off in the phone, until another tap', async () => {
     serve({ has_place: true, distance_km: 22 });
     await saveSource({ from: 'phone' });
     look.mockResolvedValue(permission(false));
     await open('/distance');
     expect(screen.getByText('Using your last place.')).toBeTruthy();
-    expect(has('Use my location')).toBe(true);
     expect(alertText()).toBeNull();
-    expect(sent('save_place')).toEqual([]);
+    expect((await savedSource()).source).toEqual({ from: 'nothing' });
     look.mockResolvedValue(permission(true));
     await leaveAndReturn();
-    expect(screen.getByText('Using your location while the app is open.')).toBeTruthy();
+    await advance(31 * 60_000);
+    expect(sent('save_place')).toEqual([]);
+    await press('Use my location');
+    expect(sent('save_place')).toHaveLength(1);
+  });
+
+  it('is not sent when it is found once the app is away', async () => {
+    await open('/distance');
+    await press('Use my location');
+    const slow = pending<Location.LocationObject>();
+    find.mockReturnValueOnce(slow.promise);
+    await leaveAndReturn();
+    find.mockImplementation(async () => position(10, 10));
+    await act(async () => emitAppState('background'));
+    await act(async () => slow.resolve(position(10, 10)));
+    await advance(60_000);
+    expect(sent('save_place')).toHaveLength(1);
+    await act(async () => emitAppState('active'));
+    await settle();
+    expect(sent('save_place')).toHaveLength(2);
+  });
+
+  it('is not sent when the app went away while it waited its turn', async () => {
+    await open('/distance');
+    await press('Use my location');
+    const slow = pending<RpcReply>();
+    replies.save_time_zone = () => slow.promise;
+    home = { ...home, time_zone: 'Mars/Base' };
+    await advance(15_000);
+    find.mockImplementation(async () => position(10, 10));
+    await leaveAndReturn();
+    await act(async () => emitAppState('background'));
+    await act(async () => slow.resolve(ok(status())));
+    await advance(5_000);
+    expect(sent('save_place')).toHaveLength(1);
+  });
+
+  it("may take a moment to come back from the phone's own question, but not longer", async () => {
+    await open('/distance');
+    ask.mockImplementation(async () => {
+      emitAppState('background');
+      return permission(true);
+    });
+    await press('Use my location');
+    expect(sent('save_place')).toEqual([]);
+    await act(async () => emitAppState('active'));
+    await settle();
+    expect(sent('save_place')).toEqual([NASHVILLE]);
+    await press('Stop sharing');
+    await press('Use my location');
+    await advance(3_000);
+    expect(sent('save_place')).toHaveLength(1);
+    expect(alertText()).toBe(ERROR_MESSAGES.location_unavailable);
   });
 
   it('is silent when it does not work by itself', async () => {
@@ -488,6 +573,25 @@ describe('stopping', () => {
     expect(await savedSource()).toBeNull();
   });
 
+  it('comes with an unpair that was asked for just before', async () => {
+    await open('/distance');
+    await press('Back');
+    await press('Settings');
+    const slow = pending<void>();
+    replies.unpair = () =>
+      slow.promise.then(() => {
+        status = () => unpaired();
+        return ok(unpaired());
+      });
+    await pressAndConfirm('Unpair');
+    await press('Distance');
+    await press('Use my location');
+    await act(async () => slow.resolve());
+    await settle();
+    expect(sent('unpair')).toHaveLength(1);
+    expect(sent('save_place')).toEqual([]);
+  });
+
   it('comes with signing out', async () => {
     await share();
     await press('Back');
@@ -538,6 +642,74 @@ describe('a city', () => {
     find.mockClear();
     await leaveAndReturn();
     expect(find).not.toHaveBeenCalled();
+  });
+
+  it('is never replaced by the real place, however slow saving it is', async () => {
+    await open('/distance');
+    await press('Use my location');
+    const looking = pending<Location.LocationObject>();
+    find.mockReturnValueOnce(looking.promise);
+    await leaveAndReturn();
+    const slow = pending<void>();
+    replies.save_place = () =>
+      slow.promise.then(() => {
+        home = { ...home, has_place: true };
+        return ok(status());
+      });
+    find.mockImplementation(async () => position(10, 10));
+    await type('pick a city', 'lagos');
+    await settle();
+    await press('Lagos, Nigeria');
+    // One that was looked for before, and the app coming back.
+    await act(async () => looking.resolve(position(10, 10)));
+    await leaveAndReturn();
+    await advance(31 * 60_000);
+    // Even if the app is closed now, it does not start sharing again.
+    expect((await savedSource()).source).toEqual({ from: 'nothing' });
+    await act(async () => slow.resolve());
+    await settle();
+    await leaveAndReturn();
+    expect(sent('save_place').map((args) => args?.p_latitude)).toEqual([36.15, 6.45]);
+    expect(screen.getByText('Using Lagos, Nigeria.')).toBeTruthy();
+  });
+
+  it('is not named when nobody knows whether it still counts', async () => {
+    serve({ has_place: true });
+    await saveSource({ from: 'city', name: 'Lagos, Nigeria' });
+    await open('/distance');
+    expect(screen.getByText('Using Lagos, Nigeria.')).toBeTruthy();
+    replies.save_place = () => failed(0);
+    await press('Use my location');
+    expect(alertText()).toBe(ERROR_MESSAGES.network);
+    expect(screen.getByText('Using your last place.')).toBeTruthy();
+    expect((await savedSource()).source).toEqual({ from: 'nothing' });
+    delete replies.save_place;
+    await press('Use my location');
+    expect(sent('save_place')[1]).toEqual(sent('save_place')[0]);
+    expect(screen.getByText('Using your location while the app is open.')).toBeTruthy();
+  });
+
+  it('ends sharing even when its reply is lost', async () => {
+    await open('/distance');
+    await press('Use my location');
+    replies.save_place = () => failed(0);
+    await type('pick a city', 'lagos');
+    await settle();
+    await press('Lagos, Nigeria');
+    find.mockImplementation(async () => position(10, 10));
+    await leaveAndReturn();
+    expect(sent('save_place')).toHaveLength(2);
+  });
+
+  it('stays when the next one is refused', async () => {
+    serve({ has_place: true });
+    await saveSource({ from: 'city', name: 'Lagos, Nigeria' });
+    replies.save_place = () => refused('place_limit');
+    await open('/distance');
+    await press('Use my location');
+    expect(alertText()).toBe(ERROR_MESSAGES.place_limit);
+    expect(screen.getByText('Using Lagos, Nigeria.')).toBeTruthy();
+    expect((await savedSource()).source).toEqual({ from: 'city', name: 'Lagos, Nigeria' });
   });
 
   it('is nothing when no name fits', async () => {
@@ -643,6 +815,22 @@ describe('/countdown', () => {
     delete replies.save_countdown;
     await press('Save');
     expect(sent('save_countdown')[1]).toMatchObject({ p_seen: null });
+  });
+
+  it('starts empty the morning after, and still names the old one', async () => {
+    await saveSeen(true, false);
+    serve({ countdown: till('the trip', '2026-12-23') });
+    await open();
+    expect(has(/the trip/)).toBe(false);
+    await press('count the days?');
+    expect(screen.getByLabelText('till').props.value).toBe('');
+    expect(has('Remove')).toBe(false);
+    await type('till', 'the next one');
+    await press('December 31');
+    await press('Save');
+    expect(sent('save_countdown')).toEqual([
+      { p_words: 'the next one', p_day: '2026-12-31', p_seen: 'v1', p_paired_at: PAIRED_AT },
+    ]);
   });
 
   it('can be removed, after a question', async () => {

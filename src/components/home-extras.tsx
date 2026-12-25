@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -9,6 +10,7 @@ import { FIXED_TEXT, HAND_LINE, MIN_TAP, colors, fonts, useBoard, useTextSize } 
 import { usePressStyle } from '@/components/ui';
 import type { CountdownWords } from '@/lib/countdown';
 import { distanceWords } from '@/lib/distance';
+import { lengthOf } from '@/lib/text';
 
 // The three small things on Home. Each has its own free place on the board, so nothing moves for them.
 
@@ -78,7 +80,15 @@ export function BothUp({ top }: { top: number }) {
   );
 }
 
-const SLIP = { left: 16, top: 334, width: 122, height: 54 };
+const SLIP = { left: 16, bottom: 388, width: 122, height: 54, paddingLeft: 12, paddingRight: 7 };
+/** For words that need a second line. The paper grows upwards, where nothing else is. */
+const SECOND_LINE = 18;
+const BIG = 22;
+const SMALL = 16;
+/** Smaller cannot be read. */
+const SMALLEST = 14;
+/** Until the words have been measured, more than this many do not fit on one line. */
+const ONE_LINE = 22;
 
 type CountdownSlipProps = {
   countdown: CountdownWords | null;
@@ -91,10 +101,13 @@ type CountdownSlipProps = {
 export function CountdownSlip({ countdown, isWhisper, isCelebrating, top }: CountdownSlipProps) {
   const router = useRouter();
   const { at } = useBoard();
-  const { width, height } = SLIP;
+  const { lines, measure } = useLines(countdown?.small ?? '');
+  const { width } = SLIP;
+  const height = SLIP.height + (countdown && lines === 2 ? SECOND_LINE : 0);
+  const y = SLIP.bottom - height;
   const press = usePressStyle([
     styles.tap,
-    { left: at(SLIP.left), top: top + at(SLIP.top), width: at(width), minHeight: at(height) },
+    { left: at(SLIP.left), top: top + at(y), width: at(width), minHeight: at(height) },
   ]);
   if (!countdown && !isWhisper) return null;
   return (
@@ -106,19 +119,27 @@ export function CountdownSlip({ countdown, isWhisper, isCelebrating, top }: Coun
         style={press}>
         {countdown ? (
           <PopWhen isOn={isCelebrating}>
-            <View style={[styles.slip, { width: at(width), height: at(height) }]}>
+            <View
+              testID="slip"
+              style={[styles.slip, { width: at(width), height: at(height) }]}>
               <Svg
                 aria-hidden
                 width={at(width)}
                 height={at(height)}
                 viewBox={`0 0 ${width} ${height}`}
                 style={styles.sheet}>
-                <Path d={slipPath} fill={colors.memoriesPatch} />
+                <Path d={slipPath(height)} fill={colors.memoriesPatch} />
               </Svg>
-              <View style={{ paddingTop: at(4), paddingLeft: at(12), paddingRight: at(7) }}>
-                <Line text={countdown.big} size={22} />
-                <Line text={countdown.small} size={16} />
+              <View
+                style={{
+                  paddingTop: at(4),
+                  paddingLeft: at(SLIP.paddingLeft),
+                  paddingRight: at(SLIP.paddingRight),
+                }}>
+                <Line text={countdown.big} size={BIG} lines={1} />
+                <Line text={countdown.small} size={SMALL} lines={lines} />
               </View>
+              {measure}
             </View>
           </PopWhen>
         ) : (
@@ -140,7 +161,7 @@ export function CountdownSlip({ countdown, isWhisper, isCelebrating, top }: Coun
       {isCelebrating ? (
         <View
           aria-hidden
-          style={[styles.hearts, { left: at(SLIP.left + 8), top: top + at(SLIP.top - 14) }]}>
+          style={[styles.hearts, { left: at(SLIP.left + 8), top: top + at(y - 14) }]}>
           <Celebration />
         </View>
       ) : null}
@@ -148,15 +169,43 @@ export function CountdownSlip({ countdown, isWhisper, isCelebrating, top }: Coun
   );
 }
 
-/** Stays one line, however long the words are. The paper keeps its size, so large text stops early. */
-function Line({ text, size }: { text: string; size: number }) {
+/** The paper hardly grows, so large text stops early. */
+const TEXT_ON_SLIP = 1.05;
+
+/** One line as long as the words can still be read then. `measure` goes with them, unseen. */
+function useLines(text: string): { lines: 1 | 2; measure: ReactNode } {
+  const { at } = useBoard();
+  const [measured, setMeasured] = useState({ text: '', width: 0 });
+  const room = SLIP.width - SLIP.paddingLeft - SLIP.paddingRight;
+  const fits =
+    measured.text === text
+      ? measured.width * (SMALLEST / SMALL) <= at(room)
+      : lengthOf(text) <= ONE_LINE;
+  const measure = (
+    <View aria-hidden style={styles.measure}>
+      <Text
+        testID="slip-measure"
+        maxFontSizeMultiplier={TEXT_ON_SLIP}
+        onLayout={({ nativeEvent }) => {
+          const { width } = nativeEvent.layout;
+          if (width > 0) setMeasured({ text, width });
+        }}
+        style={[styles.onPaper, { fontSize: at(SMALL) }]}>
+        {text}
+      </Text>
+    </View>
+  );
+  return { lines: fits ? 1 : 2, measure };
+}
+
+function Line({ text, size, lines }: { text: string; size: number; lines: 1 | 2 }) {
   const { at } = useBoard();
   return (
     <Text
-      maxFontSizeMultiplier={1.1}
-      numberOfLines={1}
+      maxFontSizeMultiplier={TEXT_ON_SLIP}
+      numberOfLines={lines}
       adjustsFontSizeToFit
-      minimumFontScale={0.5}
+      minimumFontScale={SMALLEST / SMALL}
       style={[styles.onPaper, { fontSize: at(size), lineHeight: at(size * 1.12) }]}>
       {text}
     </Text>
@@ -172,5 +221,7 @@ const styles = StyleSheet.create({
   bothUp: { position: 'absolute', flexDirection: 'row', alignItems: 'center' },
   slip: { transform: [{ rotate: '-4deg' }] },
   sheet: { position: 'absolute', left: 0, top: 0 },
+  // Wide enough for any words in one line.
+  measure: { position: 'absolute', left: 0, top: 0, width: 1000, flexDirection: 'row', opacity: 0 },
   hearts: { position: 'absolute', pointerEvents: 'none' },
 });

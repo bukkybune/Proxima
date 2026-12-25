@@ -158,11 +158,15 @@ export class PairingStore {
       return reply;
     });
 
-  saveTimeZone = (zone: string) => this.change(() => saveTimeZone(zone));
+  /** Only for the pair it was meant for, or it stays on the phone. */
+  saveTimeZone = (zone: string, pairedAt: string) =>
+    this.change(async () => (this.isPairedAt(pairedAt) ? saveTimeZone(zone) : null));
 
-  /** `isWanted` is asked when its turn comes. If not, nothing is sent. */
+  /** `isWanted` is asked when its turn comes. If not, or if the pair has ended by then, nothing is sent. */
   savePlace = (square: Square, pairedAt: string, isWanted: () => boolean) =>
-    this.changeSeen(async () => (isWanted() ? savePlace(square, pairedAt) : null));
+    this.changeSeen(async () =>
+      this.isPairedAt(pairedAt) && isWanted() ? savePlace(square, pairedAt) : null
+    );
   removePlace = () => this.change(removePlace);
 
   saveCountdown = (words: string, day: string, seen: string | null, pairedAt: string) =>
@@ -176,6 +180,9 @@ export class PairingStore {
   };
 
   isRunning = () => this.started;
+
+  private isPairedAt = (pairedAt: string) =>
+    this.snapshot.status?.pair?.paired_at === pairedAt;
 
   private async runLoad() {
     const sentAt = this.changeCount;
