@@ -36,10 +36,13 @@ function CountdownForm({ pairedAt, saved }: CountdownFormProps) {
   const visit = useVisit();
   const today = useToday();
 
-  // As it was when they last looked. Only `changed` puts a newer one in the form.
+  // As it was when they last looked. Only `changed` puts a newer one in the form. The database keeps
+  // one until its day is over everywhere, and it has to be named even where that is already so.
   const [seen, setSeen] = useState(saved);
-  const [words, setWords] = useState(saved?.words ?? '');
-  const [picked, setPicked] = useState(saved?.day ?? null);
+  const isOver = (one: Countdown | null) => one !== null && one.day < today;
+  const shown = isOver(seen) ? null : seen;
+  const [words, setWords] = useState(shown?.words ?? '');
+  const [picked, setPicked] = useState(shown?.day ?? null);
   const [tapped, setTapped] = useState<string | null>(null);
   const range = yearAhead(today);
   const day = picked && picked >= range.first && picked <= range.last ? picked : null;
@@ -56,7 +59,7 @@ function CountdownForm({ pairedAt, saved }: CountdownFormProps) {
       if (failure === 'changed') {
         const newest = store.getSnapshot().status?.pair?.home.countdown ?? null;
         setSeen(newest);
-        if (newest) {
+        if (newest && !isOver(newest)) {
           setWords(newest.words);
           setPicked(newest.day);
         }
@@ -87,7 +90,7 @@ function CountdownForm({ pairedAt, saved }: CountdownFormProps) {
 
   return (
     <FormPage title="Count the days" scrollRef={page}>
-      <PaperField label="till" autoFocus={!saved} value={words} onChangeText={setWords} />
+      <PaperField label="till" autoFocus={!shown} value={words} onChangeText={setWords} />
       <Question text="which day?" />
       <MonthCalendar
         // Opens at the month of what is new in it.
@@ -103,8 +106,8 @@ function CountdownForm({ pairedAt, saved }: CountdownFormProps) {
       />
       <ErrorText code={error ?? (hasPassed ? 'day_invalid' : null)} />
       {canSave ? <Button kind="main" title="Save" disabled={busy} onPress={save} /> : null}
-      {seen ? (
-        <Button title="Remove" icon="bin" disabled={busy} onPress={() => askToRemove(seen)} />
+      {shown ? (
+        <Button title="Remove" icon="bin" disabled={busy} onPress={() => askToRemove(shown)} />
       ) : null}
     </FormPage>
   );

@@ -17,7 +17,7 @@ const CITY_LIST = 'https://www.geonames.org/';
 export default function DistancePage() {
   useOpened('distance');
   const { status } = usePairingStatus();
-  const { home, source, isRefused, isReady, store } = useHomeExtras();
+  const { home, source, isReady, store } = useHomeExtras();
   const { busy, error, run } = useAction();
   const [input, setInput] = useState('');
   const cities = useCities(input);
@@ -25,7 +25,7 @@ export default function DistancePage() {
   const partner = status?.pair?.partner.display_name;
   if (!home || !isReady) return <FormPage title="How far apart">{null}</FormPage>;
 
-  const isSharing = home.has_place && source?.from === 'phone' && !isRefused;
+  const isSharing = home.has_place && source?.from === 'phone';
 
   function pick(city: City) {
     Keyboard.dismiss();
@@ -53,7 +53,7 @@ export default function DistancePage() {
       {home.has_place ? (
         <View style={styles.now}>
           <AppText accessibilityLiveRegion="polite" style={styles.using}>
-            {usingWords(isSharing ? source : source?.from === 'city' ? source : null)}
+            {usingWords(source)}
           </AppText>
           {home.distance_km === null ? (
             <AppText>{`It shows on Home once ${partner} adds a place too.`}</AppText>

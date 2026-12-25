@@ -126,3 +126,30 @@ it('shows how far, till when and both up, and keeps where to itself', async () =
   const left = await server.db.query('select 1 from public.countdowns union all select 1 from public.pair_members');
   expect(left.rows).toEqual([]);
 });
+
+it('takes a new countdown on the morning after, though the database still has the old one', async () => {
+  // Past midnight on this phone, while it is still the day before somewhere.
+  const now = new Date(Date.now() + 86_400_000);
+  now.setUTCHours(6, 30, 0, 0);
+  jest.setSystemTime(now);
+  const tolu = otherPhone();
+  await tolu.signUp('Tolu', 'tolu-2@example.com');
+  await openApp();
+  await signUpOnScreen('Ada', 'ada-2@example.com');
+  await press('Create a code');
+  await tolu.redeemInvite(codeOnScreen());
+  await tolu.saveCountdown('the trip', inDays(-1));
+  await advance(3_000);
+  const status = await tolu.getMyStatus();
+  expect(status).toMatchObject({ data: { pair: { home: { countdown: { words: 'the trip' } } } } });
+  expect(screen.queryByLabelText(/the trip/)).toBeNull();
+  await press('Settings');
+  await press('Countdown');
+  expect(screen.getByLabelText('till').props.value).toBe('');
+  await type('till', 'the next one');
+  await fireEvent.press(screen.getAllByText(String(Number(inDays(0).slice(8)))).at(-1)!);
+  await settle();
+  await press('Save');
+  await press('Back');
+  expect(screen.getByLabelText('Today, the next one')).toBeTruthy();
+});
