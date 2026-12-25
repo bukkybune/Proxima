@@ -67,11 +67,12 @@ export function HomeExtrasProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!pair) return;
     const zone = timeZone();
-    const sent = `${pair.paired_at} ${zone}`;
+    // Two people can use one phone, also two of the same pair.
+    const sent = `${userId} ${pair.paired_at} ${zone}`;
     if (pair.home.time_zone === zone || sentZones.current.has(sent)) return;
     sentZones.current.add(sent);
     void pairingStore.saveTimeZone(zone, pair.paired_at);
-  }, [pair, pairingStore]);
+  }, [pair, pairingStore, userId]);
 
   return <HomeContext value={store}>{children}</HomeContext>;
 }

@@ -98,7 +98,8 @@ it.each([
 });
 
 describe('searching a city', () => {
-  const labels = async (text: string) => (await searchCities(text)).map(({ label }) => label);
+  const labels = async (text: string) =>
+    ((await searchCities(text)) ?? []).map(({ label }) => label);
 
   it('gives the largest that begin with it, at most five', async () => {
     const found = await labels('lag');
@@ -118,6 +119,17 @@ describe('searching a city', () => {
     ["xi'an", 'Xi’an, China'],
     ['xian', 'Xi’an, China'],
     ['istanbul', 'Istanbul, Türkiye'],
+    ['Istanbul, Turkey', 'Istanbul, Türkiye'],
+    ['Nashville Tennessee', 'Nashville, TN'],
+    ['nashville tenn', 'Nashville, TN'],
+    ['franklin tn', 'Franklin, TN'],
+    ['Nashville USA', 'Nashville, TN'],
+    ['London UK', 'London, United Kingdom'],
+    ['london england', 'London, United Kingdom'],
+    ['Lagos, Nigeria', 'Lagos, Nigeria'],
+    ['amsterdam holland', 'Amsterdam, Netherlands'],
+    ['seoul korea', 'Seoul, South Korea'],
+    ['New York', 'New York City, NY'],
   ])('finds %s', async (text, label) => {
     expect((await labels(text))[0]).toBe(label);
   });
@@ -133,8 +145,23 @@ describe('searching a city', () => {
   });
 
   it('needs two letters, and may find nothing', async () => {
-    expect(await labels('l')).toEqual([]);
-    expect(await labels('  ')).toEqual([]);
-    expect(await labels('qqqq')).toEqual([]);
+    expect(await searchCities('l')).toBeNull();
+    expect(await searchCities('  ')).toBeNull();
+    expect(await searchCities('qqqq')).toEqual([]);
+    expect(await searchCities('Lagos Norway')).toEqual([]);
+  });
+
+  it('works again after the list could not be loaded once', async () => {
+    let isBroken = true;
+    jest.resetModules();
+    jest.doMock('@/data/cities', () => {
+      if (isBroken) throw new Error('no list');
+      return jest.requireActual('@/data/cities');
+    });
+    const fresh = jest.requireActual<typeof import('@/lib/cities')>('@/lib/cities');
+    await expect(fresh.searchCities('lagos')).rejects.toThrow();
+    isBroken = false;
+    expect((await fresh.searchCities('lagos'))?.[0].label).toBe('Lagos, Nigeria');
+    jest.dontMock('@/data/cities');
   });
 });

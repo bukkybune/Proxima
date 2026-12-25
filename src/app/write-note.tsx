@@ -5,7 +5,7 @@ import { Alert, Keyboard, StyleSheet, View } from 'react-native';
 
 import { Chip, Chips, Question } from '@/components/chips';
 import { NoteField } from '@/components/note-field';
-import { FormPage, useGoBack, useShowEnd } from '@/components/page';
+import { FormPage, useGoBack, usePageScroll } from '@/components/page';
 import { MonthCalendar } from '@/components/month-calendar';
 import { SealTime } from '@/components/seal-time';
 import { GAP, HAND_LINE, fonts } from '@/components/theme';
@@ -63,8 +63,12 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   /** What the last answer was about. Another time makes a message about the old one untrue. */
   const [triedAt, setTriedAt] = useState<string | null>(null);
 
+  const { scroll, scrollTo } = usePageScroll();
+
   function pickDay(next: string) {
     Keyboard.dismiss();
+    // What comes after the calendar is below the screen on most phones.
+    if (next !== picked) scrollTo('end');
     setPicked(next);
     if (!hasSetTime) setTime(firstTime(next, today));
   }
@@ -142,9 +146,6 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
     });
   }
 
-  // What comes after the calendar is below the screen on most phones.
-  const page = useShowEnd(picked);
-
   const isNameTooLong = error === 'words_too_long';
   let wrongTime: ErrorCode | null = null;
   if (picked && !day) wrongTime = 'day_invalid';
@@ -158,7 +159,7 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
     <FormPage
       title={isSealed ? 'Seal a note' : 'Write a note'}
       fallback="/notes"
-      scrollRef={page}>
+      scroll={scroll}>
       <NoteField
         label={`to ${partner}`}
         words={words}
