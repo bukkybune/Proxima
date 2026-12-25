@@ -68,7 +68,7 @@ export type PairingStatus = {
 };
 
 /** This app needs a database at least this new. Raise it with every migration the app relies on. */
-export const NEEDED_DATABASE_LEVEL = 7;
+export const NEEDED_DATABASE_LEVEL = 8;
 
 /** What the pairing, mood and picture functions return, except start_picture. */
 export type PairingResult =

@@ -225,6 +225,27 @@ export async function removeFiles(db: PGlite, userId: string, paths: string[]): 
   return rows.map(({ name }) => name).sort();
 }
 
+export const saveTimeZone = (db: PGlite, userId: Id, zone: Id) =>
+  call(db, userId, 'select public.save_time_zone($1) as result', [zone]);
+export const savePlace = (
+  db: PGlite,
+  userId: Id,
+  latitude: number | string | null,
+  longitude: number | string | null,
+  pairedAt: Id,
+) => call(db, userId, 'select public.save_place($1, $2, $3) as result', [latitude, longitude, pairedAt]);
+export const removePlace = (db: PGlite, userId: Id) =>
+  call(db, userId, 'select public.remove_place() as result');
+export const saveCountdown = (
+  db: PGlite,
+  userId: Id,
+  words: Id,
+  day: Id,
+  { seen = null as Id, pairedAt = null as Id } = {},
+) => call(db, userId, 'select public.save_countdown($1, $2, $3, $4) as result', [words, day, seen, pairedAt]);
+export const removeCountdown = (db: PGlite, userId: Id, seen: Id) =>
+  call(db, userId, 'select public.remove_countdown($1) as result', [seen]);
+
 const callNotes = (db: PGlite, userId: Id, sql: string, params: unknown[] = []) =>
   call<NotesResult>(db, userId, sql, params);
 export const getNotes = (db: PGlite, userId: Id, after: Id = null) =>
