@@ -429,10 +429,11 @@ describe('who sees what', () => {
     };
     const paired_at = expect.stringMatching(ISO_TIME);
     const nothing = { mood: null, picture: null };
+    const home = { time_zone: null, has_place: false, distance_km: null, both_up: false, countdown: null };
     const expected: Record<string, unknown> = {
       [ada]: {
         me: { display_name: 'Ada', ...shown, has_history: true },
-        pair: { paired_at, partner: { display_name: 'Tolu', ...nothing } },
+        pair: { paired_at, partner: { display_name: 'Tolu', ...nothing }, home },
         invite: null,
         level,
         goals_version,
@@ -441,7 +442,7 @@ describe('who sees what', () => {
       },
       [tolu]: {
         me: { display_name: 'Tolu', ...nothing, has_history: false },
-        pair: { paired_at, partner: { display_name: 'Ada', ...shown } },
+        pair: { paired_at, partner: { display_name: 'Ada', ...shown }, home },
         invite: null,
         level,
         goals_version,

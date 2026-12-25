@@ -24,6 +24,7 @@ import {
 
 const ROLES: Role[] = ['anon', 'authenticated'];
 const TABLES = [
+  'countdowns',
   'forgotten_uploads',
   'goals',
   'invite_codes',
@@ -245,12 +246,17 @@ describe('privacy', () => {
     "add_note(null, 'x', false, null, null, null)",
     "seal_note(null, 'x', false, null, null, null)",
     'open_note(null)',
+    "save_time_zone('UTC')",
+    'save_place(0, 0, null)',
+    'remove_place()',
+    "save_countdown('x', null, null, null)",
+    'remove_countdown(null)',
     'delete_note(null)',
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the thirty-three functions, each set up as the contract says', async () => {
+  it('exposes exactly the thirty-eight functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
@@ -278,9 +284,14 @@ describe('privacy', () => {
       'move_todo',
       'open_note',
       'redeem_invite',
+      'remove_countdown',
       'remove_list',
+      'remove_place',
       'remove_todo',
+      'save_countdown',
       'save_goal',
+      'save_place',
+      'save_time_zone',
       'save_todo',
       'seal_note',
       'set_mood',
