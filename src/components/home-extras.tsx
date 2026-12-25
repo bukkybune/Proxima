@@ -5,7 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Sun } from '@/components/drawing';
 import { Celebration, PopWhen } from '@/components/motion';
 import { slipPath } from '@/components/shapes';
-import { FIXED_TEXT, HAND_LINE, MIN_TAP, colors, fonts, useBoard } from '@/components/theme';
+import { FIXED_TEXT, HAND_LINE, MIN_TAP, colors, fonts, useBoard, useTextSize } from '@/components/theme';
 import { usePressStyle } from '@/components/ui';
 import type { CountdownWords } from '@/lib/countdown';
 import { distanceWords } from '@/lib/distance';
@@ -14,7 +14,7 @@ import { distanceWords } from '@/lib/distance';
 
 /** From the letters out to where a finger may land. */
 const REACH = 11;
-const DISTANCE = { left: 312, top: 212, width: 74 };
+const DISTANCE = { left: 312, top: 212, width: 70 };
 
 type DistanceProps = { km: number | null; isWhisper: boolean; top: number };
 
@@ -60,14 +60,17 @@ export function Distance({ km, isWhisper, top }: DistanceProps) {
 /** Under the title. Only something to read. */
 export function BothUp({ top }: { top: number }) {
   const { at } = useBoard();
+  // A larger title reaches further down.
+  const y = 60 + (useTextSize() - 1) * 15;
   return (
     <View
       accessible
       accessibilityLabel="You're both up"
-      style={[styles.bothUp, { left: at(66), top: top + at(60), gap: at(6) }]}>
+      style={[styles.bothUp, { left: at(66), top: top + at(y), gap: at(6) }]}>
       <Sun size={at(19)} />
       <Text
-        {...FIXED_TEXT}
+        // Larger, it would run into the title.
+        maxFontSizeMultiplier={1.05}
         style={[styles.onOnion, { fontSize: at(18), lineHeight: at(18 * HAND_LINE) }]}>
         {"you're both up"}
       </Text>
@@ -122,6 +125,8 @@ export function CountdownSlip({ countdown, isWhisper, isCelebrating, top }: Coun
           <Text
             {...FIXED_TEXT}
             numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
             style={[
               styles.onOnion,
               styles.whisper,
