@@ -25,7 +25,7 @@ Three things: how far apart the two are, one countdown, and "you're both up". Al
 - A distance that changes shows that one of you moved and opened the app.
 - The distance proves nothing. Anyone can pick a city.
 - Someone made to share can pick a city, or stop, without it showing. Removing does show.
-- Whoever runs the database can see the stored squares, time zones and countdowns.
+- Whoever runs the database can see the stored squares, time zones and countdowns, and when a place was changed in the last day or so of use.
 
 **Steps.** `distance_km` is 0 under 6 km, then whole up to 30, fives up to 100, tens beyond. The app shows:
 
@@ -62,8 +62,8 @@ alter table public.pair_members
   add column time_zone text check (octet_length(time_zone) <= 64),
   add column north smallint check (north between -1800 and 1800),
   add column east smallint check (east between -3600 and 3600),
-  add column place_changes smallint not null default 0,
-  add column place_changes_since timestamptz not null default now(),
+  -- When the place was changed in the last 24 hours, at most 12 times.
+  add column place_changes timestamptz[] not null default '{}' check (cardinality(place_changes) <= 12),
   add check ((north is null) = (east is null));
 
 -- The one thing a pair counts the days to. It belongs to the pair, so it goes with it.
@@ -161,7 +161,7 @@ Set up like all others. All return `PairingResult`, with the fresh status.
 | `remove_countdown(p_seen timestamptz)` | `changed` |
 
 - **`save_time_zone`:** a name the database does not know is saved as none, which never counts as up. Solo: success with nothing done.
-- **`save_place`:** rounds to steps of 0.05 degrees. Refuses null, NaN, infinity and anything off the globe. Locks the caller's row in `pair_members`. The same square again is a success and does not count. At most 12 changes in 24 hours, and removing does not reset the count.
+- **`save_place`:** rounds to steps of 0.05 degrees. Refuses null, NaN, infinity and anything off the globe. Locks the caller's row in `pair_members`. The same square again is a success and does not count. At most 12 changes in any 24 hours, by the times kept in `place_changes`, and removing does not clear them.
 - **`save_countdown`:** locks the pair, as notes do. `p_seen` is the `changed_at` on the form, null for a new one. The same words and day as now: success, so a retry is safe. `p_day` from today to 368 days ahead, counted from the last time zone on earth, so that every phone's today and "a year ahead" fit.
 - **`remove_countdown`:** already gone is a success. A newer one than `p_seen`: `changed`.
 
