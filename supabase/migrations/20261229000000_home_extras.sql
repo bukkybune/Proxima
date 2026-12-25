@@ -11,8 +11,8 @@ alter table public.pair_members
   add column time_zone text check (octet_length(time_zone) <= 64),
   add column north smallint check (north between -1800 and 1800),
   add column east smallint check (east between -3600 and 3600),
-  add column place_changes smallint not null default 0,
-  add column place_changes_since timestamptz not null default now(),
+  -- When the place was changed in the last 24 hours, at most 12 times.
+  add column place_changes timestamptz[] not null default '{}' check (cardinality(place_changes) <= 12),
   add check ((north is null) = (east is null));
 
 -- The one thing a pair counts the days to. It belongs to the pair, so it goes with it.
@@ -159,7 +159,7 @@ declare
   v_member public.pair_members;
   v_north smallint;
   v_east smallint;
-  v_is_new_day boolean;
+  v_changes timestamptz[];
 begin
   if not exists (select 1 from public.profiles where id = v_me) then
     return private.fail('not_signed_in');
@@ -186,20 +186,20 @@ begin
 
   -- Slows down trying one place after another to find the other person. What really protects them is
   -- that a place is never kept more exactly than about 5 km.
-  v_is_new_day := v_member.place_changes_since <= now() - interval '24 hours';
-  if v_member.place_changes >= 12 and not v_is_new_day then
+  v_changes := array(
+    select t from unnest(v_member.place_changes) t
+    where t > clock_timestamp() - interval '24 hours' order by t);
+  if cardinality(v_changes) >= 12 then
     return private.fail('place_limit');
   end if;
   update public.pair_members
-    set north = v_north, east = v_east,
-      place_changes = case when v_is_new_day then 1 else place_changes + 1 end,
-      place_changes_since = case when v_is_new_day then now() else place_changes_since end
+    set north = v_north, east = v_east, place_changes = v_changes || clock_timestamp()
     where user_id = v_me;
   return private.status_of(v_me);
 end;
 $$;
 
--- The count of changes stays, or removing would be a way around the limit.
+-- The times of the changes stay, or removing would be a way around the limit.
 create function public.remove_place() returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare

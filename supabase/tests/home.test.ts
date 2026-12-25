@@ -56,7 +56,7 @@ const place = async (who: string, latitude: number, longitude: number) =>
   savePlace(db, who, latitude, longitude, await pairedAt(db, who));
 const distance = async (one: [number, number], two: [number, number]) => {
   for (const [who, [north, east]] of [[ada, one], [tolu, two]] as const) dataOf(await place(who, north, east));
-  await db.exec('update public.pair_members set place_changes = 0');
+  await db.exec("update public.pair_members set place_changes = '{}'");
   const [mine, theirs] = [(await home(ada)).distance_km, (await home(tolu)).distance_km];
   expect(mine).toBe(theirs);
   return mine;
@@ -182,7 +182,7 @@ describe('a place', () => {
     expect(missing).toEqual([{ a: null, b: null }]);
   });
 
-  it('can change 12 times in a day, however it is done', async () => {
+  it('can change 12 times in any 24 hours, however it is done', async () => {
     await pairUp(db, ada, tolu);
     for (let i = 1; i <= 12; i += 1) {
       expect((await place(ada, i, 0)).ok).toBe(true);
@@ -194,10 +194,24 @@ describe('a place', () => {
     dataOf(await removePlace(db, ada));
     expect(await place(ada, 12, 0)).toEqual(failure('place_limit'));
     expect((await place(tolu, 1, 0)).ok).toBe(true);
-    const age = (hours: string) => db.query("update public.pair_members set place_changes_since = now() - $1::interval", [hours]);
-    await age('23 hours 59 minutes');
+    /** As if the changes had been made this long ago, the first given one first. */
+    const madeAgo = (...ago: string[]) =>
+      db.query(
+        `update public.pair_members set place_changes = array(select now() - t::interval from unnest($2::text[]) t)
+         where user_id = $1`,
+        [ada, ago],
+      );
+    await madeAgo(...Array<string>(12).fill('23 hours 59 minutes'));
     expect(await place(ada, 50, 0)).toEqual(failure('place_limit'));
-    await age('24 hours');
+    // One late change, then eleven just before the first is a day old: only that one comes back.
+    await madeAgo('24 hours', ...Array<string>(11).fill('1 second'));
+    expect((await place(ada, 50, 0)).ok).toBe(true);
+    expect(await place(ada, 51, 0)).toEqual(failure('place_limit'));
+    // Spread over the day, each comes back in its own time.
+    await madeAgo(...Array.from({ length: 12 }, (_, i) => `${26 - i} hours 1 minute`));
+    for (let i = 1; i <= 3; i += 1) expect((await place(ada, -i, 0)).ok).toBe(true);
+    expect(await place(ada, 50, 0)).toEqual(failure('place_limit'));
+    await madeAgo(...Array<string>(12).fill('24 hours'));
     for (let i = 1; i <= 12; i += 1) expect((await place(ada, -i, 0)).ok).toBe(true);
     expect(await place(ada, 50, 0)).toEqual(failure('place_limit'));
   });
