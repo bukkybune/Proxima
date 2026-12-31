@@ -8,6 +8,7 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 - **[memories.md](memories.md):** the scrapbook, deleting memories and their files.
 - **[notes.md](notes.md):** notes, quotes and sealed notes.
 - **[home-extras.md](home-extras.md):** the distance, the countdown and "you're both up".
+- **[nudges.md](nudges.md):** nudges, notifications and the installed app.
 
 **Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
 **Built (slice 2, live):** the approved look, using the app as a guest, moods, pictures, the bottom bar, settings, the encrypted session.
@@ -16,7 +17,7 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 **Built (slice 5, live):** Memories.
 **Built (slice 6, live):** Notes.
 **Now (slice 7):** the small things on Home.
-**Not yet:** password reset, changing a name, deleting an account, cancelling a code without replacing it, push notifications, and everything listed as left out in moods-and-pictures.md.
+**Not yet:** password reset, changing a name, deleting an account, cancelling a code without replacing it, and everything listed as left out in moods-and-pictures.md.
 
 ## 1. Who owns which files
 
@@ -38,6 +39,7 @@ supabase/
   migrations/20261227000000_notes.sql                slice 6. Already run: never edit it
   migrations/20261228000000_sealed_times.sql         slice 6. Already run: never edit it
   migrations/20261229000000_home_extras.sql          slice 7
+  migrations/20261230000000_nudges.sql               slice 8
   tests/auth-stub.sql, tests/storage-stub.sql        stand-ins for Supabase
   tests/db.ts                                        test helper: openDb, runAs, and one call per function
   tests/*.test.ts
@@ -258,6 +260,8 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `place_invalid` | That place can't be used. Pick another one. |
 | `place_limit` | Your place changed a lot today. Try again tomorrow. |
 | `countdown_too_long` | Use up to 24 characters. |
+| `nudge_limit` | You sent that one not long ago. Try again later. |
+| `phone_not_saved` | Couldn't turn on notifications. Try again. |
 | `invalid_credentials` | Wrong email or password. |
 | `email_not_confirmed` | Confirm your email first. Open the link we sent you, then sign in. |
 | `email_taken` | That email already has an account. Sign in instead. |
@@ -270,12 +274,14 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `picture_unreadable` | That picture can't be opened. Choose a different one. |
 | `location_not_allowed` | Proxima can't use your location. Turn it on in your phone's settings, or pick a city. |
 | `location_unavailable` | Can't find where you are right now. Try again, or pick a city. |
+| `notifications_not_allowed` | Notifications are off in your phone's settings. |
+| `notifications_unavailable` | Notifications only work in the installed app. |
 | `update_database` | The app is newer than the database. Run the latest SQL file in Supabase. |
 | `not_ready` | Proxima is being updated. Try again in a little while. |
 | `network` | Can't connect. Check your internet and try again. |
 | `unexpected` | Something went wrong. Please try again. |
 
-The first 29 come from the database. The app produces the rest:
+The first 31 come from the database. The app produces the rest:
 
 | Source | Becomes |
 | --- | --- |
@@ -406,7 +412,7 @@ Also once whenever the app returns to the foreground, or Home or Goals gets focu
 
 Never in the background, and never while another status call is running. If a create, redeem, unpair, mood or `finish_picture` starts after a poll was sent, throw that poll's answer away. `start_picture` and the upload do not block polling. Every request, including reading the reply body, gives up after 15 seconds, or 60 for storage, downloads included. A queued action must never run for a different signed-in user than the one who started it.
 
-Why not realtime: the wait is short, polling recovers by itself after a dropped connection, it needs no readable tables, and it can be tested without a live Supabase. A mood that arrives within 15 seconds is soon enough while the app is open. Look at realtime again with notifications.
+Why not realtime: the wait is short, polling recovers by itself after a dropped connection, it needs no readable tables, and it can be tested without a live Supabase. A mood that arrives within 15 seconds is soon enough while the app is open. Notifications cover the time when it is closed.
 
 An unpair takes effect on the server at once. The other person's open screen catches up within 15 seconds.
 
@@ -443,9 +449,8 @@ PGlite has one connection, so it cannot run two redeems at the same moment. Chec
 
 Nothing here is built yet. It only explains why the data has this shape.
 
-- Anything shared (nudges) gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
+- Anything shared gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
 - New tables, views and functions start closed: the first migration revokes default privileges. Views use `security_invoker`.
 - The app reaches shared data through functions that check `pair_members`, so access ends the moment a pair does.
-- Personal settings such as quiet hours hang off `profiles`.
 - Before deleting accounts from the app: also remove that person's stored files, which the database cannot do by itself. A link signed while they were paired keeps working until the file is gone, even after the account is.
 - Old `pairs` rows stay so later slices can decide what happens to shared memories after an unpair.

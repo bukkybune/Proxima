@@ -2,7 +2,7 @@
 
 It builds on [contract.md](contract.md), [moods-and-pictures.md](moods-and-pictures.md) and [goals.md](goals.md). Types: `src/types/memories.ts`. If something here is wrong or missing, raise it with the architect.
 
-**Not here, with no button or line in its place:** comments, likes, search, albums, sharing outside the app, notifications, small versions of pictures, deleting a goal's page (un-check the goal instead).
+**Not here, with no button or line in its place:** comments, likes, search, albums, sharing outside the app, small versions of pictures, deleting a goal's page (un-check the goal instead).
 
 ## 1. The rules
 

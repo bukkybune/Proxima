@@ -4,7 +4,7 @@ It builds on [contract.md](contract.md), [moods-and-pictures.md](moods-and-pictu
 
 Three things: how far apart the two are, one countdown, and "you're both up". All only while paired. All in the status that is polled anyway: `pair.home`.
 
-**Not here, with no button or line in its place:** a map, a city or place name for the other person, any history, sharing in the background, local times, several countdowns, repeating ones, reminders, notifications.
+**Not here, with no button or line in its place:** a map, a city or place name for the other person, any history, sharing in the background, local times, several countdowns, repeating ones, reminders.
 
 ## 1. Distance
 

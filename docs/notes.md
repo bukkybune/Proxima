@@ -2,7 +2,7 @@
 
 It builds on [contract.md](contract.md) and [moods-and-pictures.md](moods-and-pictures.md). Types: `src/types/notes.ts`. If something here is wrong or missing, raise it with the architect.
 
-**Not here, with no button or line in its place:** replies, reactions, comments, search, pictures or voice, read receipts, notifications, editing, a page for quotes, ready-made quotes.
+**Not here, with no button or line in its place:** replies, reactions, comments, search, pictures or voice, read receipts, editing, a page for quotes, ready-made quotes.
 
 ## 1. The rules
 

@@ -4,7 +4,7 @@ Second slice, live. **Its migration has been run: never edit it.** [memories.md]
 
 It builds on [contract.md](contract.md), which still covers accounts, pairing, errors, navigation, screens and polling. Types: `src/types/sharing.ts` and `src/types/emoji.ts`. If something here is wrong or missing, raise it with the architect.
 
-**Not here, with nothing fake in its place:** nudges, widget, notifications, changing a name.
+**Not here, with nothing fake in its place:** widget, changing a name.
 
 ## 1. Data model
 
@@ -352,7 +352,7 @@ With reduce motion on, all of it is still, and the badge just changes. Read the 
 ### Everything else
 
 - **Notes:** see notes.md, section 5.
-- **Picture:** as `PictureFun`, without the nudges.
+- **Picture:** as `PictureFun`. The nudges are in nudges.md, section 8.
 - **Forms and other screens without a board:** the paper look, below.
 
 ### Paper forms
