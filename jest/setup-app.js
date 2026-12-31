@@ -85,6 +85,34 @@ jest.mock('expo-localization', () => ({
   getLocales: jest.fn(() => [{ languageTag: 'en-US', regionCode: 'US', measurementSystem: 'us' }]),
 }));
 
+// An installed app on a phone where nobody was asked about notifications yet. Tests for Expo Go make
+// `getExpoPushTokenAsync` throw, as it does there on Android.
+jest.mock('expo-notifications', () => {
+  const undecided = { granted: false, canAskAgain: true, status: 'undetermined' };
+  const granted = { granted: true, canAskAgain: true, status: 'granted' };
+  const subscribe = () => jest.fn(() => ({ remove: jest.fn() }));
+  return {
+    AndroidImportance: { DEFAULT: 5, HIGH: 6 },
+    AndroidNotificationVisibility: { PUBLIC: 1, PRIVATE: 2, SECRET: 3 },
+    getPermissionsAsync: jest.fn(async () => undecided),
+    requestPermissionsAsync: jest.fn(async () => granted),
+    setNotificationChannelAsync: jest.fn(async () => null),
+    setNotificationHandler: jest.fn(),
+    getExpoPushTokenAsync: jest.fn(async () => ({
+      type: 'expo',
+      data: 'ExponentPushToken[testtesttesttesttestte]',
+    })),
+    setAutoServerRegistrationEnabledAsync: jest.fn(async () => {}),
+    unregisterForNotificationsAsync: jest.fn(async () => {}),
+    dismissAllNotificationsAsync: jest.fn(async () => {}),
+    getLastNotificationResponse: jest.fn(() => null),
+    clearLastNotificationResponse: jest.fn(),
+    addNotificationReceivedListener: subscribe(),
+    addNotificationResponseReceivedListener: subscribe(),
+    addPushTokenListener: subscribe(),
+  };
+});
+
 jest.mock('expo-image-picker', () => {
   const picked = {
     canceled: false,

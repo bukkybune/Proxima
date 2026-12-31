@@ -1,0 +1,18 @@
+{
+  "cli": {
+    "version": ">=28.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "phone": {
+      "distribution": "internal",
+      "environment": "preview",
+      "channel": "phone",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk",
+        "image": "latest"
+      }
+    }
+  }
+}

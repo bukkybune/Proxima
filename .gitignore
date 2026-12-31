@@ -17,6 +17,11 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+*.keystore
+credentials.json
+# The secret Firebase key. google-services.json is not secret and belongs in the repo.
+*firebase-adminsdk*.json
+*service-account*.json
 
 # Metro
 .metro-health-check*

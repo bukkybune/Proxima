@@ -7,6 +7,7 @@
     "icon": "./assets/icon.png",
     "scheme": "proxima",
     "userInterfaceStyle": "light",
+    "runtimeVersion": { "policy": "fingerprint" },
     "ios": {
       "bundleIdentifier": "com.bukkybune.proxima",
       "supportsTablet": false
@@ -14,7 +15,10 @@
     "android": {
       "package": "com.bukkybune.proxima",
       "allowBackup": false,
-      "blockedPermissions": ["android.permission.ACCESS_FINE_LOCATION"],
+      "blockedPermissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#9C5575",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -51,6 +55,14 @@
           "motionUsagePermission": false,
           "locationFullAccuracyPermission": false,
           "isIosReducedAccuracyByDefault": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#9C5575",
+          "defaultChannel": "news"
         }
       ]
     ],
