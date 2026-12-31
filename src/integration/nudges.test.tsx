@@ -45,7 +45,7 @@ const phones = async () => {
   return rows;
 };
 
-it('nudges both ways, once in four hours, and saves the phone until the sign-out', async () => {
+it('nudges both ways, again after a while, and saves the phone until the sign-out', async () => {
   const tolu = otherPhone();
   await tolu.signUp('Tolu', 'tolu@example.com');
   await openApp();
@@ -73,7 +73,11 @@ it('nudges both ways, once in four hours, and saves the phone until the sign-out
   });
   expect(await tolu.nudge('thinking')).toEqual({ ok: false, error: 'nudge_limit' });
 
-  await advance(1_000);
+  // The phone gives the button back by itself, and here the database gets a minute older too.
+  await server.db.query("update public.nudges set created_at = created_at - interval '5 hours'");
+  await advance(62_000);
+  await press('Did you do it?');
+  expect(screen.getByText('👀 Sent')).toBeTruthy();
   await press('Turn on');
   await settle();
   expect(await phones()).toEqual([{ name: 'Ada', token: TOKEN }]);

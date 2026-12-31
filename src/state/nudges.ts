@@ -12,15 +12,28 @@ type Got = Nudges['got'];
 /** After these it may have been sent all the same, so the next try has the same id. */
 const MAY_HAVE_WORKED: ErrorCode[] = ['network', 'unexpected'];
 
+/** By then it is a new nudge. With the old id nothing would be sent. */
+const SAME_NUDGE_MS = 60_000;
+
 export function useSendNudge(pairedAt: string) {
   const { store } = usePairingStatus();
-  const ids = useRef<Partial<Record<NudgeKind, string>>>({});
+  const ids = useRef<Partial<Record<NudgeKind, { id: string; since: number }>>>({});
   return async (kind: NudgeKind): Promise<ErrorCode | null> => {
-    const id = (ids.current[kind] ??= randomUUID());
-    const error = await store.sendNudge(id, kind, pairedAt);
+    const last = ids.current[kind];
+    const isSame = last && Date.now() - last.since < SAME_NUDGE_MS;
+    const nudge = isSame ? last : { id: randomUUID(), since: Date.now() };
+    ids.current[kind] = nudge;
+    const error = await store.sendNudge(nudge.id, kind, pairedAt);
     if (!error || !MAY_HAVE_WORKED.includes(error)) delete ids.current[kind];
     return error;
   };
+}
+
+/** Whether "Sent" shows. The button comes back by itself, or sooner when the server says so. */
+export function useIsNudgeSent(sent: Nudges['sent']): Record<NudgeKind, boolean> {
+  const { overNudges } = usePairingStatus();
+  const isSent = (kind: NudgeKind) => sent[kind] !== null && sent[kind] !== overNudges[kind];
+  return { thinking: isSent('thinking'), did_it: isSent('did_it') };
 }
 
 const TRY_AGAIN_MS = 10_000;

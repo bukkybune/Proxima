@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { RisingEmoji } from '@/components/motion';
+import { PopOnChange, RisingEmoji } from '@/components/motion';
 import { SettledButton } from '@/components/settled-button';
 import { GAP, HAND_LINE, colors, corners, fonts, useBoard } from '@/components/theme';
 import { AppText, ErrorText, usePressStyle } from '@/components/ui';
 import { timeAgo } from '@/lib/dates';
 import { useNotifications } from '@/state/notifications';
-import { useGotNudges, useSendNudge } from '@/state/nudges';
+import { useGotNudges, useIsNudgeSent, useSendNudge } from '@/state/nudges';
 import { useIsStill } from '@/state/reduce-motion';
 import { useAction } from '@/state/use-action';
 import { NUDGES, type NudgeKind, type Nudges } from '@/types/nudges';
@@ -19,7 +19,10 @@ type NudgePanelProps = { partner: string; pairedAt: string; nudges: Nudges };
 export function NudgePanel({ partner, pairedAt, nudges }: NudgePanelProps) {
   const got = useGotNudges(nudges.got);
   const { sent } = nudges;
-  const hasNudged = got.length > 0 || Boolean(sent.thinking || sent.did_it);
+  const isNudging = got.length > 0 || Boolean(sent.thinking || sent.did_it);
+  // "Sent" is over after a minute, but the question waits for an answer.
+  const [hasNudged, setHasNudged] = useState(isNudging);
+  if (isNudging && !hasNudged) setHasNudged(true);
   return (
     <View style={styles.panel}>
       {got.map(({ kind, sent_at }) => (
@@ -44,13 +47,14 @@ const CORNERS = { thinking: corners(20, 16, 22, 17), did_it: corners(16, 21, 17,
 
 function NudgeButtons({ pairedAt, sent }: Pick<Nudges, 'sent'> & { pairedAt: string }) {
   const send = useSendNudge(pairedAt);
+  const isSent = useIsNudgeSent(sent);
   return (
     <View style={styles.buttons}>
       {KINDS.map((kind) => (
         <NudgeButton
           key={kind}
           kind={kind}
-          isSent={sent[kind] !== null}
+          isSent={isSent[kind]}
           onSend={() => send(kind)}
         />
       ))}
@@ -72,11 +76,14 @@ function NudgeButton({ kind, isSent, onSend }: NudgeButtonProps) {
   const { at } = useBoard();
   const { fontScale } = useWindowDimensions();
   const isStill = useIsStill();
-  const { busy, error, run } = useAction();
+  const { busy, error, run, clearError } = useAction();
   const [rising, setRising] = useState(false);
   const { emoji, words } = NUDGES[kind];
   const title = isSent ? 'Sent' : words;
   const press = usePressStyle([styles.button, CORNERS[kind], { minHeight: at(64) }]);
+
+  // It arrived all the same, so the message must not come back with the button.
+  if (isSent && error) clearError();
 
   function tap() {
     if (!isStill) setRising(true);
@@ -95,7 +102,9 @@ function NudgeButton({ kind, isSent, onSend }: NudgeButtonProps) {
           disabled={isSent || busy}
           onPress={tap}
           style={press}>
-          <AppText style={styles.words}>{`${emoji} ${title}`}</AppText>
+          <PopOnChange isGentle isAllowed={!isSent} value={title}>
+            <AppText style={styles.words}>{`${emoji} ${title}`}</AppText>
+          </PopOnChange>
         </Pressable>
         {rising && !isStill ? (
           <View style={[styles.rising, { bottom: at(RISE.bottom) }]}>
@@ -103,8 +112,7 @@ function NudgeButton({ kind, isSent, onSend }: NudgeButtonProps) {
           </View>
         ) : null}
       </View>
-      {/* It may have been sent all the same. */}
-      <ErrorText code={isSent ? null : error} />
+      <ErrorText code={error} />
     </View>
   );
 }

@@ -323,6 +323,15 @@ describe('the question under the nudges', () => {
     expect(alertText()).toBeNull();
   });
 
+  it('stays when "Sent" is over', async () => {
+    status.pair!.nudges.sent.thinking = NOW.toISOString();
+    await open('/picture/them');
+    status.pair!.nudges = { ...status.pair!.nudges, sent: { thinking: null, did_it: null } };
+    await advance(62_000);
+    expect(screen.getByText('💭 Thinking of you')).toBeTruthy();
+    expect(screen.getByText(QUESTION)).toBeTruthy();
+  });
+
   it('stays until it worked', async () => {
     status.pair!.nudges.sent.thinking = NOW.toISOString();
     await open('/picture/them');

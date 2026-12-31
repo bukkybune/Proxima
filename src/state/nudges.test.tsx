@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { AccessibilityInfo, Dimensions, StyleSheet } from 'react-native';
 
@@ -106,13 +107,65 @@ describe('sending', () => {
     expect(sent('send_nudge')).toHaveLength(1);
   });
 
-  it('gives the button back when the four hours are over', async () => {
-    nudges.sent.thinking = ago(200);
+  it.each([
+    ['right', 0],
+    ['an hour ahead', 60],
+    ['an hour behind', -60],
+  ])('gives the button back a minute after the answer, on a clock that is %s', async (_name, off) => {
+    // Nothing new is heard meanwhile.
+    supabase.rpc.mockImplementation(async (name) => {
+      if (name === 'send_nudge') nudges = { ...nudges, sent: { thinking: ago(off), did_it: null } };
+      return ok(status());
+    });
     await open();
-    expect(has('Thinking of you, sent')).toBe(true);
-    nudges = { ...nudges, sent: { thinking: null, did_it: null } };
-    await leaveAndReturn();
+    await press(THINKING);
+    await advance(59_000);
+    expect(screen.getByText('💭 Sent')).toBeTruthy();
+    await advance(3_000);
+    expect(screen.getByText('💭 Thinking of you')).toBeTruthy();
+    // Also when the page was closed and opened again.
+    await press('Back');
+    await act(async () => router.navigate('/picture/them'));
+    await settle();
+    expect(screen.getByText('💭 Thinking of you')).toBeTruthy();
+  });
+
+  it('can be sent again and again, each time with its emoji and its own id', async () => {
+    let limitUntil = 0;
+    replies.send_nudge = () => {
+      if (Date.now() < limitUntil) return refused('nudge_limit');
+      limitUntil = Date.now() + 60_000;
+      nudges = { ...nudges, sent: { thinking: new Date().toISOString(), did_it: null } };
+      return ok(status());
+    };
+    await open();
+    for (let i = 0; i < 3; i += 1) {
+      await press(THINKING);
+      expect(rising()).toBe(1);
+      expect(screen.getByText('💭 Sent')).toBeTruthy();
+      expect(alertText()).toBeNull();
+      await advance(1_200);
+      expect(rising()).toBe(0);
+      while (!has(THINKING)) await advance(100);
+    }
+    expect(new Set(sent('send_nudge').map((args) => args.p_id)).size).toBe(3);
+  });
+
+  it('forgets a lost answer once it was sent, with its message and its id', async () => {
+    await open();
+    replies.send_nudge = () => {
+      nudges = { ...nudges, sent: { thinking: ago(0), did_it: null } };
+      return failed(0);
+    };
+    await press(THINKING);
+    await settle();
+    expect(screen.getByText('💭 Sent')).toBeTruthy();
+    await advance(62_000);
     expect(has(THINKING)).toBe(true);
+    expect(alertText()).toBeNull();
+    await press(THINKING);
+    const [first, second] = sent('send_nudge').map((args) => args.p_id);
+    expect(second).not.toBe(first);
   });
 
   it('tries the same one again after a lost answer, and a new one after a real no', async () => {
@@ -218,6 +271,17 @@ describe('getting one', () => {
     await press('Back');
     expect(screen).toHavePathname('/home');
     expect(has('Tolu is thinking of you')).toBe(false);
+  });
+
+  it('pops the sign again for another of the same kind', async () => {
+    nudges.got = [from('thinking')];
+    await open('/home');
+    const first = screen.getByTestId('pop-when');
+    await leaveAndReturn();
+    expect(screen.getByTestId('pop-when')).toBe(first);
+    nudges = { ...nudges, got: [from('thinking', 1)] };
+    await leaveAndReturn();
+    expect(screen.getByTestId('pop-when')).not.toBe(first);
   });
 
   it('shows the newest one, and pops only when things may move', async () => {

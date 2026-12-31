@@ -46,6 +46,8 @@ type Snapshot = {
   pendingMood: NewMood | null;
   /** A change got no reply, so it may have worked, and no status has arrived since. */
   isUncertain: boolean;
+  /** For each nudge, the `sent` time whose minute is over, though the status may still have it. */
+  overNudges: Partial<Record<NudgeKind, string>>;
 };
 
 export type NewMood = { clientId: string; emoji: string; words: string | null };
@@ -55,12 +57,16 @@ const EMPTY: Snapshot = {
   loadError: null,
   pendingMood: null,
   isUncertain: false,
+  overNudges: {},
 };
 
 /** After these the last status may be wrong. With `network` the change may have worked. */
 const MAY_BE_OUT_OF_DATE: ErrorCode[] = ['already_paired', 'not_paired', 'network'];
 
 const JUST_NOW_MS = 2_000;
+
+/** A nudge can be sent again after a minute. A little more, so that the server surely agrees. */
+const NUDGE_AGAIN_MS = 61_000;
 
 /** One signed-in person's status. A different person gets a new store, so nothing carries over. */
 export class PairingStore {
@@ -75,6 +81,7 @@ export class PairingStore {
   private changeCount = 0;
   private loadAfterChange = false;
   private answeredAt = 0;
+  private nudgeTimers = new Map<NudgeKind, { sentAt: string; timer: ReturnType<typeof setTimeout> }>();
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -91,6 +98,8 @@ export class PairingStore {
     void this.load();
     return () => {
       this.started = false;
+      this.nudgeTimers.forEach(({ timer }) => clearTimeout(timer));
+      this.nudgeTimers.clear();
     };
   };
 
@@ -264,7 +273,9 @@ export class PairingStore {
     const stillPending = pendingMood === answered ? null : pendingMood;
     if (result.ok) {
       this.answeredAt = Date.now();
+      this.timeNudges(result.data);
       this.set({
+        ...this.snapshot,
         status: result.data,
         loadError: null,
         pendingMood: stillPending,
@@ -274,11 +285,27 @@ export class PairingStore {
       this.onSessionEnded();
     } else {
       this.set({
+        ...this.snapshot,
         status,
         loadError: status ? null : result.error,
         pendingMood: stillPending,
         isUncertain,
       });
+    }
+  }
+
+  /** Counts from when the answer came, because the phone's clock may be wrong. */
+  private timeNudges({ pair }: PairingStatus) {
+    for (const kind of ['thinking', 'did_it'] as const) {
+      const sentAt = pair?.nudges.sent[kind];
+      const last = this.nudgeTimers.get(kind);
+      if (!sentAt || last?.sentAt === sentAt) continue;
+      clearTimeout(last?.timer);
+      const timer = setTimeout(() => {
+        const overNudges = { ...this.snapshot.overNudges, [kind]: sentAt };
+        this.set({ ...this.snapshot, overNudges });
+      }, NUDGE_AGAIN_MS);
+      this.nudgeTimers.set(kind, { sentAt, timer });
     }
   }
 
