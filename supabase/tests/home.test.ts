@@ -86,7 +86,7 @@ describe('a place', () => {
       select proname as name, array(select t::regtype::text from unnest(proargtypes) t) as types
       from pg_proc where pronamespace = 'public'::regnamespace
       order by proname in ('save_place', 'remove_place'), proname = 'unpair', proname`);
-    expect(rows).toHaveLength(38);
+    expect(rows).toHaveLength(42);
     const at = await pairedAt(db, tolu);
     const id = randomUUID();
     const values: Record<string, unknown> = {

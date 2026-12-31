@@ -171,7 +171,7 @@ describe('a sealed note', () => {
     const { rows } = await db.query<{ name: string; types: string[] }>(`
       select proname as name, array(select t::regtype::text from unnest(proargtypes) t) as types
       from pg_proc where pronamespace = 'public'::regnamespace order by proname = 'unpair', proname`);
-    expect(rows).toHaveLength(38);
+    expect(rows).toHaveLength(42);
     const at = await pairedAt(db, who);
     const values: Record<string, unknown> = {
       uuid: id, text: `${id}`, integer: 1, boolean: true, date: null, 'timestamp with time zone': at,

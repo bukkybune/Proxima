@@ -257,7 +257,7 @@ export async function savePhone(db: PGlite, userId: Id, sessionId: Id, token: Id
     'authenticated',
     userId,
     `select public.save_phone($1) as result from (select set_config('request.jwt.claims',
-       (current_setting('request.jwt.claims')::jsonb || jsonb_build_object('session_id', $2::text))::text, false)) s`,
+       (coalesce(nullif(current_setting('request.jwt.claims'), ''), '{}')::jsonb || jsonb_build_object('session_id', $2::text))::text, false)) s`,
     [token, sessionId],
   );
   return rows[0]!.result;

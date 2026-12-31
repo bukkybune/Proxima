@@ -31,13 +31,20 @@ const TABLES = [
   'lists',
   'moods',
   'notes',
+  'nudges',
   'pair_members',
   'pairs',
+  'phones',
   'picture_uploads',
   'pictures',
   'profiles',
   'proof_uploads',
   'proofs',
+  'push_problems',
+  'push_requests',
+  'push_tickets',
+  'push_times',
+  'pushes',
   'redeem_attempts',
   'suggestions',
   'todos',
@@ -251,12 +258,16 @@ describe('privacy', () => {
     'remove_place()',
     "save_countdown('x', null, null, null)",
     'remove_countdown(null)',
+    "send_nudge(null, 'thinking', null)",
+    'see_nudges(null)',
+    "save_phone('x')",
+    "remove_phone('x')",
     'delete_note(null)',
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the thirty-eight functions, each set up as the contract says', async () => {
+  it('exposes exactly the forty-two functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
@@ -286,14 +297,18 @@ describe('privacy', () => {
       'redeem_invite',
       'remove_countdown',
       'remove_list',
+      'remove_phone',
       'remove_place',
       'remove_todo',
       'save_countdown',
       'save_goal',
+      'save_phone',
       'save_place',
       'save_time_zone',
       'save_todo',
       'seal_note',
+      'see_nudges',
+      'send_nudge',
       'set_mood',
       'start_picture',
       'start_proof',
