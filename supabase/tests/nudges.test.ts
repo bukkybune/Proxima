@@ -160,7 +160,7 @@ describe('nudges', () => {
     expect(await count(db, 'public.nudges')).toBe(0);
   });
 
-  it('can be sent once of each kind in 4 hours, seen or not', async () => {
+  it('can be sent again after a minute, each kind apart, seen or not', async () => {
     await pairUp(db, ada, tolu);
     expect(await nudges(ada)).toEqual(NONE);
     const id = randomUUID();
@@ -178,17 +178,44 @@ describe('nudges', () => {
     expect(await getMyStatus(db, ada)).toEqual(before);
     expect(await nudge(ada)).toEqual(failure('nudge_limit'));
     const age = (time: string) => db.query('update public.nudges set created_at = now() - $1::interval', [time]);
-    await age('3 hours 59 minutes');
+    await age('59 seconds');
     expect(await nudge(ada)).toEqual(failure('nudge_limit'));
-    await age('4 hours');
+    await age('1 minute');
     expect((await nudges(ada)).sent).toEqual(NONE.sent);
     expect((await nudge(ada)).ok).toBe(true);
+  });
+
+  it('are 100 in 24 hours at most, both kinds and all pairs together', async () => {
+    const fill = (who: string, pair: string, number: number, age: string) =>
+      db.query(
+        `insert into public.nudges (id, user_id, pair_id, kind, created_at, seen_at)
+         select gen_random_uuid(), $1, ${pair}, case when i % 2 = 0 then 'thinking' else 'did_it' end, now() - $3::interval, now()
+         from generate_series(1, $2::int) i`,
+        [who, number, age],
+      );
+    const now = "(select pair_id from public.pair_members where user_id = $1)";
+    await pairUp(db, ada, zoe);
+    await fill(ada, now, 60, '23 hours 59 minutes');
+    await unpair(db, ada);
+    await pairUp(db, ada, tolu);
+    await fill(ada, now, 39, '2 hours');
+    // The sender's cleaning keeps what still counts.
+    await tick();
+    const id = randomUUID();
+    expect((await nudge(ada, 'thinking', id)).ok).toBe(true);
+    expect(await nudge(ada, 'did_it')).toEqual(failure('nudge_limit'));
+    expect((await nudge(ada, 'thinking', id)).ok).toBe(true);
+    // The button does not tell of it, and the other person has their own.
+    expect((await nudges(ada)).sent.did_it).toBeNull();
+    expect((await nudge(tolu)).ok).toBe(true);
+    await db.exec("update public.nudges set created_at = now() - interval '24 hours' where created_at < now() - interval '23 hours'");
+    expect((await nudge(ada, 'did_it')).ok).toBe(true);
   });
 
   it('show the newest of each kind for a day, until what was on the screen is seen', async () => {
     await pairUp(db, ada, tolu);
     await nudge(ada);
-    await db.exec("update public.nudges set created_at = created_at - interval '5 hours'");
+    await db.exec("update public.nudges set created_at = created_at - interval '1 minute'");
     await nudge(ada);
     await nudge(ada, 'did_it');
     const { got } = await nudges(tolu);
@@ -416,6 +443,64 @@ describe('how often', () => {
     expect(await bodies()).toEqual([]);
     await hourPasses();
     expect(await bodies()).toEqual(['A new note']);
+  });
+
+  it('many nudges waiting are one line in one notification', async () => {
+    await together();
+    dataOf(await saveTimeZone(db, tolu, zoneAt(23)));
+    for (let i = 0; i < 20; i += 1) {
+      for (const kind of i % 5 ? ['thinking'] : ['thinking', 'did_it']) dataOf(await nudge(ada, kind));
+      await db.exec("update public.nudges set created_at = created_at - interval '1 minute'");
+    }
+    expect([await waiting(), (await nudges(tolu)).got.map(({ kind }) => kind).sort()]).toEqual([24, ['did_it', 'thinking']]);
+    dataOf(await saveTimeZone(db, tolu, zoneAt(9)));
+    expect(await bodies()).toEqual(['💭 Thinking of you · 👀 Did you do it?']);
+    expect(await bodies()).toEqual([]);
+  });
+
+  it('nudges a minute apart each come, and open the way only for what waits with them', async () => {
+    await together();
+    for (let i = 0; i < 3; i += 1) {
+      dataOf(await nudge(ada));
+      if (i === 1) await note(ada);
+      expect(await bodies()).toEqual([i === 1 ? '💭 Thinking of you · A new note' : '💭 Thinking of you']);
+      await note(ada);
+      await getNotes(db, tolu);
+      expect(await bodies()).toEqual([]);
+      await db.exec("update public.nudges set created_at = created_at - interval '1 minute'");
+    }
+    // After the last one, the rest waits its hour, and no longer.
+    await note(ada);
+    expect(await bodies()).toEqual([]);
+    await hourPasses();
+    expect(await bodies()).toEqual(['A new note']);
+  });
+
+  it('a chatty pair never holds up the others, also when more wait than go in a minute', async () => {
+    await together();
+    await nudge(ada);
+    // 250 pairs more, each with a note waiting. The sender takes 200 people a minute.
+    await db.exec(`
+      insert into auth.users (email, raw_user_meta_data) select 'crowd' || i, '{"display_name": "C"}' from generate_series(1, 500) i;
+      insert into auth.sessions (user_id) select id from auth.users where email like 'crowd%';
+      insert into public.phones (token, user_id, session_id)
+        select 'ExponentPushToken[' || replace(user_id::text, '-', '') || ']', user_id, id from auth.sessions
+        where user_id in (select id from auth.users where email like 'crowd%');
+      insert into public.pairs (user_a, user_b)
+        select least(a.id, b.id), greatest(a.id, b.id) from generate_series(1, 499, 2) i
+        join auth.users a on a.email = 'crowd' || i join auth.users b on b.email = 'crowd' || (i + 1);
+      update public.pair_members set time_zone = '${zoneAt(12)}';
+      insert into public.notes (id, user_id, pair_id, words)
+        select gen_random_uuid(), user_a, id, 'x' from public.pairs where user_a in (select id from auth.users where email like 'crowd%')`);
+    const minute = async () => {
+      const said = await bodies();
+      return [said.filter((words) => words === 'A new note').length, said.filter((words) => words !== 'A new note')];
+    };
+    expect(await minute()).toEqual([199, ['💭 Thinking of you']]);
+    await db.exec("update public.nudges set created_at = created_at - interval '1 minute'");
+    dataOf(await nudge(ada));
+    expect(await minute()).toEqual([51, ['💭 Thinking of you']]);
+    expect(await minute()).toEqual([0, []]);
   });
 
   it('counts a whole evening as one in the morning', async () => {

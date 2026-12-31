@@ -27,7 +27,7 @@ create table public.nudges (
   seen_at timestamptz
 );
 create index nudges_pair_id_created_at_idx on public.nudges (pair_id, created_at desc);
-create index nudges_user_id_idx on public.nudges (user_id);
+create index nudges_user_id_created_at_idx on public.nudges (user_id, created_at);
 
 -- Where to send. Whoever has a token can send to that phone, so it never leaves the database except
 -- to Expo. A phone belongs to the account and the sign-in it was saved with, and to one only.
@@ -102,9 +102,9 @@ language sql stable set search_path = '' as $$
   select jsonb_build_object(
     'sent', jsonb_build_object(
       'thinking', max(n.created_at) filter (where n.user_id = p_user and n.kind = 'thinking'
-        and n.created_at > now() - interval '4 hours'),
+        and n.created_at > now() - interval '1 minute'),
       'did_it', max(n.created_at) filter (where n.user_id = p_user and n.kind = 'did_it'
-        and n.created_at > now() - interval '4 hours')),
+        and n.created_at > now() - interval '1 minute')),
     'got', coalesce((
       select jsonb_agg(jsonb_build_object('kind', g.kind, 'sent_at', g.sent_at) order by g.sent_at desc)
       from (
@@ -531,9 +531,12 @@ begin
     return private.fail('changed');
   end if;
   -- By time only. Whether the last one was seen is not for the sender to know.
+  -- The hundred is against a broken or changed app, and counts what went to someone before, too.
   if exists (select 1 from public.nudges
       where pair_id = v_pair_id and user_id = v_me and kind = p_kind
-        and created_at > now() - interval '4 hours') then
+        and created_at > now() - interval '1 minute')
+    or (select count(*) from public.nudges
+      where user_id = v_me and created_at > now() - interval '24 hours') >= 100 then
     return private.fail('nudge_limit');
   end if;
 
