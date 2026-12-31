@@ -110,7 +110,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   place_invalid: "That place can't be used. Pick another one.",
   place_limit: 'Your place changed a lot today. Try again tomorrow.',
   countdown_too_long: 'Use up to 24 characters.',
-  nudge_limit: 'You sent that one not long ago. Try again later.',
+  nudge_limit: 'You just sent one. Try again in a bit.',
   phone_not_saved: "Couldn't turn on notifications. Try again.",
   invalid_credentials: 'Wrong email or password.',
   email_not_confirmed: 'Confirm your email first. Open the link we sent you, then sign in.',

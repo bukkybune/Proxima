@@ -7,7 +7,7 @@ It builds on [contract.md](contract.md), [notes.md](notes.md), [goals.md](goals.
 ## 1. Nudges
 
 - Two, as on the board: 💭 "Thinking of you" and 👀 "Did you do it?". Only while paired.
-- One tap sends. **Each can be sent once every 4 hours.** That is the whole limit: 12 a day at the very most, and what is sent in the other's night arrives as one.
+- One tap sends. **Each can be sent again after a minute** (Bukky: they know and like each other, so no real limit). The minute lets "Sent" be seen and stops a double tap. Behind it, never mentioned, at most 100 in 24 hours from one person, both kinds together, against a broken or changed app. What is sent in the other's night still arrives as one.
 - The limit goes by time only. It must never depend on whether the last one was seen, or the button would tell.
 - The sender sees "Sent", and that is true: it is in the other person's app. **Never say delivered, seen, held or asleep.**
 - The other person has a small sign on Home until they look, for up to 24 hours. Rows are deleted after two days. An unpair hides them at once.
@@ -108,7 +108,7 @@ Set up like all others. All return `PairingResult`, with the fresh status.
 | Threat | What stops it |
 | --- | --- |
 | Sending as someone else | The sender is `auth.uid()`, the receiver the current pair, the name comes from `profiles`. The app can send no text at all. |
-| Flooding | One nudge of a kind in 4 hours, everything else once an hour, five phones, and the limits each thing already has. |
+| Flooding | One nudge of a kind a minute and 100 a day, everything else once an hour, five phones, and the limits each thing already has. |
 | Stolen token | A token alone is enough to send to that phone, so none is ever in an answer, a log or an error. Worst case: a false notification, no data. |
 | Saving someone else's token | It would need the token. Then theirs moves to the thief, and their phone turns it back on at the next launch. |
 | Content on a lock screen | Fixed words and a name only. Expo and Google see the same: names, what sort, when. |
@@ -181,7 +181,7 @@ Nothing arrives? Run `select * from private.push_check();` in the SQL Editor and
 | Architect | `src/types/`, `src/data/`, `docs/`, `jest/`, `scripts/`, `eas.json`, configs |
 
 **Backend** (`supabase/tests/nudges.test.ts`):
-- the limit at 4 hours, each kind apart, not changed by being seen; a retry, a stale pair, solo, both at once
+- the limits at a minute, each kind apart, and at 100 in 24 hours, not changed by being seen; many of one kind waiting are one line in one notification; a retry, a stale pair, solo, both at once
 - **nobody learns anything:** no answer of any function has a token, whether a nudge was seen, or that a notification waits
 - every sort: words, page, channel; no typed word in any request, with secrets planted in every field
 - read, opened, answered, deleted, taken back or reached before sending: nothing sent
