@@ -1,17 +1,17 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { NotificationsStore } from "@/state/notifications-store";
-import type { PairingStore } from "@/state/pairing-status";
+import { NotificationsStore } from '@/state/notifications-store';
+import type { PairingStore } from '@/state/pairing-status';
 
 /** Whether anything sent to this phone's one token arrives. */
 let mockIsLive: boolean;
 let mockIsOnline: boolean;
-jest.mock("@/lib/notifications", () => ({
+jest.mock('@/lib/notifications', () => ({
   areNotificationsAvailable: () => true,
   getPermission: async () => ({ isGranted: true, isBlocked: false }),
   getToken: async () => {
     if (mockIsOnline) mockIsLive = true;
-    return mockIsOnline ? "token" : null;
+    return mockIsOnline ? 'token' : null;
   },
   dropToken: async () => {
     if (mockIsOnline) mockIsLive = false;
@@ -22,16 +22,16 @@ jest.mock("@/lib/notifications", () => ({
 /** Whose the token is, by the database. */
 let owner: string | null;
 /** What happens to a call: it works, only its reply is lost, or it never arrives. */
-let calls: "work" | "lose the reply" | "never arrive" | "end the connection";
+let calls: 'work' | 'lose the reply' | 'never arrive' | 'end the connection';
 
 /** Whose notifications this phone would get. */
 const heard = () => (mockIsLive ? owner : null);
 
 const person = (userId: string) => {
   const call = async (work: () => void) => {
-    if (calls === "end the connection") mockIsOnline = false;
-    if (calls === "work" || calls === "lose the reply") work();
-    return calls === "work" ? null : "network";
+    if (calls === 'end the connection') mockIsOnline = false;
+    if (calls === 'work' || calls === 'lose the reply') work();
+    return calls === 'work' ? null : 'network';
   };
   const pairing = {
     isRunning: () => true,
@@ -53,12 +53,12 @@ const switchTo = async (store: NotificationsStore, userId: string | null) => {
 };
 /** Ada had it on, and left without the server hearing of it. */
 async function adaLeftOffline() {
-  const store = await launch("ada");
+  const store = await launch('ada');
   expect(await store.turnOn()).toBeNull();
-  calls = "never arrive";
+  calls = 'never arrive';
   await store.leave();
   await switchTo(store, null);
-  expect([owner, heard()]).toEqual(["ada", null]);
+  expect([owner, heard()]).toEqual(['ada', null]);
   return store;
 }
 
@@ -67,44 +67,44 @@ beforeEach(async () => {
   mockIsLive = false;
   mockIsOnline = true;
   owner = null;
-  calls = "work";
+  calls = 'work';
 });
 
-it("is silent when it says off, though the server has the phone and its reply was lost", async () => {
-  const store = await launch("ada");
-  calls = "lose the reply";
-  expect(await store.turnOn()).toBe("network");
+it('is silent when it says off, though the server has the phone and its reply was lost', async () => {
+  const store = await launch('ada');
+  calls = 'lose the reply';
+  expect(await store.turnOn()).toBe('network');
   await store.check();
-  expect(owner).toBe("ada");
+  expect(owner).toBe('ada');
   expect(heard()).toBeNull();
   expect(store.getSnapshot()).toMatchObject({ isOn: false, isOwed: false });
 });
 
-it.each(["lose the reply", "never arrive"] as const)(
+it.each(['lose the reply', 'never arrive'] as const)(
   "never gives Bisi what is Ada's, when the calls %s",
   async (way) => {
     const store = await adaLeftOffline();
-    await switchTo(store, "bisi");
+    await switchTo(store, 'bisi');
     calls = way;
-    expect(await store.turnOn()).toBe("network");
+    expect(await store.turnOn()).toBe('network');
     await store.check();
     expect(heard()).toBeNull();
     // Trying again works, and then it is hers alone.
-    calls = "work";
+    calls = 'work';
     expect(await store.turnOn()).toBeNull();
-    expect(heard()).toBe("bisi");
+    expect(heard()).toBe('bisi');
     expect(store.getSnapshot()).toMatchObject({ isOn: true, isOwed: false });
-  },
+  }
 );
 
-it("goes on until it worked, also after the app was closed", async () => {
+it('goes on until it worked, also after the app was closed', async () => {
   const store = await adaLeftOffline();
-  await switchTo(store, "bisi");
-  calls = "end the connection";
-  expect(await store.turnOn()).toBe("network");
+  await switchTo(store, 'bisi');
+  calls = 'end the connection';
+  expect(await store.turnOn()).toBe('network');
   await store.check();
-  expect(heard()).toBe("ada");
-  const next = await launch("bisi");
+  expect(heard()).toBe('ada');
+  const next = await launch('bisi');
   expect(next.getSnapshot()).toMatchObject({ isOn: false, isOwed: true });
   mockIsOnline = true;
   await next.check();
@@ -114,55 +114,54 @@ it("goes on until it worked, also after the app was closed", async () => {
 
 it("still knows of Ada's after Bisi tried and left", async () => {
   const store = await adaLeftOffline();
-  await switchTo(store, "bisi");
-  calls = "end the connection";
+  await switchTo(store, 'bisi');
+  calls = 'end the connection';
   await store.turnOn();
   mockIsOnline = true;
-  calls = "work";
+  calls = 'work';
   // Taking Bisi off is not enough: the phone is still Ada's.
   await store.leave();
   await switchTo(store, null);
-  expect(owner).toBe("ada");
+  expect(owner).toBe('ada');
   expect(heard()).toBeNull();
 });
 
-it("is silent when Bisi had it on before Ada, and cannot save it again", async () => {
-  const store = await launch("bisi");
+it('is silent when Bisi had it on before Ada, and cannot save it again', async () => {
+  const store = await launch('bisi');
   await store.turnOn();
   await store.leave();
-  await switchTo(store, "ada");
+  await switchTo(store, 'ada');
   await store.turnOn();
-  calls = "never arrive";
+  calls = 'never arrive';
   await store.leave();
-  await switchTo(store, "bisi");
-  expect(owner).toBe("ada");
+  await switchTo(store, 'bisi');
+  expect(owner).toBe('ada');
   expect(heard()).toBeNull();
-  calls = "work";
-  await launch("bisi");
-  expect(heard()).toBe("bisi");
+  calls = 'work';
+  await launch('bisi');
+  expect(heard()).toBe('bisi');
 });
 
-it("takes the phone off also when someone leaves right after opening the app", async () => {
-  await (await launch("ada")).turnOn();
+it('takes the phone off also when someone leaves right after opening the app', async () => {
+  await (await launch('ada')).turnOn();
   const store = new NotificationsStore();
-  store.setPerson(person("ada"));
+  store.setPerson(person('ada'));
   await store.leave();
   expect(owner).toBeNull();
 });
 
 it("never gives Bisi Ada's choice while Ada is still signing out", async () => {
-  const store = await launch("ada");
+  const store = await launch('ada');
   await store.turnOn();
-  const ada = person("ada");
+  const ada = person('ada');
   let finish = () => {};
   // The same person, on a slow connection.
   const slow = new NotificationsStore();
   slow.setPerson({
-    userId: "ada",
+    userId: 'ada',
     pairing: {
       ...ada.pairing,
-      removePhone: () =>
-        new Promise((done) => (finish = () => done("network"))),
+      removePhone: () => new Promise((done) => (finish = () => done('network'))),
     } as unknown as PairingStore,
   });
   await slow.check();
@@ -171,16 +170,12 @@ it("never gives Bisi Ada's choice while Ada is still signing out", async () => {
   void slow.check();
   void slow.turnOn();
   slow.setPerson(null);
-  slow.setPerson(person("bisi"));
+  slow.setPerson(person('bisi'));
   expect(slow.getSnapshot().isOn).toBe(false);
   await new Promise((done) => setTimeout(done, 5));
   finish();
   await slow.check();
-  expect(slow.getSnapshot()).toMatchObject({
-    isReady: true,
-    isOn: false,
-    hasAnswered: false,
-  });
-  expect(owner).toBe("ada");
+  expect(slow.getSnapshot()).toMatchObject({ isReady: true, isOn: false, hasAnswered: false });
+  expect(owner).toBe('ada');
   expect(heard()).toBeNull();
 });

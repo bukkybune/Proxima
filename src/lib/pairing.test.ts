@@ -173,3 +173,15 @@ it('never throws', async () => {
   supabase.rpc.mockRejectedValue(new Error('boom'));
   expect(await unpair()).toEqual({ ok: false, error: 'unexpected' });
 });
+
+it('leaves out nudges it does not know, and else gives the very same status', async () => {
+  const status = paired();
+  const known = { kind: 'thinking' as const, sent_at: '2026-12-30T16:00:00+00:00' };
+  status.pair!.nudges.got = [known];
+  supabase.rpc.mockResolvedValue(ok(status));
+  const same = await getMyStatus();
+  expect(same.ok && same.data).toBe(status);
+  status.pair!.nudges.got = [{ ...known, kind: 'constructor' as 'thinking' }, known];
+  const fewer = await getMyStatus();
+  expect(fewer.ok && fewer.data.pair!.nudges.got).toEqual([known]);
+});

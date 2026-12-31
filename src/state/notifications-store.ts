@@ -6,16 +6,16 @@ import {
   writePhone,
   type Choice,
   type Phone,
-} from "@/lib/notification-storage";
+} from '@/lib/notification-storage';
 import {
   areNotificationsAvailable,
   dropToken,
   getPermission,
   getToken,
   type DeviceToken,
-} from "@/lib/notifications";
-import type { PairingStore } from "@/state/pairing-status";
-import type { ErrorCode } from "@/types/pairing";
+} from '@/lib/notifications';
+import type { PairingStore } from '@/state/pairing-status';
+import type { ErrorCode } from '@/types/pairing';
 
 type NotificationsSnapshot = {
   /** False until what is saved on this phone has been read, and for good where there are none. */
@@ -74,8 +74,7 @@ export class NotificationsStore {
   /** Call with null once nobody is signed in, and with a person once their first status is here. */
   setPerson(person: Person | null) {
     if (!areNotificationsAvailable()) return;
-    if (this.person !== undefined && this.person?.userId === person?.userId)
-      return;
+    if (this.person !== undefined && this.person?.userId === person?.userId) return;
     this.person = person;
     // At once, because work for the last person may still be going on.
     this.choice = NOTHING_CHOSEN;
@@ -101,8 +100,7 @@ export class NotificationsStore {
   check = (): Promise<void> => {
     const { person } = this;
     return this.inTurn(async () => {
-      if (person === undefined || person !== this.person || this.isLeaving)
-        return;
+      if (person === undefined || person !== this.person || this.isLeaving) return;
       if (person && this.choice.isOn) {
         const { isGranted } = await getPermission(false);
         if (person !== this.person) return;
@@ -142,7 +140,7 @@ export class NotificationsStore {
       if (isGranted) return this.turnOnNow(person);
       this.choose(person, { ...this.choice, hasAnswered: true });
       // A first no was just told to the phone, so there is nothing to explain.
-      return isBlocked ? "notifications_not_allowed" : null;
+      return isBlocked ? 'notifications_not_allowed' : null;
     });
   };
 
@@ -158,8 +156,7 @@ export class NotificationsStore {
 
   /** "Not now". */
   decline = () => {
-    if (this.person)
-      this.choose(this.person, { ...this.choice, hasAnswered: true });
+    if (this.person) this.choose(this.person, { ...this.choice, hasAnswered: true });
   };
 
   /** The phone got a new name, so the old token may stop working. */
@@ -193,15 +190,12 @@ export class NotificationsStore {
   }
 
   /** The token then belongs to this person only, whoever had it before. */
-  private async save(
-    person: Person,
-    deviceToken?: DeviceToken,
-  ): Promise<ErrorCode | null> {
+  private async save(person: Person, deviceToken?: DeviceToken): Promise<ErrorCode | null> {
     // Both are noted before they happen, because the app can be closed or a reply can be lost.
     this.note({ isLive: true });
     const token = await getToken(deviceToken);
     if (person !== this.person) return null;
-    if (!token) return "phone_not_saved";
+    if (!token) return 'phone_not_saved';
     this.token = token;
     this.note({ accounts: [...this.accountsWithout(person), person.userId] });
     const error = await person.pairing.savePhone(token);
@@ -213,10 +207,9 @@ export class NotificationsStore {
   }
 
   private async remove(person: Person): Promise<ErrorCode | null> {
-    if (!this.phone.isLive || !this.phone.accounts.includes(person.userId))
-      return null;
+    if (!this.phone.isLive || !this.phone.accounts.includes(person.userId)) return null;
     this.token ??= await getToken();
-    if (!this.token) return "network";
+    if (!this.token) return 'network';
     const error = await person.pairing.removePhone(this.token);
     if (!error && this.isHere(person)) {
       this.isSaved = false;
@@ -226,8 +219,7 @@ export class NotificationsStore {
   }
 
   /** Otherwise nothing may have been sent, although there was no error. */
-  private isHere = (person: Person) =>
-    person === this.person && person.pairing.isRunning();
+  private isHere = (person: Person) => person === this.person && person.pairing.isRunning();
 
   /** For anyone who may still have this phone, but did not turn it on or is not here any more. */
   private async settle() {
@@ -239,9 +231,7 @@ export class NotificationsStore {
 
   private isOwed(): boolean {
     const mayGet = this.choice.isOn ? this.person?.userId : null;
-    return (
-      this.phone.isLive && this.phone.accounts.some((one) => one !== mayGet)
-    );
+    return this.phone.isLive && this.phone.accounts.some((one) => one !== mayGet);
   }
 
   private accountsWithout = ({ userId }: Person) =>

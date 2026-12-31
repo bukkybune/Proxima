@@ -16,6 +16,8 @@ function withKnownNudges(status: PairingStatus): PairingStatus {
   const { pair } = status;
   if (!pair) return status;
   const got = pair.nudges.got.filter(({ kind }) => Object.hasOwn(NUDGES, kind));
+  // The same object, because what depends on the status goes by that.
+  if (got.length === pair.nudges.got.length) return status;
   return { ...status, pair: { ...pair, nudges: { ...pair.nudges, got } } };
 }
 
