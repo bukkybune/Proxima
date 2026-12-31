@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { RisingEmoji } from '@/components/motion';
 import { SettledButton } from '@/components/settled-button';
@@ -23,7 +23,7 @@ export function NudgePanel({ partner, pairedAt, nudges }: NudgePanelProps) {
     <View style={styles.panel}>
       {got.map(({ kind, sent_at }) => (
         <AppText key={kind} accessibilityLiveRegion="polite" style={styles.got}>
-          {`${partner}: ${NUDGES[kind].emoji} ${NUDGES[kind].words}, ${timeAgo(sent_at)}`}
+          {`${partner}: ${NUDGES[kind].emoji} ${beforeTime(NUDGES[kind].words)} ${timeAgo(sent_at)}`}
         </AppText>
       ))}
       <AppText accessibilityRole="header" style={styles.title}>
@@ -34,6 +34,9 @@ export function NudgePanel({ partner, pairedAt, nudges }: NudgePanelProps) {
     </View>
   );
 }
+
+/** No comma after a question mark. */
+const beforeTime = (words: string) => (words.endsWith('?') ? words : `${words},`);
 
 const KINDS: NudgeKind[] = ['thinking', 'did_it'];
 const CORNERS = { thinking: corners(20, 16, 22, 17), did_it: corners(16, 21, 17, 20) };
@@ -63,11 +66,13 @@ function NudgeButtons({ pairedAt, sent }: Pick<Nudges, 'sent'> & { pairedAt: str
 
 type NudgeButtonProps = { kind: NudgeKind; isSent: boolean; onSend: () => Promise<void> };
 
+const WIDTH = 140;
 const RISE = { size: 40, bottom: 66 };
 
 /** The emoji rises with the tap. "Sent" waits until that is true. */
 function NudgeButton({ kind, isSent, onSend }: NudgeButtonProps) {
   const { at } = useBoard();
+  const { fontScale } = useWindowDimensions();
   const isStill = useIsStill();
   const { busy, run } = useAction();
   const [rising, setRising] = useState(false);
@@ -81,7 +86,8 @@ function NudgeButton({ kind, isSent, onSend }: NudgeButtonProps) {
   }
 
   return (
-    <View style={styles.box}>
+    // With large text they stand under each other.
+    <View style={[styles.box, { flexBasis: WIDTH * fontScale }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={isSent ? `${words}, sent` : words}
@@ -128,7 +134,7 @@ const styles = StyleSheet.create({
   got: { fontFamily: fonts.hand, fontSize: 21, lineHeight: 21 * HAND_LINE },
   title: { fontFamily: fonts.hand, fontSize: 26, lineHeight: 32 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  box: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
+  box: { flexGrow: 1, flexShrink: 1 },
   button: {
     paddingHorizontal: 8,
     paddingVertical: 8,
