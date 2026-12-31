@@ -33,7 +33,7 @@ export type Role = 'anon' | 'authenticated';
 
 export async function openDb(): Promise<PGlite> {
   const db = await PGlite.create();
-  for (const stub of ['auth-stub.sql', 'storage-stub.sql']) {
+  for (const stub of ['auth-stub.sql', 'storage-stub.sql', 'push-stub.sql']) {
     await db.exec(readFileSync(join(__dirname, stub), 'utf8'));
   }
   const files = readdirSync(MIGRATIONS).filter((name) => name.endsWith('.sql'));
@@ -245,6 +245,25 @@ export const saveCountdown = (
 ) => call(db, userId, 'select public.save_countdown($1, $2, $3, $4) as result', [words, day, seen, pairedAt]);
 export const removeCountdown = (db: PGlite, userId: Id, seen: Id) =>
   call(db, userId, 'select public.remove_countdown($1) as result', [seen]);
+
+export const sendNudge = (db: PGlite, userId: Id, kind: Id, pairedAt: Id, id: Id = randomUUID()) =>
+  call(db, userId, 'select public.send_nudge($1, $2, $3) as result', [id, kind, pairedAt]);
+export const seeNudges = (db: PGlite, userId: Id, until: Id) =>
+  call(db, userId, 'select public.see_nudges($1) as result', [until]);
+/** `runAs` knows no sign-in, so this sets the one the phone is saved with. */
+export async function savePhone(db: PGlite, userId: Id, sessionId: Id, token: Id): Promise<PairingResult> {
+  const rows = await runAs<{ result: PairingResult }>(
+    db,
+    'authenticated',
+    userId,
+    `select public.save_phone($1) as result from (select set_config('request.jwt.claims',
+       (current_setting('request.jwt.claims')::jsonb || jsonb_build_object('session_id', $2::text))::text, false)) s`,
+    [token, sessionId],
+  );
+  return rows[0]!.result;
+}
+export const removePhone = (db: PGlite, userId: Id, token: Id) =>
+  call(db, userId, 'select public.remove_phone($1) as result', [token]);
 
 const callNotes = (db: PGlite, userId: Id, sql: string, params: unknown[] = []) =>
   call<NotesResult>(db, userId, sql, params);
