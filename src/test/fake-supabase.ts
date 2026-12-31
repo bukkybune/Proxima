@@ -214,6 +214,7 @@ export function paired(): PairingStatus {
         both_up: false,
         countdown: null,
       },
+      nudges: { sent: { thinking: null, did_it: null }, got: [] },
     },
     invite: null,
     goals_version: 'none',
