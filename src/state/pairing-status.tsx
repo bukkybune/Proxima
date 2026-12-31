@@ -18,10 +18,14 @@ import {
   getMyStatus,
   redeemInvite,
   removeCountdown,
+  removePhone,
   removePlace,
   saveCountdown,
+  savePhone,
   savePlace,
   saveTimeZone,
+  seeNudges,
+  sendNudge,
   setMood,
   startPicture,
   unpair,
@@ -29,6 +33,7 @@ import {
 } from '@/lib/pairing';
 import type { Square } from '@/lib/place';
 import type { Reply } from '@/lib/rpc';
+import type { NudgeKind } from '@/types/nudges';
 import { isForeground, useForeground } from '@/state/foreground';
 import { useSession } from '@/state/session';
 import type { ErrorCode, PairingStatus } from '@/types/pairing';
@@ -172,6 +177,24 @@ export class PairingStore {
   saveCountdown = (words: string, day: string, seen: string | null, pairedAt: string) =>
     this.changeSeen(() => saveCountdown(words, day, seen, pairedAt));
   removeCountdown = (seen: string) => this.changeSeen(() => removeCountdown(seen));
+
+  /** Nothing is sent when it was meant for a pair that has ended by its turn. */
+  sendNudge = async (
+    id: string,
+    kind: NudgeKind,
+    pairedAt: string
+  ): Promise<ErrorCode | null> => {
+    const request = async () =>
+      this.isPairedAt(pairedAt) ? sendNudge(id, kind, pairedAt) : null;
+    const error = await this.changeSeen(request);
+    // Sent from another phone, so this one did not know.
+    if (error === 'nudge_limit') await this.loadFresh();
+    return error;
+  };
+  seeNudges = (until: string) => this.change(() => seeNudges(until));
+
+  savePhone = (token: string) => this.change(() => savePhone(token));
+  removePhone = (token: string) => this.change(() => removePhone(token));
 
   uploadInTurn = <Result,>(upload: () => Promise<Result>): Promise<Result> => {
     const done = this.uploads.then(upload);

@@ -119,6 +119,37 @@ export function PopWhen({ children, isOn }: { children: ReactNode; isOn: boolean
   );
 }
 
+const RISE_MS = 1_100;
+
+const RISE: CSSAnimationProperties = {
+  animationName: {
+    '0%': { opacity: 0, transform: [{ translateY: 0 }, { scale: 0.6 }] },
+    '15%': { opacity: 1 },
+    '80%': { opacity: 1 },
+    '100%': { opacity: 0, transform: [{ translateY: -330 }, { scale: 1.5 }] },
+  },
+  animationDuration: `${RISE_MS}ms`,
+  animationTimingFunction: 'ease-out',
+  animationFillMode: 'both',
+};
+
+type RisingEmojiProps = { emoji: string; size: number; onDone: () => void };
+
+/** Give it a new key for each time. Render nothing when motion is reduced. */
+export function RisingEmoji({ emoji, size, onDone }: RisingEmojiProps) {
+  useEffect(() => {
+    const timer = setTimeout(onDone, RISE_MS);
+    return () => clearTimeout(timer);
+  }, [onDone]);
+  return (
+    <Animated.View aria-hidden testID="rise" style={[styles.untouched, RISE]}>
+      <Animated.Text {...FIXED_TEXT} style={{ fontSize: size, lineHeight: size * 1.3 }}>
+        {emoji}
+      </Animated.Text>
+    </Animated.View>
+  );
+}
+
 const rise = (x: number): CSSAnimationProperties['animationName'] => ({
   '0%': { opacity: 0, transform: [{ translateY: 0 }, { translateX: 0 }, { scale: 0.5 }] },
   '20%': { opacity: 1, transform: [{ translateY: -20 }, { translateX: x * 0.3 }, { scale: 1 }] },
@@ -292,6 +323,7 @@ export function FlyingEmoji({ emoji, scale, top, onDone }: FlyingEmojiProps) {
 }
 
 const styles = StyleSheet.create({
+  untouched: { pointerEvents: 'none' },
   rising: { position: 'absolute', top: 0 },
   flying: {
     position: 'absolute',

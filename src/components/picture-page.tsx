@@ -88,10 +88,20 @@ type PicturePageProps = {
   label: string;
   action: string;
   onAction: () => void;
+  /** On the light panel, above the button. */
+  children?: ReactNode;
 };
 
 /** One picture, big. */
-export function PicturePage({ who, picture, mood, label, action, onAction }: PicturePageProps) {
+export function PicturePage({
+  who,
+  picture,
+  mood,
+  label,
+  action,
+  onAction,
+  children,
+}: PicturePageProps) {
   const { at } = useBoard();
   useMinutes();
   const textSize = useTextSize();
@@ -140,6 +150,7 @@ export function PicturePage({ who, picture, mood, label, action, onAction }: Pic
           {when ? <AppText style={styles.when}>{when}</AppText> : null}
         </View>
       }>
+      {children}
       <Button kind="main" title={action} onPress={onAction} />
     </PictureFrame>
   );

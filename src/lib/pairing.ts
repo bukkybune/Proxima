@@ -1,6 +1,7 @@
 import { call, isObject, isPath, isText, isTextOrNull, type Reply } from '@/lib/rpc';
 import type { Square } from '@/lib/place';
 import { PLACE_STEPS, type HomeExtras } from '@/types/home';
+import type { NudgeKind, Nudges } from '@/types/nudges';
 import { NEEDED_DATABASE_LEVEL, type PairingStatus } from '@/types/pairing';
 
 export type PairingResponse = Reply<PairingStatus>;
@@ -77,6 +78,33 @@ export function removeCountdown(seen: string): Promise<PairingResponse> {
   return call('remove_countdown', isStatus, { p_seen: seen });
 }
 
+/** Sending the same `id` again changes nothing, so it is safe after a lost reply. */
+export function sendNudge(id: string, kind: NudgeKind, pairedAt: string): Promise<PairingResponse> {
+  return call('send_nudge', isStatus, { p_id: id, p_kind: kind, p_paired_at: pairedAt });
+}
+
+/** `until` is the newest `sent_at` that was on the screen. */
+export function seeNudges(until: string): Promise<PairingResponse> {
+  return call('see_nudges', isStatus, { p_until: until });
+}
+
+export function savePhone(token: string): Promise<PairingResponse> {
+  return call('save_phone', isStatus, { p_token: token });
+}
+
+export function removePhone(token: string): Promise<PairingResponse> {
+  return call('remove_phone', isStatus, { p_token: token });
+}
+
+function isNudges(value: unknown): value is Nudges {
+  if (!isObject(value) || !isObject(value.sent) || !Array.isArray(value.got)) return false;
+  const { sent, got } = value;
+  return (
+    [sent.thinking, sent.did_it].every(isTextOrNull) &&
+    got.every((one) => isObject(one) && isText(one.sent_at) && isText(one.kind))
+  );
+}
+
 function isHome(value: unknown): value is HomeExtras {
   if (!isObject(value) || !isTextOrNull(value.time_zone)) return false;
   const { has_place, both_up, distance_km, countdown } = value;
@@ -115,7 +143,7 @@ function isStatus(value: unknown): value is PairingStatus {
   const { pair, invite } = value;
   const pairOk =
     pair === null ||
-    (isObject(pair) && isText(pair.paired_at) && isPerson(pair.partner) && isHome(pair.home));
+    (isObject(pair) && isText(pair.paired_at) && isPerson(pair.partner) && isHome(pair.home) && isNudges(pair.nudges));
   const inviteOk =
     invite === null ||
     (isObject(invite) && isText(invite.code) && isText(invite.expires_at));

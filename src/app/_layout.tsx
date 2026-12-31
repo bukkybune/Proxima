@@ -16,6 +16,7 @@ import { useBackToLeave } from '@/state/back-to-leave';
 import { GoalsProvider, useGoals } from '@/state/goals';
 import { HomeExtrasProvider } from '@/state/home-extras';
 import { MemoriesProvider } from '@/state/memories';
+import { NotificationsProvider, OpenTapped } from '@/state/notifications';
 import { NotesProvider } from '@/state/notes';
 import { PairingStatusProvider, StatusPolling, usePairingStatus } from '@/state/pairing-status';
 import { ReduceMotionProvider } from '@/state/reduce-motion';
@@ -53,7 +54,9 @@ export default function RootLayout() {
               <MemoriesProvider>
                 <NotesProvider>
                   <HomeExtrasProvider>
-                    <Navigation isLate={isLate} />
+                    <NotificationsProvider>
+                      <Navigation isLate={isLate} />
+                    </NotificationsProvider>
                   </HomeExtrasProvider>
                 </NotesProvider>
               </MemoriesProvider>
@@ -174,6 +177,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
       </View>
       {always}
       <OpenSignIn visit={visit} />
+      <OpenTapped isCovered={isCovered} />
       {isCovered ? (
         <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
           {cover}

@@ -6,6 +6,7 @@ import {
   requestForegroundPermissionsAsync,
 } from 'expo-location';
 
+import { inTime } from '@/lib/in-time';
 import type { Reply } from '@/lib/rpc';
 import { PLACE_STEPS } from '@/types/home';
 
@@ -36,7 +37,7 @@ export async function findSquare(mayAsk: boolean): Promise<Reply<Square>> {
       ? requestForegroundPermissionsAsync()
       : getForegroundPermissionsAsync());
     if (!granted) return { ok: false, error: 'location_not_allowed' };
-    const position = (await lastKnown()) ?? (await inTime(currentPosition(mayAsk)));
+    const position = (await lastKnown()) ?? (await inTime(currentPosition(mayAsk), GIVE_UP_MS));
     if (!position) return { ok: false, error: 'location_unavailable' };
     return { ok: true, data: squareOf(position.coords.latitude, position.coords.longitude) };
   } catch {
@@ -53,18 +54,3 @@ const currentPosition = (mayAsk: boolean) =>
     // Android has a question of its own, about better accuracy.
     mayShowUserSettingsDialog: mayAsk,
   });
-
-/** Null when it takes too long. */
-async function inTime<Result>(work: Promise<Result>): Promise<Result | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), GIVE_UP_MS);
-  });
-  // It may still fail when nobody waits for it any more.
-  work.catch(() => {});
-  try {
-    return await Promise.race([work, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}

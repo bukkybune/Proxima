@@ -11,6 +11,10 @@ export const paperPath: Shape = (w, h) =>
 export const foldPath: Shape = (w, h) =>
   `M${w - 2} ${h - 24}L${w - 22} ${h - 22} ${w - 24} ${h - 3}Z`;
 
+/** Where a switch slides, 58 by 32. */
+export const switchPath =
+  'M17 3.2C26 1.8 35 2.4 42 3C51 3.8 56.4 9 56 16.4C55.6 24 50 28.8 41.6 29.2C33 29.8 24 29.6 16 29C7.4 28.4 2 23.4 2.2 15.8C2.4 8.4 8.4 4.4 17 3.2Z';
+
 /** The small paper with the countdown, 122 wide. */
 export const slipPath = (h: number) =>
   `M3 4C40 1 80 5 119 2L120 ${h - 4}C82 ${h - 1} 42 ${h - 5} 2 ${h - 2}Z`;

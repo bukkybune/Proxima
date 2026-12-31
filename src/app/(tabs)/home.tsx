@@ -9,6 +9,7 @@ import { BothUp, CountdownSlip, Distance } from '@/components/home-extras';
 import { Heart, heartHeight } from '@/components/heart';
 import { HomeGoals, PanelRow } from '@/components/home-goals';
 import { MoodBadge, QuickMoods, sayMood, sayPicture } from '@/components/mood';
+import { NudgeSign } from '@/components/nudge-sign';
 import { Beat, FlowingPath, FlyingEmoji } from '@/components/motion';
 import {
   BOARD_WIDTH,
@@ -209,6 +210,8 @@ export default function Home() {
           <View aria-hidden style={[place(332, 276), styles.untouchable]}>
             <MoodBadge mood={them.mood} size={at(BADGE)} />
           </View>
+
+          <NudgeSign partner={partner} nudge={status?.pair?.nudges.got[0] ?? null} top={top} />
 
           <Pressable
             accessibilityRole="button"

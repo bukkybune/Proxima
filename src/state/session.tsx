@@ -11,6 +11,7 @@ import {
 } from 'react';
 
 import { authErrorCode } from '@/lib/errors';
+import { inTime } from '@/lib/in-time';
 import { forgetSession } from '@/lib/secure-session';
 import { supabase } from '@/lib/supabase';
 import { tidyEmail } from '@/lib/text';
@@ -46,9 +47,12 @@ type SessionValue = {
   visit: () => void;
   retry: () => Promise<void>;
   signOut: (reason?: ErrorCode) => Promise<void>;
+  /** What to do before someone chooses to leave, for as long as `LEAVING_MS` allows. */
+  setBeforeLeaving: (work: (() => Promise<unknown>) | null) => void;
 };
 
 const RETRY_MS = 5_000;
+const LEAVING_MS = 3_000;
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -125,8 +129,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     latestToken.current = accessToken;
   }, [accessToken]);
 
+  const beforeLeaving = useRef<(() => Promise<unknown>) | null>(null);
+  const setBeforeLeaving = useCallback((work: (() => Promise<unknown>) | null) => {
+    beforeLeaving.current = work;
+  }, []);
+
   const signOut = useCallback(
     async (reason?: ErrorCode) => {
+      // Without a session there is nothing left to ask the server.
+      if (!reason && beforeLeaving.current) {
+        await inTime(beforeLeaving.current(), LEAVING_MS).catch(() => {});
+      }
       setNotice(reason ?? null);
       setGoal(null);
       setIsVisiting(false);
@@ -151,8 +164,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const visit = useCallback(() => setIsVisiting(true), []);
 
   const value = useMemo(
-    () => ({ session, notice, clearNotice, goal, setGoal, isVisiting, visit, retry, signOut }),
-    [session, notice, clearNotice, goal, isVisiting, visit, retry, signOut]
+    () => ({
+      session,
+      notice,
+      clearNotice,
+      goal,
+      setGoal,
+      isVisiting,
+      visit,
+      retry,
+      signOut,
+      setBeforeLeaving,
+    }),
+    [session, notice, clearNotice, goal, isVisiting, visit, retry, signOut, setBeforeLeaving]
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;

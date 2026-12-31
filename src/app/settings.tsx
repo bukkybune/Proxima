@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Alert } from 'react-native';
 
+import { NotificationSwitch } from '@/components/notification-switch';
 import { FormPage } from '@/components/page';
 import { PaperWords } from '@/components/paper';
 import { AppText, Button, ErrorText } from '@/components/ui';
@@ -49,6 +50,7 @@ export default function Settings() {
         disabled={leaving.busy}
         onPress={() => void leaving.run(() => signOut().then(() => null))}
       />
+      <NotificationSwitch />
     </FormPage>
   );
 }

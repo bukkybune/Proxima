@@ -30,13 +30,13 @@ const SOURCE_KEY = 'proxima.place.v1';
 const seenKey = (userId: string) => `proxima.home.v1.${userId}`;
 
 /** Anything that can't be read counts as nothing. */
-const read = (key: string): Promise<unknown> =>
+export const readSaved = (key: string): Promise<unknown> =>
   AsyncStorage.getItem(key)
     .then((saved) => JSON.parse(saved ?? 'null'))
     .catch(() => null);
 
 export async function readSource(): Promise<SavedSource | null> {
-  const saved = await read(SOURCE_KEY);
+  const saved = await readSaved(SOURCE_KEY);
   if (!isObject(saved) || !isObject(saved.source)) return null;
   const { from, name } = saved.source;
   const isSource = from === 'phone' || from === 'nothing' || (from === 'city' && isText(name));
@@ -44,7 +44,7 @@ export async function readSource(): Promise<SavedSource | null> {
 }
 
 export async function readSeen(userId: string): Promise<Seen> {
-  const saved = await read(seenKey(userId));
+  const saved = await readSaved(seenKey(userId));
   if (!isObject(saved) || !isObject(saved.opened) || !isTextOrNull(saved.celebratedOn)) {
     return NOTHING_SEEN;
   }
@@ -55,17 +55,14 @@ export async function readSeen(userId: string): Promise<Seen> {
 
 let writes: Promise<unknown> = Promise.resolve();
 
-/** In order, so that an older one never ends up last. */
-function write(work: () => Promise<unknown>) {
-  writes = writes.then(work).catch(() => {});
+/** In order, so that an older one never ends up last. Null removes it. */
+export function writeInOrder(key: string, value: object | null) {
+  writes = writes
+    .then(() =>
+      value ? AsyncStorage.setItem(key, JSON.stringify(value)) : AsyncStorage.removeItem(key)
+    )
+    .catch(() => {});
 }
 
-export const writeSource = (saved: SavedSource | null) =>
-  write(() =>
-    saved
-      ? AsyncStorage.setItem(SOURCE_KEY, JSON.stringify(saved))
-      : AsyncStorage.removeItem(SOURCE_KEY)
-  );
-
-export const writeSeen = (userId: string, seen: Seen) =>
-  write(() => AsyncStorage.setItem(seenKey(userId), JSON.stringify(seen)));
+export const writeSource = (saved: SavedSource | null) => writeInOrder(SOURCE_KEY, saved);
+export const writeSeen = (userId: string, seen: Seen) => writeInOrder(seenKey(userId), seen);
