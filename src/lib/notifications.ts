@@ -109,12 +109,13 @@ const NOTHING = {
   shouldSetBadge: false,
 };
 
+/** The phone can tell about the same tap twice: as the one that opened the app, and as a new one. */
+let lastTap: string | null = null;
+
 /** Gives a way to stop. */
 export function listen({ onArrive, onTap, onNewDeviceToken }: Listeners): () => void {
   let isStopped = false;
   let subscriptions: { remove: () => void }[] = [];
-  /** The phone can tell about the same tap twice: as the one that opened the app, and as a new one. */
-  let lastTap: string | null = null;
 
   async function start() {
     const notifications = await load();

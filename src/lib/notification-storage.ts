@@ -11,8 +11,17 @@ export type Choice = {
 const NOTHING_CHOSEN: Choice = { isOn: false, hasAnswered: false };
 
 const choiceKey = (userId: string) => `proxima.notifications.v1.${userId}`;
-/** Accounts that may still send to this phone. Not the token itself, which is a secret. */
 const PHONE_KEY = 'proxima.phone.v1';
+
+/** What is known about this phone's token. Not the token itself, which is a secret. */
+export type Phone = {
+  /** Every account that the database may still have it for. */
+  accounts: string[];
+  /** False once it was stopped on the phone. Asking for it makes it work again, for all of them. */
+  isLive: boolean;
+};
+
+export const NEVER_SAVED: Phone = { accounts: [], isLive: false };
 
 export async function readChoice(userId: string): Promise<Choice> {
   const saved = await readSaved(choiceKey(userId));
@@ -23,10 +32,12 @@ export async function readChoice(userId: string): Promise<Choice> {
 export const writeChoice = (userId: string, choice: Choice) =>
   writeInOrder(choiceKey(userId), choice);
 
-export async function readAccounts(): Promise<string[]> {
+export async function readPhone(): Promise<Phone> {
   const saved = await readSaved(PHONE_KEY);
-  return Array.isArray(saved) ? saved.filter((one): one is string => isText(one)) : [];
+  if (!isObject(saved) || !Array.isArray(saved.accounts)) return NEVER_SAVED;
+  const accounts = saved.accounts.filter((one): one is string => isText(one));
+  return { accounts, isLive: saved.isLive !== false };
 }
 
-export const writeAccounts = (userIds: string[]) =>
-  writeInOrder(PHONE_KEY, userIds.length > 0 ? userIds : null);
+export const writePhone = (phone: Phone) =>
+  writeInOrder(PHONE_KEY, phone.accounts.length > 0 ? phone : null);

@@ -34,15 +34,20 @@ export function useGotNudges(got: Got): Got {
   const all = isInView ? mergeNudges(got, kept) : kept;
   if (all.length !== kept.length || all.some((one, i) => one !== kept[i])) setKept(all);
 
-  const last = useRef({ until: '', at: 0 });
+  const until = got[0]?.sent_at;
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    const until = got[0]?.sent_at;
     if (!until || !isInView) return;
-    // A failure brings a new status, which must not lead to the next try at once.
-    if (last.current.until === until && Date.now() - last.current.at < TRY_AGAIN_MS) return;
-    last.current = { until, at: Date.now() };
-    void store.seeNudges(until);
-  }, [got, isInView, store]);
+    let isOver = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void store.seeNudges(until).then((error) => {
+      if (error && !isOver) timer = setTimeout(() => setTries(tries + 1), TRY_AGAIN_MS);
+    });
+    return () => {
+      isOver = true;
+      clearTimeout(timer);
+    };
+  }, [isInView, store, tries, until]);
   return all;
 }
 
