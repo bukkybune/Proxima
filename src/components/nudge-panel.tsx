@@ -1,16 +1,24 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useState } from "react";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 
-import { RisingEmoji } from '@/components/motion';
-import { SettledButton } from '@/components/settled-button';
-import { HAND_LINE, colors, corners, fonts, useBoard } from '@/components/theme';
-import { AppText, ErrorText, usePressStyle } from '@/components/ui';
-import { timeAgo } from '@/lib/dates';
-import { useNotifications } from '@/state/notifications';
-import { useGotNudges, useSendNudge } from '@/state/nudges';
-import { useIsStill } from '@/state/reduce-motion';
-import { useAction } from '@/state/use-action';
-import { NUDGES, type NudgeKind, type Nudges } from '@/types/nudges';
+import { RisingEmoji } from "@/components/motion";
+import { SettledButton } from "@/components/settled-button";
+import {
+  GAP,
+  HAND_LINE,
+  colors,
+  corners,
+  fonts,
+  useBoard,
+} from "@/components/theme";
+import { AppText, ErrorText, usePressStyle } from "@/components/ui";
+import { timeAgo } from "@/lib/dates";
+import { useNotifications } from "@/state/notifications";
+import { useGotNudges, useSendNudge } from "@/state/nudges";
+import { useIsStill } from "@/state/reduce-motion";
+import { useAction } from "@/state/use-action";
+import { NUDGES, type NudgeKind, type Nudges } from "@/types/nudges";
+import type { ErrorCode } from "@/types/pairing";
 
 type NudgePanelProps = { partner: string; pairedAt: string; nudges: Nudges };
 
@@ -36,35 +44,39 @@ export function NudgePanel({ partner, pairedAt, nudges }: NudgePanelProps) {
 }
 
 /** No comma after a question mark. */
-const beforeTime = (words: string) => (words.endsWith('?') ? words : `${words},`);
+const beforeTime = (words: string) =>
+  words.endsWith("?") ? words : `${words},`;
 
-const KINDS: NudgeKind[] = ['thinking', 'did_it'];
-const CORNERS = { thinking: corners(20, 16, 22, 17), did_it: corners(16, 21, 17, 20) };
+const KINDS: NudgeKind[] = ["thinking", "did_it"];
+const CORNERS = {
+  thinking: corners(20, 16, 22, 17),
+  did_it: corners(16, 21, 17, 20),
+};
 
-function NudgeButtons({ pairedAt, sent }: Pick<Nudges, 'sent'> & { pairedAt: string }) {
+function NudgeButtons({
+  pairedAt,
+  sent,
+}: Pick<Nudges, "sent"> & { pairedAt: string }) {
   const send = useSendNudge(pairedAt);
-  const [error, setError] = useState<Awaited<ReturnType<typeof send>>>(null);
   return (
-    <>
-      <View style={styles.buttons}>
-        {KINDS.map((kind) => (
-          <NudgeButton
-            key={kind}
-            kind={kind}
-            isSent={sent[kind] !== null}
-            onSend={async () => {
-              setError(null);
-              setError(await send(kind));
-            }}
-          />
-        ))}
-      </View>
-      <ErrorText code={error} />
-    </>
+    <View style={styles.buttons}>
+      {KINDS.map((kind) => (
+        <NudgeButton
+          key={kind}
+          kind={kind}
+          isSent={sent[kind] !== null}
+          onSend={() => send(kind)}
+        />
+      ))}
+    </View>
   );
 }
 
-type NudgeButtonProps = { kind: NudgeKind; isSent: boolean; onSend: () => Promise<void> };
+type NudgeButtonProps = {
+  kind: NudgeKind;
+  isSent: boolean;
+  onSend: () => Promise<ErrorCode | null>;
+};
 
 const WIDTH = 140;
 const RISE = { size: 40, bottom: 66 };
@@ -74,35 +86,48 @@ function NudgeButton({ kind, isSent, onSend }: NudgeButtonProps) {
   const { at } = useBoard();
   const { fontScale } = useWindowDimensions();
   const isStill = useIsStill();
-  const { busy, run } = useAction();
+  const { busy, error, run } = useAction();
   const [rising, setRising] = useState(false);
   const { emoji, words } = NUDGES[kind];
-  const title = isSent ? 'Sent' : words;
-  const press = usePressStyle([styles.button, CORNERS[kind], { minHeight: at(64) }]);
+  const title = isSent ? "Sent" : words;
+  const press = usePressStyle([
+    styles.button,
+    CORNERS[kind],
+    { minHeight: at(64) },
+  ]);
 
   function tap() {
     if (!isStill) setRising(true);
-    void run(() => onSend().then(() => null));
+    void run(onSend);
   }
 
   return (
     // With large text they stand under each other.
     <View style={[styles.box, { flexBasis: WIDTH * fontScale }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={isSent ? `${words}, sent` : words}
-        accessibilityState={{ disabled: isSent || busy }}
-        accessibilityLiveRegion="polite"
-        disabled={isSent || busy}
-        onPress={tap}
-        style={press}>
-        <AppText style={styles.words}>{`${emoji} ${title}`}</AppText>
-      </Pressable>
-      {rising && !isStill ? (
-        <View style={[styles.rising, { bottom: at(RISE.bottom) }]}>
-          <RisingEmoji emoji={emoji} size={at(RISE.size)} onDone={() => setRising(false)} />
-        </View>
-      ) : null}
+      <View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isSent ? `${words}, sent` : words}
+          accessibilityState={{ disabled: isSent || busy }}
+          accessibilityLiveRegion="polite"
+          disabled={isSent || busy}
+          onPress={tap}
+          style={press}
+        >
+          <AppText style={styles.words}>{`${emoji} ${title}`}</AppText>
+        </Pressable>
+        {rising && !isStill ? (
+          <View style={[styles.rising, { bottom: at(RISE.bottom) }]}>
+            <RisingEmoji
+              emoji={emoji}
+              size={at(RISE.size)}
+              onDone={() => setRising(false)}
+            />
+          </View>
+        ) : null}
+      </View>
+      {/* It may have been sent all the same. */}
+      <ErrorText code={isSent ? null : error} />
     </View>
   );
 }
@@ -111,19 +136,35 @@ type NotificationQuestionProps = { partner: string; isDue: boolean };
 
 /** Once for each person on this phone, when they know what a nudge is. */
 function NotificationQuestion({ partner, isDue }: NotificationQuestionProps) {
-  const { isReady, isOn, hasAnswered, store } = useNotifications();
-  const { error, run } = useAction();
+  const { isReady, isOn, isBlocked, hasAnswered, store } = useNotifications();
+  const { busy, error, run } = useAction();
   if (!isReady) return null;
-  if (!isDue || isOn || hasAnswered) return <ErrorText code={error} />;
+  // They may have allowed it in the phone since.
+  const isOver = isOn || (error === "notifications_not_allowed" && !isBlocked);
+  const message = <ErrorText code={isOver ? null : error} />;
+  if (!isDue || isOn || hasAnswered) return message;
   return (
     <View style={styles.question}>
       <AppText style={styles.ask}>
         {`Get a notification when ${partner} nudges you?`}
       </AppText>
-      <View style={styles.answers}>
-        {/* They come where another button was a moment ago. */}
-        <SettledButton kind="small" title="Turn on" onPress={() => void run(store.turnOn)} />
-        <SettledButton kind="white" title="Not now" onPress={store.decline} />
+      <View style={styles.answered}>
+        <View style={styles.answers}>
+          {/* They come where another button was a moment ago. */}
+          <SettledButton
+            kind="small"
+            title="Turn on"
+            disabled={busy}
+            onPress={() => void run(store.turnOn)}
+          />
+          <SettledButton
+            kind="white"
+            title="Not now"
+            disabled={busy}
+            onPress={store.decline}
+          />
+        </View>
+        {message}
       </View>
     </View>
   );
@@ -133,18 +174,25 @@ const styles = StyleSheet.create({
   panel: { gap: 12 },
   got: { fontFamily: fonts.hand, fontSize: 21, lineHeight: 21 * HAND_LINE },
   title: { fontFamily: fonts.hand, fontSize: 26, lineHeight: 32 },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  box: { flexGrow: 1, flexShrink: 1 },
+  buttons: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  box: { flexGrow: 1, flexShrink: 1, gap: GAP },
   button: {
     paddingHorizontal: 8,
     paddingVertical: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.pink,
   },
-  words: { fontFamily: fonts.semiBold, textAlign: 'center' },
-  rising: { position: 'absolute', left: 0, right: 0, alignItems: 'center', pointerEvents: 'none' },
+  words: { fontFamily: fonts.semiBold, textAlign: "center" },
+  rising: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    pointerEvents: "none",
+  },
   question: { gap: 8 },
+  answered: { gap: GAP },
   ask: { fontFamily: fonts.hand, fontSize: 21, lineHeight: 21 * HAND_LINE },
-  answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  answers: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
 });

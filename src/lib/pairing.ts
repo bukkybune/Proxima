@@ -1,25 +1,38 @@
 import { call, isObject, isPath, isText, isTextOrNull, type Reply } from '@/lib/rpc';
 import type { Square } from '@/lib/place';
 import { PLACE_STEPS, type HomeExtras } from '@/types/home';
-import type { NudgeKind, Nudges } from '@/types/nudges';
+import { NUDGES, type NudgeKind, type Nudges } from '@/types/nudges';
 import { NEEDED_DATABASE_LEVEL, type PairingStatus } from '@/types/pairing';
 
 export type PairingResponse = Reply<PairingStatus>;
 
+async function callForStatus(...[name, args]: [string, Parameters<typeof call>[2]?]) {
+  const reply = await call(name, isStatus, args);
+  return reply.ok ? { ...reply, data: withKnownNudges(reply.data) } : reply;
+}
+
+/** A newer app may send sorts that this one has no words for. */
+function withKnownNudges(status: PairingStatus): PairingStatus {
+  const { pair } = status;
+  if (!pair) return status;
+  const got = pair.nudges.got.filter(({ kind }) => Object.hasOwn(NUDGES, kind));
+  return { ...status, pair: { ...pair, nudges: { ...pair.nudges, got } } };
+}
+
 export function getMyStatus(): Promise<PairingResponse> {
-  return call('get_my_status', isStatus);
+  return callForStatus('get_my_status');
 }
 
 export function createInvite(): Promise<PairingResponse> {
-  return call('create_invite', isStatus);
+  return callForStatus('create_invite');
 }
 
 export function redeemInvite(code: string): Promise<PairingResponse> {
-  return call('redeem_invite', isStatus, { p_code: code });
+  return callForStatus('redeem_invite', { p_code: code });
 }
 
 export function unpair(): Promise<PairingResponse> {
-  return call('unpair', isStatus);
+  return callForStatus('unpair');
 }
 
 /** Sending the same `clientId` again changes nothing, so it is safe after a lost reply. */
@@ -28,7 +41,7 @@ export function setMood(
   emoji: string,
   words: string | null
 ): Promise<PairingResponse> {
-  return call('set_mood', isStatus, { p_client_id: clientId, p_emoji: emoji, p_words: words });
+  return callForStatus('set_mood', { p_client_id: clientId, p_emoji: emoji, p_words: words });
 }
 
 /** Asks where to upload. The same place comes back until a picture there is finished. */
@@ -38,17 +51,17 @@ export function startPicture(): Promise<Reply<{ path: string }>> {
 
 /** Shows the uploaded picture. Finishing the same `path` again changes nothing. */
 export function finishPicture(path: string, caption: string | null): Promise<PairingResponse> {
-  return call('finish_picture', isStatus, { p_path: path, p_caption: caption });
+  return callForStatus('finish_picture', { p_path: path, p_caption: caption });
 }
 
 /** What the clock says here. The database works out daylight saving by itself. */
 export function saveTimeZone(zone: string): Promise<PairingResponse> {
-  return call('save_time_zone', isStatus, { p_zone: zone });
+  return callForStatus('save_time_zone', { p_zone: zone });
 }
 
 /** Never anything more exact than a square. `pairedAt` is the pair it is meant for. */
 export function savePlace({ north, east }: Square, pairedAt: string): Promise<PairingResponse> {
-  return call('save_place', isStatus, {
+  return callForStatus('save_place', {
     p_latitude: north / PLACE_STEPS,
     p_longitude: east / PLACE_STEPS,
     p_paired_at: pairedAt,
@@ -56,7 +69,7 @@ export function savePlace({ north, east }: Square, pairedAt: string): Promise<Pa
 }
 
 export function removePlace(): Promise<PairingResponse> {
-  return call('remove_place', isStatus);
+  return callForStatus('remove_place');
 }
 
 /** `seen` is the `changed_at` of the one that this replaces, or null. */
@@ -66,7 +79,7 @@ export function saveCountdown(
   seen: string | null,
   pairedAt: string
 ): Promise<PairingResponse> {
-  return call('save_countdown', isStatus, {
+  return callForStatus('save_countdown', {
     p_words: words,
     p_day: day,
     p_seen: seen,
@@ -75,25 +88,25 @@ export function saveCountdown(
 }
 
 export function removeCountdown(seen: string): Promise<PairingResponse> {
-  return call('remove_countdown', isStatus, { p_seen: seen });
+  return callForStatus('remove_countdown', { p_seen: seen });
 }
 
 /** Sending the same `id` again changes nothing, so it is safe after a lost reply. */
 export function sendNudge(id: string, kind: NudgeKind, pairedAt: string): Promise<PairingResponse> {
-  return call('send_nudge', isStatus, { p_id: id, p_kind: kind, p_paired_at: pairedAt });
+  return callForStatus('send_nudge', { p_id: id, p_kind: kind, p_paired_at: pairedAt });
 }
 
 /** `until` is the newest `sent_at` that was on the screen. */
 export function seeNudges(until: string): Promise<PairingResponse> {
-  return call('see_nudges', isStatus, { p_until: until });
+  return callForStatus('see_nudges', { p_until: until });
 }
 
 export function savePhone(token: string): Promise<PairingResponse> {
-  return call('save_phone', isStatus, { p_token: token });
+  return callForStatus('save_phone', { p_token: token });
 }
 
 export function removePhone(token: string): Promise<PairingResponse> {
-  return call('remove_phone', isStatus, { p_token: token });
+  return callForStatus('remove_phone', { p_token: token });
 }
 
 function isNudges(value: unknown): value is Nudges {
