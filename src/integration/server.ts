@@ -6,7 +6,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { openDb, runAs, runAsStorage } from '../../supabase/tests/db';
 
 type User = { id: string; email: string; password: string };
-type Token = { userId: string; expiresAt: number };
+type Token = { userId: string; sessionId: string; expiresAt: number };
 type Handler = (path: string, init: RequestInit) => Promise<Response | null> | Response | null;
 
 const TOKEN_SECONDS = 3600;
@@ -28,7 +28,7 @@ export class TestServer {
   private queue: Promise<unknown> = Promise.resolve();
   private users: User[] = [];
   private access = new Map<string, Token>();
-  private refresh = new Map<string, string>();
+  private refresh = new Map<string, Pick<Token, 'userId' | 'sessionId'>>();
   private files = new Map<string, Uint8Array>();
   private signed = new Map<string, { name: string; expiresAt: number }>();
 
@@ -64,12 +64,16 @@ export class TestServer {
     if (path.startsWith('/auth/v1/signup')) return this.signUp(body);
     if (path.startsWith('/auth/v1/token?grant_type=password')) return this.signIn(body);
     if (path.startsWith('/auth/v1/token?grant_type=refresh_token')) {
-      const userId = this.refresh.get(body.refresh_token);
-      if (!userId) return authError(400, 'refresh_token_not_found');
+      const kept = this.refresh.get(body.refresh_token);
+      if (!kept) return authError(400, 'refresh_token_not_found');
       this.refresh.delete(body.refresh_token);
-      return json(200, this.session(userId));
+      return json(200, await this.session(kept.userId, kept.sessionId));
     }
-    if (path.startsWith('/auth/v1/logout')) return new Response(null, { status: 204 });
+    if (path.startsWith('/auth/v1/logout')) {
+      const sessionId = this.tokenOf(init)?.sessionId;
+      await this.alone(() => this.db.query('delete from auth.sessions where id = $1', [sessionId]));
+      return new Response(null, { status: 204 });
+    }
     if (path.startsWith('/rest/v1/rpc/')) return this.rpc(path.slice(13), body, init);
     throw new Error(`Unexpected request: ${path}`);
   }
@@ -92,22 +96,28 @@ export class TestServer {
       [user.id, user.email, JSON.stringify(body.data)]
     );
     this.users.push(user);
-    return json(200, this.confirmEmail ? { id: user.id, email: user.email } : this.session(user.id));
+    return json(200, this.confirmEmail ? { id: user.id, email: user.email } : await this.session(user.id));
   }
 
-  private signIn(body: { email: string; password: string }) {
+  private async signIn(body: { email: string; password: string }) {
     const user = this.users.find(
       ({ email, password }) => email === body.email && password === body.password
     );
-    return user ? json(200, this.session(user.id)) : authError(400, 'invalid_credentials');
+    return user ? json(200, await this.session(user.id)) : authError(400, 'invalid_credentials');
   }
 
-  private session(userId: string) {
+  private async session(userId: string, sessionId: string = randomUUID()) {
+    await this.alone(() =>
+      this.db.query('insert into auth.sessions (id, user_id) values ($1, $2) on conflict do nothing', [
+        sessionId,
+        userId,
+      ])
+    );
     const token = randomUUID();
     const refreshToken = randomUUID();
     const expiresAt = Math.floor(this.now() / 1000) + TOKEN_SECONDS;
-    this.access.set(token, { userId, expiresAt });
-    this.refresh.set(refreshToken, userId);
+    this.access.set(token, { userId, sessionId, expiresAt });
+    this.refresh.set(refreshToken, { userId, sessionId });
     return {
       access_token: token,
       refresh_token: refreshToken,
@@ -124,16 +134,20 @@ export class TestServer {
   }
 
   /** PGlite has one connection, so two callers would overwrite each other's role. */
+  private alone<Result>(work: () => Promise<Result>): Promise<Result> {
+    const call = this.queue.then(work);
+    this.queue = call.catch(() => {});
+    return call;
+  }
+
   private query<Row>(token: Token | undefined, sql: string, args: unknown[], operation?: string) {
     const role = token ? 'authenticated' : 'anon';
     const userId = token?.userId ?? null;
-    const call = this.queue.then(() =>
+    return this.alone(() =>
       operation
         ? runAsStorage<Row>(this.db, role, userId, operation, sql, args)
         : runAs<Row>(this.db, role, userId, sql, args)
     );
-    this.queue = call.catch(() => {});
-    return call;
   }
 
   private async upload(name: string, init: RequestInit) {
@@ -211,7 +225,13 @@ export class TestServer {
       return json(401, { code: 'PGRST303', message: 'JWT expired' });
     }
     const names = Object.keys(args);
-    const sql = `select public.${name}(${names.map((arg, i) => `${arg} => $${i + 1}`).join(', ')}) as result`;
+    // Only this one asks which sign-in is calling, which `runAs` does not say.
+    const from =
+      token && name === 'save_phone'
+        ? ` from (select set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb
+            || '{"session_id": "${token.sessionId}"}')::text, false)) signed_in`
+        : '';
+    const sql = `select public.${name}(${names.map((arg, i) => `${arg} => $${i + 1}`).join(', ')}) as result${from}`;
     try {
       const rows = await this.query<{ result: unknown }>(token, sql, Object.values(args));
       return json(200, rows[0]!.result);

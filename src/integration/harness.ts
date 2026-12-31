@@ -9,6 +9,7 @@ import { jpeg } from '@/test/fake-supabase';
 import type { Goals, TodoAction } from '@/types/goals';
 import type { MemoriesPage, MemoriesResult } from '@/types/memories';
 import type { NotesResult } from '@/types/notes';
+import type { NudgeKind } from '@/types/nudges';
 import type { PairingResult } from '@/types/pairing';
 import type { StartPictureResult } from '@/types/sharing';
 
@@ -167,6 +168,12 @@ export function otherPhone() {
         p_paired_at: pair?.paired_at ?? null,
       });
     },
+    nudge: async (p_kind: NudgeKind) => {
+      const status = await call('get_my_status');
+      const p_paired_at = status.ok ? (status.data.pair?.paired_at ?? null) : null;
+      return call('send_nudge', { p_id: randomUUID(), p_kind, p_paired_at });
+    },
+    savePhone: (p_token: string) => call('save_phone', { p_token }),
     deletePicture: (p_id: string) =>
       call('delete_memory', { p_kind: 'picture', p_id, p_zone: 'UTC' }),
     /** Sealed when it has a moment to open at. */
