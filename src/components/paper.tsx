@@ -222,15 +222,17 @@ type PaperWordsProps = {
   words: string;
   /** Under them, smaller. */
   children?: ReactNode;
+  turn?: number;
 };
 
 /** Words on the same paper, only to read. */
-export function PaperWords({ words, children }: PaperWordsProps) {
+export function PaperWords({ words, children, turn = FORM.turn }: PaperWordsProps) {
   const { at } = useBoard();
   const { rules, onLayout } = useRules(1);
   return (
     <Paper
       {...FORM}
+      turn={turn}
       minHeight={110}
       rules={rules}
       style={[styles.form, { paddingHorizontal: at(20), paddingTop: at(26), paddingBottom: at(24) }]}>

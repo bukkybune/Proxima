@@ -1,21 +1,26 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert } from 'react-native';
 
-import { NotificationSwitch } from '@/components/notification-switch';
+import { NotificationRow } from '@/components/notification-switch';
 import { FormPage } from '@/components/page';
 import { PaperWords } from '@/components/paper';
 import { SettingsRow, SettingsRows } from '@/components/settings-rows';
-import { Announcement, AppText, Button, ErrorText } from '@/components/ui';
+import { AppText } from '@/components/ui';
 import { countdownWords } from '@/lib/countdown';
 import { formatDate } from '@/lib/dates';
 import { distanceWords } from '@/lib/distance';
 import { addWidget } from '@/lib/widget';
+import { useNotifications } from '@/state/notifications';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSession } from '@/state/session';
 import { useToday } from '@/state/today';
 import { useAction } from '@/state/use-action';
 import { BY_HAND, useWidgetCount } from '@/state/widget-offer';
+import { ERROR_MESSAGES } from '@/types/pairing';
+
+/** Hardly turned, so that the edges of the papers line up. */
+const TURN = -0.5;
 
 export default function Settings() {
   const router = useRouter();
@@ -25,6 +30,7 @@ export default function Settings() {
   const leaving = useAction();
   const today = useToday();
   const widgetCount = useWidgetCount();
+  const { isReady: hasNotifications } = useNotifications();
   const [isByHand, setIsByHand] = useState(false);
   if (!status) return null;
 
@@ -48,12 +54,13 @@ export default function Settings() {
 
   return (
     <FormPage title="Settings">
-      <PaperWords words={partner ? `${me.display_name} and ${partner}` : me.display_name}>
+      <PaperWords turn={TURN} words={partner ? `${me.display_name} and ${partner}` : me.display_name}>
         {pair ? <AppText>{`Paired since ${formatDate(pair.paired_at)}`}</AppText> : null}
       </PaperWords>
       <SettingsRows>
         {pair ? (
           <SettingsRow
+            hasArrow
             title="Distance"
             value={distance}
             onPress={() => router.navigate('/distance')}
@@ -61,6 +68,7 @@ export default function Settings() {
         ) : null}
         {pair ? (
           <SettingsRow
+            hasArrow
             title="Countdown"
             value={countdownWords(pair.home.countdown, today)?.big ?? 'none'}
             onPress={() => router.navigate('/countdown')}
@@ -68,52 +76,38 @@ export default function Settings() {
         ) : null}
         {widgetCount === 0 ? (
           <SettingsRow
+            hasArrow
             title="Widget"
             value="add"
+            message={isByHand ? BY_HAND : null}
             onPress={() => void addWidget().then((isAsked) => setIsByHand(!isAsked))}
           />
         ) : null}
+        {hasNotifications ? <NotificationRow /> : null}
       </SettingsRows>
-      <Announcement
-        message={widgetCount === 0 && isByHand ? BY_HAND : null}
-        style={styles.byHand}
-      />
-      <NotificationSwitch />
-      <View style={styles.leaving}>
-        <Button
-          kind="link"
+      {/* The ones that can't be taken back come last. */}
+      <SettingsRows>
+        <SettingsRow
           title="Sign out"
           disabled={leaving.busy}
           onPress={() => void leaving.run(() => signOut().then(() => null))}
         />
         {pair ? (
-          <Button kind="link" title="Unpair" disabled={unpairing.busy} onPress={askToUnpair} />
+          <SettingsRow
+            title="Unpair"
+            disabled={unpairing.busy}
+            onPress={askToUnpair}
+            message={unpairing.error && ERROR_MESSAGES[unpairing.error]}
+          />
         ) : null}
-      </View>
-      <ErrorText code={unpairing.error} />
-      <Button
-        kind="link"
-        isSmall
-        title="Delete my account"
-        disabled={leaving.busy || unpairing.busy}
-        onPress={() => router.navigate('/delete-account')}
-        style={styles.deleting}
-      />
+        <SettingsRow
+          hasArrow
+          isSoft
+          title="Delete my account"
+          disabled={leaving.busy || unpairing.busy}
+          onPress={() => router.navigate('/delete-account')}
+        />
+      </SettingsRows>
     </FormPage>
   );
 }
-
-const styles = StyleSheet.create({
-  byHand: { paddingHorizontal: 15 },
-  // Quiet, and too far from each other to tap the wrong one.
-  leaving: {
-    marginTop: 30,
-    paddingHorizontal: 2,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    columnGap: 40,
-    rowGap: 18,
-  },
-  deleting: { marginTop: 34, paddingHorizontal: 20, alignSelf: 'flex-start' },
-});

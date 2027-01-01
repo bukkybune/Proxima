@@ -528,14 +528,14 @@ export function RoundIcon({ name, color }: { name: RoundIconName; color: string 
 }
 
 /** After a row, for "there is more here". */
-export function RowArrow() {
+export function RowArrow({ color = colors.onion }: { color?: string }) {
   const { at } = useBoard();
   return (
     <Svg width={at(14)} height={at(18)} viewBox="0 0 14 18">
       <Path
         d="M3.5 2.5C6 4.8 8.4 6.9 10.6 9.2C8.3 11.3 6.2 13.4 4 15.8"
         fill="none"
-        stroke={colors.onion}
+        stroke={color}
         strokeWidth={2.4}
         strokeLinecap="round"
         strokeLinejoin="round"

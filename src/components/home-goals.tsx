@@ -1,18 +1,45 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 
 import { Strike } from '@/components/drawing';
+import { SLIP_MS, SlipAway } from '@/components/motion';
 import { SettledButton } from '@/components/settled-button';
 import { colors, fonts } from '@/components/theme';
 import { AppText, usePressStyle } from '@/components/ui';
 import { longestWaiting, weekWords } from '@/lib/goal-words';
-import { useGoals } from '@/state/goals';
+import { inTime } from '@/lib/in-time';
+import { findTodo, useGoals } from '@/state/goals';
 import { usePairingStatus } from '@/state/pairing-status';
+import { useIsStill } from '@/state/reduce-motion';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
-import type { Todo } from '@/types/goals';
+import type { Goals, Todo } from '@/types/goals';
 import type { ErrorCode } from '@/types/pairing';
+
+/** How long Undo stays: for a tap, and for someone who has to listen and find it first. */
+const KEEP_MS = 5_000;
+const KEEP_FOR_LISTENING_MS = 20_000;
+const ASKING_MS = 500;
+
+/** Longer too if Android's "Time to take action" says so. */
+async function timeToUndo(): Promise<number> {
+  const asked = Promise.all([
+    AccessibilityInfo.isScreenReaderEnabled(),
+    AccessibilityInfo.getRecommendedTimeoutMillis?.(KEEP_MS),
+  ]);
+  const [isListening, wished] = (await inTime(asked, ASKING_MS).catch(() => null)) ?? [];
+  return Math.max(isListening ? KEEP_FOR_LISTENING_MS : KEEP_MS, wished ?? 0);
+}
+
+/** `sending` until the server has answered, then `done`, and `leaving` while it slips away. */
+type Checked = { todo: Todo; phase: 'sending' | 'done' | 'leaving' };
+
+/** Not once it was taken back or removed on another phone. */
+function isStillChecked(goals: Goals, { id }: Todo): boolean {
+  const todo = findTodo(goals, id)?.todo;
+  return todo?.state === 'done' && todo.checked_by === 'me';
+}
 
 type HomeGoalsProps = {
   onError: (error: ErrorCode | null) => void;
@@ -27,18 +54,59 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
   const { goals, store } = useGoals();
   const { busy, run } = useAction();
   const visit = useVisit();
-  // Stays where it was after the tap, until they look at another screen.
-  const [checked, setChecked] = useState<Todo | null>(null);
-  useFocusEffect(useCallback(() => () => setChecked(null), []));
+  const isStill = useIsStill();
+  // Stays where it was after the tap, for a moment, or until they look at another screen.
+  const [checked, setChecked] = useState<Checked | null>(null);
+  // What comes after it is never lower, so that nothing above moves on a page that is scrolled down.
+  const [keptHeight, setKeptHeight] = useState(0);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setChecked(null);
+        setKeptHeight(0);
+      },
+      []
+    )
+  );
+
+  const phase = checked?.phase;
+  // While Undo is on its way, nothing is taken from under it.
+  const isCounting = phase === 'done' && !busy;
+  useEffect(() => {
+    if (!isCounting) return;
+    let isOver = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const leave = () =>
+      setChecked((now) => (now && !isStill ? { ...now, phase: 'leaving' } : null));
+    void timeToUndo().then((ms) => {
+      if (!isOver) timer = setTimeout(leave, ms);
+    });
+    return () => {
+      isOver = true;
+      clearTimeout(timer);
+    };
+  }, [isCounting, isStill]);
+  const isLeaving = phase === 'leaving';
+  useEffect(() => {
+    if (!isLeaving) return;
+    const timer = setTimeout(() => setChecked(null), SLIP_MS);
+    return () => clearTimeout(timer);
+  }, [isLeaving]);
 
   const partner = status?.pair?.partner.display_name ?? null;
   if (!goals) return children;
 
-  const kept = partner ? checked : null;
-  const todo = kept ?? longestWaiting(goals.theirs);
+  const isGone = phase !== 'sending' && !busy && checked && !isStillChecked(goals, checked.todo);
+  if (isGone || (checked && !partner)) setChecked(null);
+  const kept = partner && !isGone ? checked : null;
+  const isDone = kept !== null && kept.phase !== 'sending';
+  const todo = kept?.todo ?? longestWaiting(goals.theirs);
 
   function move(target: Todo, action: 'check_off' | 'undo') {
+    if (isLeaving) return;
     onError(null);
+    // The goals change a moment before this row does, and the next one must not flash by.
+    if (action === 'check_off') setChecked({ todo: target, phase: 'sending' });
     const isHere = visit();
     void run(async () => {
       const failure = await store.move(target, action);
@@ -48,31 +116,40 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
       // Refused because the goal is full, so it is still checked off and can still be undone.
       if (failure === 'too_many_todos') return null;
       // After any other failure the goals say what is true now.
-      setChecked(failure || action === 'undo' ? null : target);
+      setChecked(failure || action === 'undo' ? null : { todo: target, phase: 'done' });
       return null;
     });
   }
 
   return (
     <>
-      {todo ? (
-        <PanelRow
-          title={todo.words}
-          line={kept ? 'You checked it off' : `${partner} says it's done`}
-          isStruck={kept !== null}
-          onPress={() => router.navigate({ pathname: '/todo', params: { id: todo.id } })}>
-          <SettledButton
-            kind="small"
-            key={`${todo.id} ${kept !== null}`}
-            title={kept ? 'Undo' : 'Check off'}
-            label={`${kept ? 'Undo' : 'Check off'}: ${todo.words}`}
-            disabled={busy}
-            onPress={() => move(todo, kept ? 'undo' : 'check_off')}
-          />
-        </PanelRow>
-      ) : (
-        children
-      )}
+      <View
+        onLayout={({ nativeEvent }) => {
+          if (kept) setKeptHeight(nativeEvent.layout.height);
+        }}
+        style={[styles.place, { minHeight: keptHeight }]}>
+        {todo ? (
+          // A new key, so that the next one is there at once.
+          <SlipAway key={todo.id} isLeaving={kept !== null && isLeaving}>
+            <PanelRow
+              title={todo.words}
+              line={isDone ? 'You checked it off' : `${partner} says it's done`}
+              isStruck={isDone}
+              onPress={() => router.navigate({ pathname: '/todo', params: { id: todo.id } })}>
+              <SettledButton
+                kind="small"
+                key={`${todo.id} ${isDone}`}
+                title={isDone ? 'Undo' : 'Check off'}
+                label={`${isDone ? 'Undo' : 'Check off'}: ${todo.words}`}
+                disabled={busy}
+                onPress={() => move(todo, isDone ? 'undo' : 'check_off')}
+              />
+            </PanelRow>
+          </SlipAway>
+        ) : (
+          children
+        )}
+      </View>
       <WeekRow
         words={weekWords(goals.mine, goals.theirs, partner)}
         onPress={() => router.navigate('/goals')}
@@ -145,6 +222,7 @@ function WeekRow({ words, onPress }: { words: string; onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  place: { justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   words: { flex: 1, minHeight: 44, justifyContent: 'center' },
   titleBox: { alignSelf: 'flex-start' },

@@ -238,10 +238,10 @@ describe('/settings', () => {
     expect(screen.getByText('Ada and Tolu')).toBeTruthy();
     expect(screen.getByText(/^Paired since .*2026/)).toBeTruthy();
     // The ones that can't be taken back come last.
-    const names = (role: 'button' | 'link') =>
-      screen.getAllByRole(role).map(({ props }) => props.accessibilityLabel);
-    expect(names('button')).toEqual(['Back', 'Distance', 'Countdown']);
-    expect(names('link')).toEqual(['Sign out', 'Unpair', 'Delete my account']);
+    const names = screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
+    expect(names).toEqual(['Back', 'Distance', 'Countdown', 'Sign out', 'Unpair', 'Delete my account']);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByText(/quiet/i)).toBeNull();
   });
 
   it('shows one name, and no unpair, when solo', async () => {
@@ -267,6 +267,15 @@ describe('/settings', () => {
     expect(buttons).toEqual(['Cancel', 'Unpair']);
     expect(supabase.rpc).toHaveBeenLastCalledWith('unpair', undefined);
     expect(screen.queryByText('Unpair')).toBeNull();
+  });
+
+  it('says under Unpair why it did not work', async () => {
+    await open('/settings', paired());
+    supabase.rpc.mockResolvedValue({ data: null, error: { message: 'failed' }, status: 500 });
+    await pressAndConfirm('Unpair');
+    expect(screen.getByRole('alert')).toHaveTextContent(ERROR_MESSAGES.unexpected);
+    const shown = screen.getAllByText(/./).map(({ props }) => props.children);
+    expect(shown.indexOf(ERROR_MESSAGES.unexpected)).toBe(shown.indexOf('Unpair') + 1);
   });
 
   it('refreshes when the partner has already unpaired', async () => {

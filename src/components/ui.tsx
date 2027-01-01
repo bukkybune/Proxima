@@ -222,17 +222,22 @@ export function Field({ label, ref, isSpaced = false, onFocus, onBlur, ...props 
   );
 }
 
-type AnnouncementProps = { message: string | null; style?: TextProps['style'] };
+type AnnouncementProps = {
+  message: string | null;
+  style?: TextProps['style'];
+  /** Where there is no gap of a page around it. */
+  isInRow?: boolean;
+};
 
 /** A message that appears after an action. Read out by TalkBack and VoiceOver. */
-export function Announcement({ message, style }: AnnouncementProps) {
+export function Announcement({ message, style, isInRow = false }: AnnouncementProps) {
   useEffect(() => {
     // Live regions only exist on Android.
     if (message && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
   }, [message]);
 
   return (
-    <View accessibilityLiveRegion="assertive" style={message ? null : styles.silent}>
+    <View accessibilityLiveRegion="assertive" style={message || isInRow ? null : styles.silent}>
       {message ? (
         <AppText accessibilityRole="alert" style={[styles.message, style]}>
           {message}

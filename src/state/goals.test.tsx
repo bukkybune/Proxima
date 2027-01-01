@@ -1,5 +1,5 @@
 import { Paths, type Directory } from 'expo-file-system';
-import { act, fireEvent, screen, testRouter } from 'expo-router/testing-library';
+import { act, cleanup, fireEvent, screen, testRouter } from 'expo-router/testing-library';
 import { AccessibilityInfo } from 'react-native';
 
 import {
@@ -43,6 +43,7 @@ import {
   startGoals,
 } from '@/test/goals-server';
 import { advance, press, pressAndConfirm, settle, type } from '@/test/helpers';
+import type { Todo } from '@/types/goals';
 import { ERROR_MESSAGES } from '@/types/pairing';
 
 jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
@@ -495,44 +496,170 @@ describe('"I did it" and proofs', () => {
 });
 
 describe('Home', () => {
+  const COOK = 'Cook at home';
+  const rent = todoOf('Pay rent', { state: 'waiting' });
+  /** What the server has once it was checked off. */
+  const check = (...others: Todo[]) =>
+    changeGoals({
+      theirs: sideOf(
+        goalOf('Save money', [todoOf(COOK, { state: 'done', checked_by: 'me' }), ...others])
+      ),
+    });
+  async function checkOff(...others: Todo[]) {
+    await open('/');
+    await advance(500);
+    check(...others);
+    await press(`Check off: ${COOK}`);
+  }
+  const isShown = () => screen.queryByText('You checked it off') !== null;
+  // Put back by hand: these are stand-ins already, and `mockRestore` would empty them.
+  const before = { ...AccessibilityInfo };
+  const phoneSays = (part: object) => void Object.assign(AccessibilityInfo, part);
+  afterEach(() => phoneSays(before));
+  const setStill = (value: boolean) =>
+    phoneSays({ isReduceMotionEnabled: async () => value });
+  const slip = () => screen.getByTestId('slip-away', { includeHiddenElements: true });
+
   it('has the one that waits and the week, and checks it off there', async () => {
     await open('/');
     expect(screen.getByLabelText("This week, You 1 of 3, Tolu 1 of 3")).toBeTruthy();
     expect(screen.queryByText('How are you?')).toBeNull();
-    changeGoals({ theirs: sideOf(goalOf('Save money', [])) });
-    await advance(500);
-    await press('Check off: Cook at home');
-    expect(screen.getByText('You checked it off')).toBeTruthy();
-    expect(screen.getByLabelText('Undo: Cook at home')).toBeTruthy();
+    await cleanup();
+    await checkOff();
+    expect(isShown()).toBe(true);
+    expect(screen.getByLabelText(`Undo: ${COOK}`)).toBeTruthy();
     await press('Goals');
     await press('Home');
-    expect(screen.queryByText('Cook at home')).toBeNull();
+    expect(screen.queryByText(COOK)).toBeNull();
     expect(screen.getByText('How are you?')).toBeTruthy();
   });
 
-  it('undoes it, and opens it', async () => {
+  it('lets it slip away by itself after five seconds', async () => {
+    setStill(false);
+    await checkOff();
+    await advance(4_800);
+    expect(isShown()).toBe(true);
+    expect(slip()).not.toHaveStyle({ pointerEvents: 'none' });
+    await advance(250);
+    expect(slip()).toHaveStyle({ pointerEvents: 'none' });
+    await press(`Undo: ${COOK}`);
+    expect(sent('move_todo')).toHaveLength(1);
+    await advance(400);
+    expect(isShown()).toBe(false);
+    expect(screen.getByText('How are you?')).toBeTruthy();
+  });
+
+  it('puts the next one that waits in its place', async () => {
+    await checkOff(rent);
+    await advance(5_100);
+    await advance(400);
+    expect(isShown()).toBe(false);
+    expect(screen.getByLabelText('Check off: Pay rent')).toBeTruthy();
+  });
+
+  it('only goes, without moving, when motion is reduced', async () => {
+    setStill(true);
+    await checkOff();
+    await advance(5_050);
+    expect(isShown()).toBe(false);
+  });
+
+  it.each([
+    ['a screen reader', true, 5_000, 20_000],
+    ['a longer time in the settings of Android', false, 30_000, 30_000],
+  ])('stays longer with %s', async (_name, isListening, wished, ms) => {
+    phoneSays({ isScreenReaderEnabled: async () => isListening });
+    phoneSays({ getRecommendedTimeoutMillis: async () => wished });
+    await checkOff();
+    await advance(ms - 200);
+    expect(isShown()).toBe(true);
+    await advance(600);
+    await advance(400);
+    expect(isShown()).toBe(false);
+  });
+
+  it('goes too when the phone never says what it is set to', async () => {
+    phoneSays({ isScreenReaderEnabled: () => new Promise(() => {}) });
+    await checkOff();
+    await advance(6_100);
+    await advance(400);
+    expect(isShown()).toBe(false);
+  });
+
+  it('counts from the answer, and shows the same one until then', async () => {
     await open('/');
     await advance(500);
-    await press('Check off: Cook at home');
-    await advance(500);
-    await press('Undo: Cook at home');
+    const answer = pending<RpcReply>();
+    server.replies.move_todo = [answer.promise];
+    await press(`Check off: ${COOK}`);
+    await advance(9_000);
+    expect(screen.getByLabelText(`Check off: ${COOK}`)).toBeDisabled();
+    check(rent);
+    await act(async () => answer.resolve(okGoals(server.now)));
+    await settle();
+    await advance(4_500);
+    expect(isShown()).toBe(true);
+    await advance(1_100);
+    await advance(400);
+    expect(isShown()).toBe(false);
+  });
+
+  it('undoes it in time, also when the answer is slow', async () => {
+    await checkOff();
+    await advance(4_500);
+    const answer = pending<RpcReply>();
+    server.replies.move_todo = [answer.promise];
+    await press(`Undo: ${COOK}`);
     expect(lastSent('move_todo')).toMatchObject({ p_action: 'undo' });
+    await advance(9_000);
+    expect(isShown()).toBe(true);
+    changeGoals({ theirs: sideOf(money()) });
+    await act(async () => answer.resolve(okGoals(server.now)));
+    await settle();
     expect(screen.getByText("Tolu says it's done")).toBeTruthy();
-    await press("Cook at home, Tolu says it's done");
+    await advance(10_000);
+    await press(`${COOK}, Tolu says it's done`);
     expect(screen).toHavePathname('/todo');
   });
 
-  it('says why when Undo is refused because the goal is full, and keeps the row', async () => {
-    await open('/');
-    changeGoals({ theirs: sideOf(goalOf('Save money', [])) });
-    await advance(500);
-    await press('Check off: Cook at home');
+  it('says why when Undo is refused because the goal is full, and keeps the row a little', async () => {
+    await checkOff();
     server.replies.move_todo = [refused('too_many_todos')];
-    await advance(500);
-    await press('Undo: Cook at home');
+    await advance(4_000);
+    await press(`Undo: ${COOK}`);
     expect(screen.getByText(ERROR_MESSAGES.too_many_todos)).toBeTruthy();
-    expect(screen.getByText('You checked it off')).toBeTruthy();
-    expect(screen.getByLabelText('Undo: Cook at home')).toBeTruthy();
+    await advance(4_500);
+    expect(screen.getByLabelText(`Undo: ${COOK}`)).toBeTruthy();
+    await advance(1_100);
+    await advance(400);
+    expect(isShown()).toBe(false);
+  });
+
+  it.each([
+    ['undone on another phone', todoOf(COOK, { state: 'waiting' })],
+    ['done again by someone else', todoOf(COOK, { state: 'done', checked_by: 'them' })],
+    ['removed', null],
+  ])('does not go on about one that was %s', async (_how, now) => {
+    phoneSays({ isScreenReaderEnabled: async () => true });
+    await checkOff();
+    changeGoals({ theirs: sideOf(goalOf('Save money', now ? [now] : [])) });
+    await advance(15_000);
+    expect(isShown()).toBe(false);
+  });
+
+  it('drops one that was checked off on another phone', async () => {
+    await open('/');
+    check();
+    await advance(15_000);
+    expect(screen.queryByText(COOK)).toBeNull();
+    expect(isShown()).toBe(false);
+  });
+
+  it('never gets lower when the next one comes, so that nothing above moves', async () => {
+    await checkOff();
+    const place = () => slip().parent!;
+    await fireEvent(place(), 'layout', { nativeEvent: { layout: { height: 86 } } });
+    expect(place()).toHaveStyle({ minHeight: 86 });
   });
 
   it('says why when checking off fails', async () => {

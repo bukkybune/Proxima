@@ -110,6 +110,30 @@ export function PopOnChange({
   );
 }
 
+export const SLIP_MS = 320;
+
+const SLIP: CSSAnimationProperties = {
+  animationName: {
+    '0%': { opacity: 1, transform: [{ translateX: 0 }] },
+    '100%': { opacity: 0, transform: [{ translateX: 36 }] },
+  },
+  animationDuration: `${SLIP_MS}ms`,
+  animationTimingFunction: 'ease-in',
+  animationFillMode: 'forwards',
+};
+
+/** Goes to the side and fades. Whoever leaves it there for `SLIP_MS` then takes it away. */
+export function SlipAway({ children, isLeaving }: { children: ReactNode; isLeaving: boolean }) {
+  const isStill = useIsStill();
+  return (
+    <Animated.View
+      testID="slip-away"
+      style={[isLeaving && styles.untouched, isLeaving && !isStill && SLIP]}>
+      {children}
+    </Animated.View>
+  );
+}
+
 /** Pops when `isOn` turns true. */
 export function PopWhen({ children, isOn }: { children: ReactNode; isOn: boolean }) {
   return (
