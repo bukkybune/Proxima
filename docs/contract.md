@@ -11,6 +11,7 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 - **[nudges.md](nudges.md):** nudges, notifications and the installed app.
 - **[widget.md](widget.md):** the home screen widget.
 - **[join.md](join.md):** email codes, deleting an account, the invite link, opening without internet.
+- **[more.md](more.md):** the question of the day, the days together, doodles in notes.
 
 **Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
 **Built (slice 2, live):** the approved look, using the app as a guest, moods, pictures, the bottom bar, settings, the encrypted session.
@@ -43,6 +44,8 @@ supabase/
   migrations/20261229000000_home_extras.sql          slice 7
   migrations/20261230000000_nudges.sql               slice 8
   migrations/20270101000000_join.sql                 slice 10
+  migrations/20270102000000_no_quiet_hours.sql      notifications at any hour
+  migrations/20270103000000_more.sql                 slice 11
   tests/auth-stub.sql, tests/storage-stub.sql        stand-ins for Supabase
   tests/db.ts                                        test helper: openDb, runAs, and one call per function
   tests/*.test.ts
@@ -266,6 +269,10 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `nudge_limit` | You just sent one. Try again in a bit. |
 | `phone_not_saved` | Couldn't turn on notifications. Try again. |
 | `password_needed` | Type your password again. |
+| `answer_too_long` | Use up to 80 characters. |
+| `question_over` | There is a new question now. |
+| `day_not_past` | Pick a day up to today. |
+| `doodle_invalid` | That doodle didn't work. Try a simpler one. |
 | `invalid_credentials` | Wrong email or password. |
 | `email_not_confirmed` | Confirm your email first, with the code we sent you. |
 | `email_taken` | That email already has an account. Sign in instead. |
@@ -287,7 +294,7 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `network` | Can't connect. Check your internet and try again. |
 | `unexpected` | Something went wrong. Please try again. |
 
-The first 32 come from the database. The app produces the rest:
+The first 36 come from the database. The app produces the rest:
 
 | Source | Becomes |
 | --- | --- |

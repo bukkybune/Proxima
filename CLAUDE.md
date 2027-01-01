@@ -1,7 +1,7 @@
 # Proxima
 
 Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Router, TypeScript strict, Supabase.
-`docs/contract.md`, `docs/moods-and-pictures.md`, `docs/goals.md`, `docs/memories.md`, `docs/notes.md`, `docs/home-extras.md`, `docs/nudges.md`, `docs/widget.md` and `docs/join.md` are the source of truth. If code and contract disagree, stop and raise it.
+`docs/contract.md`, `docs/moods-and-pictures.md`, `docs/goals.md`, `docs/memories.md`, `docs/notes.md`, `docs/home-extras.md`, `docs/nudges.md`, `docs/widget.md`, `docs/join.md` and `docs/more.md` are the source of truth. If code and contract disagree, stop and raise it.
 
 ## Commands
 - `npm install`
@@ -16,6 +16,8 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 - Only a person and their current partner may see a mood or picture. Never add a foreign key to `pair_id` on shared tables: see moods-and-pictures.md, section 1.
 - Who sees which to-do is decided only in `private.shown_todos`. A goal is private until its owner shows it to the current person.
 - Before a sealed note opens, the other person gets only its id and when it opens. That is decided only in `private.shown_notes`, by the database clock. The writer never learns that it was opened.
+- The other person's answer to a question comes only after one's own. That is decided only in `private.question_of`. Never change or delete a question that was asked.
+- A doodle is strokes of checked numbers, never SVG, and is checked again before it is drawn.
 - Location: rounded to 0.05 degrees on the phone before it is sent, asked for only after a tap, never in the background, never logged. The other person gets a rounded distance only, and never learns that someone stopped sharing. Do not make the squares smaller: see home-extras.md, section 1.
 - Never use when someone opened the app to tell the other person anything.
 - Notifications say a name and fixed words, never anything typed. Only `private.push_words` makes them. A phone's token never leaves the database except to Expo, and is never logged. See nudges.md.
@@ -29,7 +31,7 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 - `storage` and `auth` belong to Supabase. Migrations only add the bucket and its policies there.
 - Every table has RLS on and its grants to `anon` and `authenticated` revoked. A partner never sees an email.
 - Expected failures are returned as `{ ok: false, error }`, never raised: raising would roll back the wrong-code count.
-- Never edit a migration that has been run. Add a new one. Run on the live project: `20261222000000`, `20261223000000`, `20261224000000`, `20261225000000`, `20261226000000`, `20261227000000`, `20261228000000`, `20261229000000`, `20261230000000`, `20270101000000`.
+- Never edit a migration that has been run. Add a new one. Run on the live project: `20261222000000`, `20261223000000`, `20261224000000`, `20261225000000`, `20261226000000`, `20261227000000`, `20261228000000`, `20261229000000`, `20261230000000`, `20270101000000`, `20270102000000`.
 - Never say whether an email address has an account. Emails hold a code, never a link.
 - An invite link only fills in the code. "Enter a code" never opens by itself otherwise.
 - What is kept for opening without internet is encrypted, in the folder of that person's pictures. Nothing is sent because of an old status. See join.md, section 5.
