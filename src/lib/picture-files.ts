@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import { readJpegSize } from '@/lib/jpeg';
 import { isSafePicture } from '@/lib/pictures';
+import { isObject, isText, isTextOrNull } from '@/lib/rpc';
 import { supabase } from '@/lib/supabase';
 import {
   deleteFile,
@@ -11,6 +12,7 @@ import {
   type PictureBytes,
 } from '@/lib/temporary-files';
 import { MAX_PICTURE_BYTES, PICTURES_BUCKET } from '@/types/sharing';
+import type { WidgetState } from '@/types/widget';
 
 // Copies of pictures, at pictures/{user id}/{path}. A path's content never changes.
 
@@ -158,6 +160,62 @@ export function writePictureLog(userId: string, log: PictureLog) {
     file.writeSync(JSON.stringify(log));
   } catch {
     // Written again soon. Without it, pictures are only deleted earlier than they need to be.
+  }
+}
+
+/** `partner` is their name, which a screen reader says. */
+export type ShownWidget = WidgetState & { partner: string | null };
+
+const WIDGET = 'widget.json';
+
+function isShownWidget(value: unknown): value is ShownWidget {
+  if (!isObject(value)) return false;
+  const isPerson = (one: unknown) =>
+    isObject(one) && isTextOrNull(one.picture) && isTextOrNull(one.mood);
+  return (
+    isTextOrNull(value.paired_at) &&
+    isTextOrNull(value.partner) &&
+    isPerson(value.me) &&
+    (value.them === null || isPerson(value.them)) &&
+    (value.distance_km === null || typeof value.distance_km === 'number')
+  );
+}
+
+/** What the widget shows, and for whom. Null if that is not clear. */
+export function readWidget(): { userId: string; shown: ShownWidget } | null {
+  try {
+    if (!root().exists) return null;
+    const found = root().list().flatMap((folder) => {
+      const file = folder instanceof Directory ? new File(folder, WIDGET) : null;
+      return file?.exists ? [{ userId: folder.name, shown: JSON.parse(file.textSync()) as unknown }] : [];
+    });
+    const [{ userId, shown }, ...others] = found;
+    return others.length === 0 && isText(userId) && isShownWidget(shown) ? { userId, shown } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeWidget(userId: string, shown: ShownWidget) {
+  try {
+    const folder = folderOf(userId);
+    folder.create({ intermediates: true, idempotent: true });
+    const file = new File(folder, WIDGET);
+    file.create({ overwrite: true });
+    file.writeSync(JSON.stringify(shown));
+  } catch {
+    // Written again with the next change. Without it, the widget is only empty for longer.
+  }
+}
+
+export function deleteWidgets() {
+  try {
+    if (!root().exists) return;
+    for (const folder of root().list()) {
+      if (folder instanceof Directory) deleteFile(new File(folder, WIDGET).uri);
+    }
+  } catch {
+    // The folder goes with the session.
   }
 }
 

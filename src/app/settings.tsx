@@ -5,6 +5,7 @@ import { NotificationSwitch } from '@/components/notification-switch';
 import { FormPage } from '@/components/page';
 import { PaperWords } from '@/components/paper';
 import { AppText, Button, ErrorText } from '@/components/ui';
+import { WidgetButton } from '@/components/widget-button';
 import { formatDate } from '@/lib/dates';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSession } from '@/state/session';
@@ -43,6 +44,7 @@ export default function Settings() {
           <Button title="Countdown" onPress={() => router.navigate('/countdown')} />
         </>
       ) : null}
+      <WidgetButton />
       <ErrorText code={unpairing.error} />
       {pair ? <Button title="Unpair" disabled={unpairing.busy} onPress={askToUnpair} /> : null}
       <Button

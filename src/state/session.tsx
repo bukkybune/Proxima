@@ -15,6 +15,7 @@ import { inTime } from '@/lib/in-time';
 import { forgetSession } from '@/lib/secure-session';
 import { supabase } from '@/lib/supabase';
 import { tidyEmail } from '@/lib/text';
+import { clearWidget } from '@/lib/widget';
 import type { ErrorCode } from '@/types/pairing';
 
 export type SessionState =
@@ -53,6 +54,7 @@ type SessionValue = {
 
 const RETRY_MS = 5_000;
 const LEAVING_MS = 3_000;
+const CLEARING_MS = 1_000;
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -136,6 +138,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(
     async (reason?: ErrorCode) => {
+      // First of all, and without internet too: anyone can see the home screen.
+      await inTime(clearWidget(), CLEARING_MS).catch(() => {});
       // Without a session there is nothing left to ask the server.
       if (!reason && beforeLeaving.current) {
         await inTime(beforeLeaving.current(), LEAVING_MS).catch(() => {});

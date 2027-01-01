@@ -23,6 +23,7 @@ import { ReduceMotionProvider } from '@/state/reduce-motion';
 import { SessionProvider, useSession } from '@/state/session';
 import { SharingProvider, useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
+import { WidgetSync } from '@/state/widget';
 import type { ErrorCode } from '@/types/pairing';
 
 const LONGEST_SPLASH_MS = 5_000;
@@ -117,6 +118,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
         isWaiting={isWaiting || areGoalsWaiting}
         hasGoals={Boolean(goals && goals.mine.goals.length + goals.mine.loose.todos.length > 0)}
       />
+      <WidgetSync />
       {hasOpened || isLate ? <HideSplash /> : null}
     </>
   );
