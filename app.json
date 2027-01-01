@@ -14,6 +14,7 @@
     },
     "android": {
       "package": "com.bukkybune.proxima",
+      "googleServicesFile": "./google-services.json",
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.ACCESS_FINE_LOCATION",

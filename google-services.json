@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "978312794129",
+    "project_id": "proxima-ed2bf",
+    "storage_bucket": "proxima-ed2bf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:978312794129:android:aec5cdd0e7eca08edda1b0",
+        "android_client_info": {
+          "package_name": "com.bukkybune.proxima"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDNhAU2hI1wFYd3FW974HB9PvBPEq3dj-o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
