@@ -113,6 +113,16 @@ jest.mock('expo-notifications', () => {
   };
 });
 
+// An Android phone with no widget on its home screen. What is drawn is the JSX given to `renderWidget`.
+jest.mock('react-native-android-widget', () => ({
+  FlexWidget: 'FlexWidget',
+  SvgWidget: 'SvgWidget',
+  getWidgetInfo: jest.fn(async () => []),
+  requestWidgetUpdate: jest.fn(async () => {}),
+  requestPinWidget: jest.fn(async () => true),
+  registerWidgetTaskHandler: jest.fn(),
+}));
+
 jest.mock('expo-image-picker', () => {
   const picked = {
     canceled: false,

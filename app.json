@@ -66,6 +66,25 @@
           "color": "#9C5575",
           "defaultChannel": "news"
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Hearts",
+              "label": "Proxima",
+              "description": "You two, side by side",
+              "minWidth": "180dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000,
+              "previewImage": "./assets/widget-preview.png"
+            }
+          ]
+        }
       ]
     ],
     "experiments": {
