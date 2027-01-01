@@ -4,7 +4,7 @@ Second slice, live. **Its migration has been run: never edit it.** [memories.md]
 
 It builds on [contract.md](contract.md), which still covers accounts, pairing, errors, navigation, screens and polling. Types: `src/types/sharing.ts` and `src/types/emoji.ts`. If something here is wrong or missing, raise it with the architect.
 
-**Not here, with nothing fake in its place:** widget, changing a name.
+**Not here, with nothing fake in its place:** changing a name.
 
 ## 1. Data model
 

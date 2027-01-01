@@ -9,6 +9,7 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 - **[notes.md](notes.md):** notes, quotes and sealed notes.
 - **[home-extras.md](home-extras.md):** the distance, the countdown and "you're both up".
 - **[nudges.md](nudges.md):** nudges, notifications and the installed app.
+- **[widget.md](widget.md):** the home screen widget.
 
 **Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
 **Built (slice 2, live):** the approved look, using the app as a guest, moods, pictures, the bottom bar, settings, the encrypted session.

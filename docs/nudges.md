@@ -2,7 +2,7 @@
 
 It builds on [contract.md](contract.md), [notes.md](notes.md), [goals.md](goals.md) and [home-extras.md](home-extras.md). Types: `src/types/nudges.ts`. If something here is wrong or missing, raise it with the architect.
 
-**Not here, with no button or line in its place:** typed nudges, a list of old nudges, "seen" or "delivered", a notification for a mood, a weekly reminder, the widget, an iPhone build.
+**Not here, with no button or line in its place:** typed nudges, a list of old nudges, "seen" or "delivered", a notification for a mood, a weekly reminder, an iPhone build.
 
 ## 1. Nudges
 
@@ -138,9 +138,9 @@ Set up like all others. All return `PairingResult`, with the fresh status.
 
 **Settings:** one switch, "Notifications", only where they are available. Under it: "Nudges, notes, pictures and to-dos. Quiet from 10 PM to 8 AM." Refused for good: `notifications_not_allowed` and "Open settings".
 
-## 9. The widget comes next
+## 9. The widget
 
-`expo-widgets` draws on Android from SDK 58, needs a new build, and is drawn from what the app last gave it. So: keep the pair's status in one place, keep the two pictures as files on the phone (signed links die after 60 seconds), and clear both on sign-out and unpair. A silent message to `phones` could refresh it later. Nothing here stands in its way.
+In [widget.md](widget.md).
 
 ## 10. The build
 
