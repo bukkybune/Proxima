@@ -78,6 +78,10 @@ begin
   select case when user_a = v_me then user_b else user_a end into v_other
     from public.pairs where ended_at is null and v_me in (user_a, user_b);
   perform 1 from public.profiles where id in (v_me, v_other) order by id for no key update;
+  if not exists (select 1 from public.profiles where id = v_me) then
+    -- The same, if it was gone only once this call got its turn.
+    return jsonb_build_object('ok', true, 'data', jsonb_build_object('remove', '[]'::jsonb));
+  end if;
   if v_other is distinct from (select case when user_a = v_me then user_b else user_a end
       from public.pairs where ended_at is null and v_me in (user_a, user_b)) then
     return private.fail('changed');
