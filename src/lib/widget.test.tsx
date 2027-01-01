@@ -67,6 +67,18 @@ describe('the drawing', () => {
     expect(hasPicture(homeScreen.now, 'mine.jpg')).toBe(true);
   });
 
+  it('has the hearts as far apart as the distance says', async () => {
+    const theirs = () => Number(homeScreen.now.svg.match(/translate\(([\d.]+) 26\)/)![1]);
+    const at = async (distance_km: number | null) => {
+      await draw({ ...SHOWN, distance_km });
+      return theirs();
+    };
+    const [kiss, near, unknown, far] = [await at(0), await at(22), await at(null), await at(9_600)];
+    expect([kiss, near, unknown, far]).toEqual([...new Set([kiss, near, unknown, far])].sort((a, b) => a - b));
+    await draw({ ...SHOWN, paired_at: null, partner: null, them: null, distance_km: null });
+    expect(theirs()).toBe(far);
+  });
+
   it('keeps an emoji with several parts whole, and a strange one out of the drawing', async () => {
     await draw(withMood('👩🏽\u200d💻'));
     expect(homeScreen.now.svg).toContain('>👩🏽\u200d💻</text>');
@@ -91,7 +103,7 @@ describe('the drawing', () => {
         await draw({ ...SHOWN, distance_km: km });
         const letters = distanceWords(km).shown.replaceAll(' ', '').length;
         // Each is there twice: its white edge and itself.
-        expect(homeScreen.now.svg.match(/translate\([\d.]+ 0\)/g)).toHaveLength(2 * letters);
+        expect(homeScreen.now.svg.match(/translate\([\d.]+ 0\)"\/>/g)).toHaveLength(2 * letters);
       }
     }
     jest.mocked(getLocales).mockReturnValue([{ measurementSystem: 'us' }] as never);

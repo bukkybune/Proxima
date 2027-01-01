@@ -263,6 +263,10 @@ describe('/settings', () => {
     await open('/settings', paired());
     expect(screen.getByText('Ada and Tolu')).toBeTruthy();
     expect(screen.getByText(/^Paired since .*2026/)).toBeTruthy();
+    // The one that can't be taken back comes last, and nothing promises what is not there.
+    const names = screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
+    expect(names).toEqual(['Back', 'Distance', 'Countdown', 'Sign out', 'Unpair']);
+    expect(screen.queryByText(/delete/i)).toBeNull();
   });
 
   it('shows one name, and no unpair, when solo', async () => {
@@ -270,6 +274,7 @@ describe('/settings', () => {
     expect(screen.getByText('Ada')).toBeTruthy();
     expect(screen.queryByText('Unpair')).toBeNull();
     expect(screen.queryByText(/^Paired since/)).toBeNull();
+    expect(screen.queryByLabelText(/^(Distance|Countdown)$/)).toBeNull();
   });
 
   it('asks before it unpairs, then stays', async () => {

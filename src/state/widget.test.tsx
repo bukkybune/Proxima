@@ -1,5 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderRouter, screen } from 'expo-router/testing-library';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import * as Library from 'react-native-android-widget';
 
 import { findPicture, readWidget, savePicture, writeWidget } from '@/lib/picture-files';
@@ -305,37 +306,121 @@ describe('at launch', () => {
   });
 });
 
-describe('the button in Settings', () => {
-  const button = () => screen.queryByLabelText('Add the widget');
+/** What this person has seen on Home before. */
+const saveSeen = (opened: object) =>
+  AsyncStorage.setItem('proxima.home.v1.user-a', JSON.stringify({ opened, celebratedOn: null }));
+/** Android's own question, and back. */
+async function comeBack() {
+  await act(async () => emitAppState('background'));
+  await act(async () => emitAppState('active'));
+  await settle();
+}
+
+describe('the row in Settings', () => {
+  const row = () => screen.queryByLabelText('Widget');
 
   it('asks Android, and goes once the widget is there', async () => {
     homeScreen.widgets = [];
     await open('/settings');
-    await press('Add the widget');
+    expect(row()!.props.accessibilityValue).toEqual({ text: 'add' });
+    await press('Widget');
     expect(Library.requestPinWidget).toHaveBeenCalledWith({ widgetName: 'Hearts' });
     expect(screen.queryByText(BY_HAND)).toBeNull();
-    await act(async () => emitAppState('background'));
     homeScreen.widgets = [ROW];
-    await act(async () => emitAppState('active'));
-    await settle();
-    expect(button()).toBeNull();
+    await comeBack();
+    expect(row()).toBeNull();
   });
 
   it('says how to do it by hand where Android can not ask', async () => {
     homeScreen.widgets = [];
     jest.mocked(Library.requestPinWidget).mockResolvedValue(false);
     await open('/settings');
-    await press('Add the widget');
+    await press('Widget');
     expect(screen.getByText(BY_HAND)).toBeTruthy();
   });
 
-  it('is not there with a widget, or on an iPhone', async () => {
+  it('is there for someone solo, and not with a widget or on an iPhone', async () => {
     await open('/settings');
-    expect(button()).toBeNull();
+    expect(row()).toBeNull();
     await act(async () => screen.unmount());
     homeScreen.widgets = [];
+    status = unpaired();
+    await open('/settings');
+    expect(row()).not.toBeNull();
+    await act(async () => screen.unmount());
     jest.replaceProperty(Platform, 'OS', 'ios');
     await open('/settings');
-    expect(button()).toBeNull();
+    expect(row()).toBeNull();
+  });
+});
+
+describe('the whisper on Home', () => {
+  const whisper = () => screen.queryByLabelText('add widget?');
+  const OVER = { distance: true, countdown: true };
+
+  beforeEach(() => {
+    homeScreen.widgets = [];
+  });
+
+  it('comes after the other two', async () => {
+    await open();
+    expect(screen.getByLabelText('how far?')).toBeTruthy();
+    expect(whisper()).toBeNull();
+    await act(async () => screen.unmount());
+    await saveSeen({ distance: true, countdown: false });
+    await open();
+    expect(screen.getByLabelText('count the days?')).toBeTruthy();
+    expect(whisper()).toBeNull();
+    await act(async () => screen.unmount());
+    await saveSeen(OVER);
+    await open();
+    expect(whisper()).not.toBeNull();
+  });
+
+  it('asks Android, and is gone for good after the tap', async () => {
+    await saveSeen(OVER);
+    await open();
+    await press('add widget?');
+    expect(Library.requestPinWidget).toHaveBeenCalledTimes(1);
+    expect(screen).toHavePathname('/home');
+    expect(whisper()).toBeNull();
+    await act(async () => screen.unmount());
+    await open();
+    expect(whisper()).toBeNull();
+    // Settings still has it.
+    await press('Settings');
+    expect(screen.getByLabelText('Widget')).toBeTruthy();
+  });
+
+  it('says how to do it by hand where Android can not ask', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    jest.mocked(Library.requestPinWidget).mockResolvedValue(false);
+    await saveSeen(OVER);
+    await open();
+    await press('add widget?');
+    expect(alert).toHaveBeenCalledWith('Add widget', BY_HAND);
+  });
+
+  it('is gone for good once there was one, also if it is taken away', async () => {
+    await saveSeen(OVER);
+    await open();
+    homeScreen.widgets = [ROW];
+    await comeBack();
+    expect(whisper()).toBeNull();
+    homeScreen.widgets = [];
+    await comeBack();
+    expect(whisper()).toBeNull();
+  });
+
+  it('is nothing for someone solo, or on an iPhone', async () => {
+    await saveSeen(OVER);
+    status = unpaired();
+    await open();
+    expect(whisper()).toBeNull();
+    await act(async () => screen.unmount());
+    status = full();
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await open();
+    expect(whisper()).toBeNull();
   });
 });

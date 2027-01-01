@@ -52,6 +52,7 @@ const EMPTY: WidgetArt = {
   me: { jpeg: null, mood: null },
   them: { jpeg: null, mood: null },
   distance: null,
+  km: 'no pair',
 };
 const emptyDrawing = (): Drawing => ({ svg: widgetSvg(EMPTY), label: 'Proxima' });
 
@@ -107,6 +108,7 @@ async function drawingOf({ userId, shown }: Job): Promise<Drawing> {
     me: { jpeg: mine, mood: me.mood },
     them: them ? { jpeg: theirs, mood: them.mood } : { jpeg: null, mood: null, isDashed: true },
     distance: distance?.shown ?? null,
+    km: them ? (distance_km ?? 'unknown') : 'no pair',
   });
   const label = partner ? [`You and ${partner}`, distance?.said].filter(Boolean).join('. ') : 'Proxima';
   return { svg, label };

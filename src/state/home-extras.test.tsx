@@ -243,6 +243,21 @@ describe('on Home', () => {
     expect(has(/birthday/)).toBe(false);
   });
 
+  it.each([
+    ['nothing yet', {}, 'off', 'none'],
+    ['only this place', { has_place: true }, 'on', 'none'],
+    ['both', { has_place: true, distance_km: 22, countdown: till('the trip', '2027-01-05') }, '14 mi', '12 days'],
+    ['so close, today', { has_place: true, distance_km: 0, countdown: till('the trip', '2026-12-24') }, 'so close', 'today!'],
+    ['a day that is over', { countdown: till('the trip', '2026-12-20') }, 'off', 'none'],
+  ])('says in Settings how it is: %s', async (_name, now, distance, countdown) => {
+    serve(now);
+    await open('/settings');
+    const value = (label: string) => screen.getByLabelText(label).props.accessibilityValue.text;
+    expect([value('Distance'), value('Countdown')]).toEqual([distance, countdown]);
+    expect(screen.getByText(distance)).toBeTruthy();
+    expect(screen.queryByLabelText('Widget')).toBeNull();
+  });
+
   it('is in Settings while paired', async () => {
     await open('/settings');
     await press('Countdown');
