@@ -239,7 +239,7 @@ describe('/settings', () => {
     expect(screen.getByText(/^Paired since .*2026/)).toBeTruthy();
     // The ones that can't be taken back come last.
     const names = screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
-    expect(names).toEqual(['Back', 'Distance', 'Countdown', 'Sign out', 'Unpair', 'Delete my account']);
+    expect(names).toEqual(['Back', 'Distance', 'Countdown', 'Days together', 'Sign out', 'Unpair', 'Delete my account']);
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.queryByText(/quiet/i)).toBeNull();
   });
