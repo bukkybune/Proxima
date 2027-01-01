@@ -10,6 +10,7 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 - **[home-extras.md](home-extras.md):** the distance, the countdown and "you're both up".
 - **[nudges.md](nudges.md):** nudges, notifications and the installed app.
 - **[widget.md](widget.md):** the home screen widget.
+- **[join.md](join.md):** email codes, deleting an account, the invite link, opening without internet.
 
 **Built (slice 1, live):** sign up, sign in, sign out, create an invite code, enter a code, see both people, unpair.
 **Built (slice 2, live):** the approved look, using the app as a guest, moods, pictures, the bottom bar, settings, the encrypted session.
@@ -18,7 +19,7 @@ Source of truth. The backend and mobile builders work from this file, [moods-and
 **Built (slice 5, live):** Memories.
 **Built (slice 6, live):** Notes.
 **Now (slice 7):** the small things on Home.
-**Not yet:** password reset, changing a name, deleting an account, cancelling a code without replacing it, and everything listed as left out in moods-and-pictures.md.
+**Not yet:** changing a name or an email address, cancelling a code without replacing it, and everything listed as left out in moods-and-pictures.md.
 
 ## 1. Who owns which files
 
@@ -41,6 +42,7 @@ supabase/
   migrations/20261228000000_sealed_times.sql         slice 6. Already run: never edit it
   migrations/20261229000000_home_extras.sql          slice 7
   migrations/20261230000000_nudges.sql               slice 8
+  migrations/20270101000000_join.sql                 slice 10
   tests/auth-stub.sql, tests/storage-stub.sql        stand-ins for Supabase
   tests/db.ts                                        test helper: openDb, runAs, and one call per function
   tests/*.test.ts
@@ -263,8 +265,9 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `countdown_too_long` | Use up to 24 characters. |
 | `nudge_limit` | You just sent one. Try again in a bit. |
 | `phone_not_saved` | Couldn't turn on notifications. Try again. |
+| `password_needed` | Type your password again. |
 | `invalid_credentials` | Wrong email or password. |
-| `email_not_confirmed` | Confirm your email first. Open the link we sent you, then sign in. |
+| `email_not_confirmed` | Confirm your email first, with the code we sent you. |
 | `email_taken` | That email already has an account. Sign in instead. |
 | `email_invalid` | Enter a valid email address. |
 | `email_not_allowed` | We can't send email to that address. Use a different one. |
@@ -277,12 +280,14 @@ One transaction ends it for both people. If both tap at once, one gets success a
 | `location_unavailable` | Can't find where you are right now. Try again, or pick a city. |
 | `notifications_not_allowed` | Notifications are off in your phone's settings. |
 | `notifications_unavailable` | Notifications only work in the installed app. |
+| `email_code_wrong` | That code doesn't work. Check it, or get a new one. |
+| `password_wrong` | That's not your password. |
 | `update_database` | The app is newer than the database. Run the latest SQL file in Supabase. |
 | `not_ready` | Proxima is being updated. Try again in a little while. |
 | `network` | Can't connect. Check your internet and try again. |
 | `unexpected` | Something went wrong. Please try again. |
 
-The first 31 come from the database. The app produces the rest:
+The first 32 come from the database. The app produces the rest:
 
 | Source | Becomes |
 | --- | --- |
@@ -330,8 +335,8 @@ A guest starts on Sign in, with no way back from it: Android's Back closes the a
 | --- | --- | --- | --- |
 | Not configured | `isConfigured` is false | none | setup message |
 | Loading | fonts or saved session not read yet, or signed in with no status yet | none | the splash screen; "Loading" only after it is gone |
-| Load failed | the saved session could not be renewed, or the first status call failed | none | message, Try again, Sign out |
-| Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email` | `/sign-in`, on top of `/home` |
+| Load failed | the same as below, and nothing is kept on the phone: see join.md, section 5 | none | message, Try again, Sign out |
+| Guest | no session | everyone's, `/sign-up`, `/sign-in`, `/check-email`, `/forgot-password` | `/sign-in`, on top of `/home` |
 | Solo | session, `pair` is null | everyone's, `/settings`, the goal screens, `/memory`, `/pair`, `/enter-code` | `/home` |
 | Paired | session, `pair` is set | everyone's, `/settings`, the goal screens, `/memory`, `/write-note`, `/distance`, `/countdown`, `/picture/them` | `/home` |
 
@@ -371,7 +376,7 @@ The look is in moods-and-pictures.md, section 7. Disable a button while its requ
 | `/settings` | "Settings". Paired: both names, "Paired since {local date}", "Unpair", "Sign out". Solo: own name, "Sign out". Unpair first asks "Unpair from {partner}? This happens right away for both of you. You each keep what you made. To pair again, you'll need a new code." with "Cancel" and "Unpair". |
 | `/sign-up` | "Create an account". "Your name", "Email", "Password (at least 8 characters)", "Create account", links "I already have an account" and "I have a code". Reached from Invite, it first says "Create an account to invite someone." Tapping the last one shows "Create your account first, then enter the code." and remembers it. |
 | `/sign-in` | "Sign in". Email, password, "Sign in", link "Create an account". When the app starts or after a sign-out it has no back button, and a link "Continue as guest" to `/home`. Opened from Home, it has a back button and not that link. Takes an optional `email` param to prefill. Under the `email_not_confirmed` message, a "Send it again" button. |
-| `/check-email` | "Check your email". "We sent a link to {email}. Open it, then come back and sign in." Buttons "Sign in" (to `/sign-in` with the email) and "Send it again". After resending: "Sent." |
+| `/check-email`, `/forgot-password`, `/delete-account` | See join.md, sections 1 and 2. |
 | `/pair` | "Invite". With no code: "Create a code and send it to one person, or enter the code they sent you." and "Create a code". With one: "Send this code to one person.", the code as `XXXX-XXXX`, "Works until {local date and time}", "Share" (system share sheet, text: "Pair with me on Proxima, an app for two people to stay close. Create an account, tap Invite, then \"I have a code\", and enter XXXX-XXXX. It stops working in {n} hours." Hours left are worked out when sharing, rounded down; under one, "in less than an hour". An install link goes in once there is one), "Make a new code", which first asks "Make a new code? The old one will stop working." with "Cancel" and "Make new code". Show and announce "Your code is ready." after creating, and "Your code expired. Create a new one." when it runs out on screen. Always: "I have a code". Sign out is in settings now. |
 | `/enter-code` | "Enter a code". One field, "Pair", and back. No autocorrect; capitals on. Pasting a whole invite message works: use the `XXXX-XXXX` code found in it. |
 
@@ -383,7 +388,7 @@ Time ago: "just now" under a minute or in the future, "{n} min ago", "{n} hr ago
 
 - **Sign up:** trim the name and email, then `signUp({ email, password, options: { data: { display_name } } })`.
 - **Confirmation off:** `signUp` returns a session, and the user goes on as in the table above.
-- **Confirmation on:** there is no session. Go to `/check-email`. The link opens in a browser and confirms the account; the user returns and signs in. There is no deep link back in this slice. "Send it again" calls `resend({ type: 'signup', email })`.
+- **Confirmation on:** there is no session. Go to `/check-email`, where they type the code from the email. See join.md, section 1.
 - With confirmation on, signing up with an email that already has an account looks like a success. Supabase does this so nobody can test who has an account. Do not work around it.
 - **Sign out:** `signOut({ scope: 'local' })`, so it works offline and leaves other devices signed in. It **always ends the session on this phone**. If it returns an error or throws, also when secure storage throws, remove the saved session from AsyncStorage directly, drop it from memory. Every open screen closes down to Home, with `/sign-in` on top. The person must not be signed in again at the next launch.
 
@@ -453,5 +458,4 @@ Nothing here is built yet. It only explains why the data has this shape.
 - Anything shared gets a `pair_id` and the id of the person it belongs to. Follow `moods`: no foreign key on `pair_id`, or deleting an account can expose or delete the wrong things.
 - New tables, views and functions start closed: the first migration revokes default privileges. Views use `security_invoker`.
 - The app reaches shared data through functions that check `pair_members`, so access ends the moment a pair does.
-- Before deleting accounts from the app: also remove that person's stored files, which the database cannot do by itself. A link signed while they were paired keeps working until the file is gone, even after the account is.
 - Old `pairs` rows stay so later slices can decide what happens to shared memories after an unpair.

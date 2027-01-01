@@ -1,7 +1,7 @@
 # Proxima
 
 Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Router, TypeScript strict, Supabase.
-`docs/contract.md`, `docs/moods-and-pictures.md`, `docs/goals.md`, `docs/memories.md`, `docs/notes.md`, `docs/home-extras.md`, `docs/nudges.md` and `docs/widget.md` are the source of truth. If code and contract disagree, stop and raise it.
+`docs/contract.md`, `docs/moods-and-pictures.md`, `docs/goals.md`, `docs/memories.md`, `docs/notes.md`, `docs/home-extras.md`, `docs/nudges.md`, `docs/widget.md` and `docs/join.md` are the source of truth. If code and contract disagree, stop and raise it.
 
 ## Commands
 - `npm install`
@@ -21,7 +21,7 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 - Notifications say a name and fixed words, never anything typed. Only `private.push_words` makes them. A phone's token never leaves the database except to Expo, and is never logged. See nudges.md.
 - Nothing about sending notifications may undo or slow down what a person did.
 - The widget shows only what Home shows, and is emptied at the tap on "Sign out", before any request. Its code runs without screens or stores. See widget.md.
-- Never delete a row from `moods` or `pictures`: an older private one would become the newest and be shared. See memories.md, section 2.
+- Never delete a row from `moods` or `pictures`: an older private one would become the newest and be shared. See memories.md, section 2. Only `delete_account` does, all at once.
 - Every migration raises `private.database_level()`, and `NEEDED_DATABASE_LEVEL` in `src/types/pairing.ts` with it when the app relies on it.
 - The app on people's phones must keep working after a migration: add fields and functions, do not change or remove them.
 - The week turns over at Monday 12:00 UTC, in the database only.
@@ -30,6 +30,10 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 - Every table has RLS on and its grants to `anon` and `authenticated` revoked. A partner never sees an email.
 - Expected failures are returned as `{ ok: false, error }`, never raised: raising would roll back the wrong-code count.
 - Never edit a migration that has been run. Add a new one. Run on the live project: `20261222000000`, `20261223000000`, `20261224000000`, `20261225000000`, `20261226000000`, `20261227000000`, `20261228000000`, `20261229000000`, `20261230000000`.
+- Never say whether an email address has an account. Emails hold a code, never a link.
+- An invite link only fills in the code. "Enter a code" never opens by itself otherwise.
+- What is kept for opening without internet is encrypted, in the folder of that person's pictures. Nothing is sent because of an old status. See join.md, section 5.
+- `site/` is the public invite page: no scripts or fonts from elsewhere, and the code only after the #.
 - Error codes and messages live only in `src/types/pairing.ts`.
 - The look is approved: follow moods-and-pictures.md, section 7. No new colors, characters, scenery or patterns. Everything is still when reduce motion is on.
 - Nothing fake on screen: what is not built yet is left out or says it is not here yet.
