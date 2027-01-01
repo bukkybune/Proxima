@@ -26,7 +26,7 @@ const LOOK_AGAIN_MS = 30 * 60_000;
 
 export function HomeExtrasProvider({ children }: { children: ReactNode }) {
   const { session } = useSession();
-  const { status, isOld, store: pairingStore } = usePairingStatus();
+  const { status, isOld, isKept, store: pairingStore } = usePairingStatus();
   const { phase } = session;
   const userId = session.phase === 'signedIn' ? session.userId : null;
 
@@ -52,6 +52,13 @@ export function HomeExtrasProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (hasStatus) store.sync(pairedAt === null ? null : { pairedAt, hasPlace });
   }, [hasPlace, hasStatus, pairedAt, store]);
+
+  const last = isKept && status ? status.pair : null;
+  const lastPairedAt = last?.paired_at ?? null;
+  const hadPlace = last?.home.has_place ?? false;
+  useEffect(() => {
+    if (isKept) store.showKept(lastPairedAt === null ? null : { pairedAt: lastPairedAt, hasPlace: hadPlace });
+  }, [hadPlace, isKept, lastPairedAt, store]);
 
   const isOpen = useForeground();
   const { source } = useSyncExternalStore(store.subscribe, store.getSnapshot);

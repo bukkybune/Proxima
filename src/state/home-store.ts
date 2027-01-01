@@ -47,6 +47,8 @@ export class HomeStore {
   private lastSent: Square | null = null;
   /** Read from the phone before the first status said which pair this is. */
   private saved: SavedSource | null = null;
+  /** The pair is the one they saw last, and it may be over by now. */
+  private isKept = false;
 
   constructor(private userId: string | null) {}
 
@@ -72,8 +74,20 @@ export class HomeStore {
   sync(pair: Pair | null) {
     const isOther = this.pair !== undefined && this.pair?.pairedAt !== pair?.pairedAt;
     this.pair = pair;
+    this.isKept = false;
     // Without a place it was taken away, maybe on another phone, and this one must not bring it back.
     if (isOther || (this.snapshot.source && !pair?.hasPlace)) this.setSource(null);
+    this.adopt();
+  }
+
+  /**
+   * Without internet: what this phone does is shown, and can be stopped. Nothing is sent, and nothing
+   * is given up because of what was true the last time.
+   */
+  showKept(pair: Pair | null) {
+    if (this.pair !== undefined) return;
+    this.pair = pair;
+    this.isKept = true;
     this.adopt();
   }
 
@@ -111,6 +125,7 @@ export class HomeStore {
     const { choice } = this;
     const isWanted = () =>
       choice === this.choice &&
+      !this.isKept &&
       this.deciding === 0 &&
       this.snapshot.source?.from === 'phone' &&
       // Found too late: it waits for the next time.
@@ -146,6 +161,8 @@ export class HomeStore {
   private async decide(
     work: (choice: number) => Promise<ErrorCode | null>
   ): Promise<ErrorCode | null> {
+    // Nothing leaves the phone, so what it did before goes on.
+    if (this.isKept) return 'network';
     const choice = this.choose();
     const { source } = this.snapshot;
     if (source) this.save(NOWHERE);
@@ -206,9 +223,12 @@ export class HomeStore {
   private adopt() {
     const { saved, pair, userId } = this;
     if (!saved || pair === undefined) return;
-    this.saved = null;
     const isSame = saved.userId === userId && saved.pairedAt === pair?.pairedAt;
-    if (isSame && pair?.hasPlace) this.set({ source: saved.source });
+    const isTheirs = isSame && pair?.hasPlace === true;
+    // Whether to forget it, only a new status can say.
+    if (!isTheirs && this.isKept) return;
+    this.saved = null;
+    if (isTheirs) this.set({ source: saved.source });
     else writeSource(null);
   }
 

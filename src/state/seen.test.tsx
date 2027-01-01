@@ -7,7 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 import { act, cleanup, renderRouter, screen } from 'expo-router/testing-library';
 
 import { EMPTY_ENTRY, writeEntry } from '@/lib/guest-storage';
-import { writeSource } from '@/lib/home-storage';
+import { readSource, writeSource, type PlaceSource } from '@/lib/home-storage';
 import { writeChoice } from '@/lib/notification-storage';
 import { seal, secureSession } from '@/lib/secure-session';
 import {
@@ -106,7 +106,7 @@ const sent = () =>
   [supabase.rpc, goalsRpc, memoriesRpc, notesRpc].flatMap((rpc) => rpc.mock.calls.map(([name]) => name as string));
 
 /** Opens every tab with internet, so that all there is to keep is kept, and closes the app. */
-async function useOnce(status = ours()) {
+async function openOnce(status = ours()) {
   online(status);
   goalsRpc.mockResolvedValue(okGoals(goals({ mine: sideOf(goalOf('Move to Lagos', [todoOf('Pack')])), theirs: sideOf(goalOf('Run far', [])) })));
   memoriesRpc.mockResolvedValue(ok(memoriesPage([{ kind: 'mood', id: 'm1', at: '2027-01-07T10:00:00+00:00', mine: true, shared: true, emoji: '🌻', words: 'remember this' }])));
@@ -132,7 +132,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('what is kept', () => {
   it('is one locked file for each, with nothing of an envelope that was not opened', async () => {
-    await useOnce();
+    await openOnce();
     expect(names()).toEqual(ALL);
     const everything = (place: Directory): string[] =>
       place.list().flatMap((item) => {
@@ -187,7 +187,7 @@ describe('what is kept', () => {
   });
 
   it('goes at once when they sign out, also what was about to be written', async () => {
-    await useOnce();
+    await openOnce();
     online();
     await open();
     online(ours({ paired_at: '2027-01-08T11:00:00+00:00' }));
@@ -200,7 +200,7 @@ describe('what is kept', () => {
   });
 
   it('goes when they sign out without internet, and is not there for the next person', async () => {
-    await useOnce();
+    await openOnce();
     offline();
     await open();
     expect(screen.getAllByText('Tolu')[0]).toBeTruthy();
@@ -221,7 +221,7 @@ describe('what is kept', () => {
   it.each([['unpaired', unpaired()], ['with someone else', ours({ paired_at: '2027-01-08T11:00:00+00:00', partner: { display_name: 'Zoe', mood: null, picture: null } })]])(
     'is only about now once they turn out to be %s',
     async (_, status) => {
-      await useOnce();
+      await openOnce();
       offline();
       await open();
       expect(screen.getAllByText('Tolu')[0]).toBeTruthy();
@@ -243,7 +243,7 @@ describe('what is kept', () => {
   );
 
   it('goes when the pair ended while the app was closed', async () => {
-    await useOnce();
+    await openOnce();
     online(unpaired());
     await open();
     await settle();
@@ -256,7 +256,7 @@ describe('what is kept', () => {
 
 describe('opening without internet', () => {
   it.each([['a good session', () => {}], ['one that is over', () => expired()]])('shows the last of everything, with %s', async (_, make) => {
-    await useOnce();
+    await openOnce();
     offline();
     make();
     await open();
@@ -275,7 +275,7 @@ describe('opening without internet', () => {
     const status = ours();
     status.me.picture = picture('mine.jpg');
     status.pair!.partner.picture = picture('theirs.jpg');
-    await useOnce(status);
+    await openOnce(status);
     new File(folder(), 'theirs.jpg').delete();
     offline();
     await open();
@@ -284,7 +284,7 @@ describe('opening without internet', () => {
   });
 
   it('says the day when it is older', async () => {
-    await useOnce();
+    await openOnce();
     offline();
     jest.setSystemTime(NOW + 3 * 86_400_000);
     await open();
@@ -313,7 +313,7 @@ describe('opening without internet', () => {
     // The phone is in another zone now.
     const home = { ...ours().pair!.home, time_zone: 'Pacific/Fiji', has_place: true };
     const status = ours({ nudges: { sent: { thinking: null, did_it: null }, got }, home });
-    await useOnce(status);
+    await openOnce(status);
     writeChoice(ME, { isOn: true, hasAnswered: true });
     writeSource({ userId: ME, pairedAt: status.pair!.paired_at, source: { from: 'phone' } });
     const mood = { clientId: 'c1', emoji: '🌙', words: null, setAt: '2027-01-08T12:00:00Z' };
@@ -335,8 +335,87 @@ describe('opening without internet', () => {
     expect(waited.filter((name) => !sent().includes(name))).toEqual([]);
   });
 
+  describe('someone who shares where they are', () => {
+    const SHARING = 'Using your location while the app is open.';
+    const status = ours({ home: { ...ours().pair!.home, has_place: true } });
+    const shareAndClose = async (source: PlaceSource = { from: 'phone' }) => {
+      jest.mocked(Location.getForegroundPermissionsAsync).mockResolvedValue({ granted: true, canAskAgain: true, status: 'granted' } as never);
+      await openOnce(status);
+      writeSource({ userId: ME, pairedAt: status.pair!.paired_at, source });
+      offline();
+    };
+    const savedSource = async () => (await readSource())?.source;
+
+    it('sees it, and can stop it at once, for good', async () => {
+      await shareAndClose();
+      await open('/distance');
+      expect(screen.getByText(SHARING)).toBeTruthy();
+      await press('Stop sharing');
+      expect(screen.getByText('Using your last place.')).toBeTruthy();
+      expect(screen.queryByText(ERROR_MESSAGES.network)).toBeNull();
+      expect(await savedSource()).toEqual({ from: 'nothing' });
+      online(status);
+      await advance(15_000);
+      await advance(31 * 60_000);
+      expect(screen.queryByText('Stop sharing')).toBeNull();
+      await close();
+      await open('/distance');
+      await advance(5_000);
+      expect(screen.getByText('Using your last place.')).toBeTruthy();
+      expect(sent()).not.toContain('save_place');
+    });
+
+    it('still has it stopped when the app is closed before there is internet', async () => {
+      await shareAndClose();
+      await open('/distance');
+      await press('Stop sharing');
+      await close();
+      online(status);
+      await open('/distance');
+      await advance(5_000);
+      expect(screen.getByText('Using your last place.')).toBeTruthy();
+      expect(sent()).not.toContain('save_place');
+    });
+
+    it('goes on with it once online, and not before, if they do not', async () => {
+      await shareAndClose();
+      await open('/distance');
+      await press('Use my location').catch(() => {});
+      await type('pick a city', 'Lagos');
+      await settle();
+      await advance(60_000);
+      expect(sent()).not.toContain('save_place');
+      expect(screen.getByText(SHARING)).toBeTruthy();
+      online(status);
+      await advance(15_000);
+      await settle();
+      expect(sent()).toContain('save_place');
+    });
+
+    it('sees a city too, and another choice changes nothing', async () => {
+      await shareAndClose({ from: 'city', name: 'Nashville, TN' });
+      await open('/distance');
+      expect(screen.getByText('Using Nashville, TN.')).toBeTruthy();
+      await press('Use my location');
+      expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
+      expect(screen.getByText('Using Nashville, TN.')).toBeTruthy();
+      expect(await savedSource()).toEqual({ from: 'city', name: 'Nashville, TN' });
+    });
+
+    it.each([['the pair is over', unpaired()], ['the place was taken away', ours()]])('has it forgotten once it turns out that %s', async (_, now) => {
+      await shareAndClose();
+      await open();
+      expect(await savedSource()).toEqual({ from: 'phone' });
+      online(now);
+      await advance(15_000);
+      await settle();
+      expect(await savedSource()).toBeUndefined();
+      expect(sent()).not.toContain('save_place');
+    });
+  });
+
   it('a tap that needs internet says so, and changes nothing', async () => {
-    await useOnce();
+    await openOnce();
     offline();
     await open();
     await press('Sleepy');
@@ -351,7 +430,7 @@ describe('opening without internet', () => {
   });
 
   it('comes back by itself, and when the app comes to the front', async () => {
-    await useOnce();
+    await openOnce();
     offline();
     await open('/notes');
     expect(sent()).toEqual(['get_my_status']);
@@ -366,7 +445,7 @@ describe('opening without internet', () => {
   });
 
   it('goes on once the session is renewed', async () => {
-    await useOnce();
+    await openOnce();
     offline();
     expired();
     await open();
@@ -380,7 +459,7 @@ describe('opening without internet', () => {
   });
 
   it('ends on Sign in, saying why, if they were signed out meanwhile', async () => {
-    await useOnce();
+    await openOnce();
     offline();
     expired();
     await open();
@@ -396,7 +475,7 @@ describe('opening without internet', () => {
 
 describe('with slow or no answers', () => {
   it('shows nothing old for three seconds, then the last', async () => {
-    await useOnce();
+    await openOnce();
     const answer = pending<RpcReply>();
     supabase.rpc.mockReturnValue(answer.promise);
     await open();
@@ -413,7 +492,7 @@ describe('with slow or no answers', () => {
   });
 
   it('three seconds in all when the session itself is slow', async () => {
-    await useOnce();
+    await openOnce();
     offline();
     expired(25_000);
     await open();
@@ -426,7 +505,7 @@ describe('with slow or no answers', () => {
   });
 
   it('never flashes what is old with internet', async () => {
-    await useOnce();
+    await openOnce();
     const answer = pending<RpcReply>();
     supabase.rpc.mockReturnValue(answer.promise);
     await open();
@@ -439,7 +518,7 @@ describe('with slow or no answers', () => {
   });
 
   it('an error that is not about the internet shows what it did before', async () => {
-    await useOnce();
+    await openOnce();
     supabase.rpc.mockResolvedValue(failed(500));
     await open();
     await advance(5_000);
@@ -448,7 +527,7 @@ describe('with slow or no answers', () => {
   });
 
   it('a refused sign-in shows nothing old', async () => {
-    await useOnce();
+    await openOnce();
     supabase.rpc.mockResolvedValue(refused('not_signed_in'));
     await open();
     await advance(5_000);
@@ -503,7 +582,7 @@ describe('a file that is odd counts as nothing', () => {
       new File(folder(), 'seen-status').writeSync(`v1.${await sealed.combined('base64')}`);
     }],
   ])('%s', async (_, spoil) => {
-    await useOnce();
+    await openOnce();
     await spoil();
     offline();
     await open();
