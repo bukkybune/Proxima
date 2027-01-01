@@ -3,12 +3,12 @@ import { freshClient } from '@/lib/supabase';
 import type { DeleteAccountResult } from '@/types/join';
 import { ERROR_MESSAGES, type ErrorCode } from '@/types/pairing';
 
-// The server soon tells the rest of the app that it knows nobody by that name, and Sign in would ask
-// them to sign in again.
-let hasDeleted = false;
-export const wasDeleting = () => hasDeleted;
+// True from the call that can be the last. The server soon tells the rest of the app that it knows
+// nobody by that name, and Sign in would ask them to sign in again.
+let mayBeGone = false;
+export const wasDeleting = () => mayBeGone;
 export const forgetDeleting = () => {
-  hasDeleted = false;
+  mayBeGone = false;
 };
 
 /** Another change came in between. The next try works. */
@@ -25,7 +25,7 @@ export function startDeleting(email: string) {
   let typed = '';
 
   /** The database wants the password itself, typed a moment ago. */
-  async function typePassword(password: string): Promise<ErrorCode | 'gone' | null> {
+  async function typePassword(password: string): Promise<ErrorCode | null> {
     const next = freshClient();
     const error: unknown = await next.auth.signInWithPassword({ email, password }).then(
       (reply) => reply.error,
@@ -37,9 +37,7 @@ export function startDeleting(email: string) {
       return null;
     }
     const code = authErrorCode(error);
-    if (code !== 'invalid_credentials') return code;
-    // It was right before, and then the last answer was lost.
-    return hasDeleted && client && typed === password ? 'gone' : 'password_wrong';
+    return code === 'invalid_credentials' ? 'password_wrong' : code;
   }
 
   return async (password: string): Promise<ErrorCode | null> => {
@@ -47,17 +45,20 @@ export function startDeleting(email: string) {
     let isJustTyped = false;
     if (!client || typed !== password) {
       const failure = await typePassword(password);
-      if (failure) return failure === 'gone' ? null : failure;
+      if (failure) return failure;
       isJustTyped = true;
     }
     let last = '';
     let changes = 0;
     for (;;) {
+      mayBeGone = true;
+      // With the same sign-in it also answers once the account is gone, when that answer was lost.
       const reply = await askToDelete(client!);
+      // Only the empty list says that all of it is gone.
+      if (reply.ok && reply.data.remove.length === 0) return null;
+      mayBeGone = !reply.ok && reply.error === 'network';
       if (reply.ok) {
-        hasDeleted = true;
         const files = reply.data.remove;
-        if (files.length === 0) return null;
         const list = [...files].sort().join();
         // Nothing of it went, so it never ends.
         if (list === last) return 'unexpected';
@@ -69,7 +70,7 @@ export function startDeleting(email: string) {
       } else if (!isJustTyped && ['password_needed', 'not_signed_in'].includes(reply.error)) {
         // Typed too long ago, on a page that stayed open.
         const failure = await typePassword(password);
-        if (failure) return failure === 'gone' ? null : failure;
+        if (failure) return failure;
         isJustTyped = true;
       } else {
         return reply.error;

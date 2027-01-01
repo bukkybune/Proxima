@@ -33,14 +33,10 @@ export function inviteMessage(code: string, msLeft: number): string {
 const INVITE_LINK = /(?:^|\/)enter-code\/?\?(.*)$/i;
 const ONLY_CODE = /^[2-9FHKLMRWXY]{8}$/;
 
-/**
- * What a link that opened the app says: undefined when it is no invite, null when it is one without a
- * code that could be right. Anyone can make such a link.
- */
-export function codeInLink(url: string): string | null | undefined {
-  const query = INVITE_LINK.exec(url)?.[1].split('#')[0];
-  const value = query && /(?:^|&)code=([^&]*)/i.exec(query)?.[1];
-  if (value === undefined || value === '') return query === undefined ? undefined : null;
+/** The code in an invite link that opened the app. Null when there is none that could be right. */
+export function codeInLink(url: string): string | null {
+  const query = INVITE_LINK.exec(url)?.[1].split('#')[0] ?? '';
+  const value = /(?:^|&)code=([^&]*)/i.exec(query)?.[1] ?? '';
   const code = value.replace(/-|%2d/gi, '').toUpperCase();
   return ONLY_CODE.test(code) ? code : null;
 }

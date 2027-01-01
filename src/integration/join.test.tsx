@@ -107,6 +107,26 @@ it('locks out whoever signed up with the address before', async () => {
   expect(screen).toHavePathname('/home');
 }, LONG);
 
+it('asks for a password when the one from Sign up is not at hand', async () => {
+  server.confirmEmail = true;
+  const stranger = otherPhone();
+  await stranger.signUp('Stranger', 'ada5@example.com');
+  await openApp('/check-email?email=ada5@example.com');
+  await typeCode(lastCode('confirm', 'ada5@example.com'));
+  expect(screen).toHavePathname('/check-email');
+  await type('Password (at least 8 characters)', 'my own password');
+  server.online = false;
+  await press('Save');
+  expect(screen).toHavePathname('/check-email');
+  server.online = true;
+  await press('Save');
+  expect(screen).toHavePathname('/home');
+  await press('Settings');
+  await press('Sign out');
+  await signIn('ada5@example.com');
+  expect(screen.getByText(ERROR_MESSAGES.invalid_credentials)).toBeTruthy();
+}, LONG);
+
 it('answers the same for an address with and without an account', async () => {
   const tolu = otherPhone();
   await tolu.signUp('Tolu', 'tolu3@example.com');

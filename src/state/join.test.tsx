@@ -61,45 +61,94 @@ describe('/check-email', () => {
     expect(screen).toHavePathname('/check-email');
   }
 
-  it.each(['123456', ' 1234 5678 ', '1234567890'])('takes %j, and then sets the password', async (code) => {
-    await openIt();
-    expect(
-      screen.getByText(`We sent a code to ${email}. It can take a minute. Look in spam too.`)
-    ).toBeTruthy();
+  const confirm = async (code = '123456') => {
     await type('Code', code);
     await press('Confirm');
-    expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({
+  };
+  const PICK = 'Password (at least 8 characters)';
+
+  it.each(['123456', ' 1234 5678 ', '1234567890'])('takes %j, saves the password, and signs in', async (code) => {
+    await openIt();
+    expect(
+      screen.getByText(`A code should be on its way to ${email}. It can take a minute. Look in spam too.`)
+    ).toBeTruthy();
+    await confirm(code);
+    expect(fresh.auth.verifyOtp).toHaveBeenCalledWith({
       email,
       token: code.replaceAll(' ', ''),
       type: 'email',
     });
-    expect(supabase.auth.updateUser).toHaveBeenCalledWith({ password: PASSWORD });
+    expect(fresh.auth.updateUser).toHaveBeenCalledWith({ password: PASSWORD });
+    expect(supabase.auth.signInWithPassword).toHaveBeenCalledWith({ email, password: PASSWORD });
+    expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
     expect(screen).toHavePathname('/home');
   });
 
   it.each(['', '12345', '12345678901', 'abcdefgh'])('asks nobody about %j', async (code) => {
     await openIt();
-    await type('Code', code);
-    await press('Confirm');
+    await confirm(code);
     expect(screen.getByText(ERROR_MESSAGES.email_code_wrong)).toBeTruthy();
-    expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
+    expect(fresh.auth.verifyOtp).not.toHaveBeenCalled();
   });
 
-  it('goes on when the password could not be set', async () => {
+  it('lets nobody in until the password is saved', async () => {
     await openIt();
-    supabase.auth.updateUser.mockRejectedValue(new Error('offline'));
-    await type('Code', '123456');
-    await press('Confirm');
+    fresh.auth.updateUser.mockResolvedValueOnce(offline).mockRejectedValueOnce(new Error('boom'));
+    await confirm();
+    expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
+    expect(screen.getByText('That code worked. Your password is not saved yet.')).toBeTruthy();
+    await press('Save');
+    expect(screen).toHavePathname('/check-email');
+    expect(supabase.auth.signInWithPassword).not.toHaveBeenCalled();
+    await press('Save');
+    expect(fresh.auth.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(fresh.auth.updateUser).toHaveBeenCalledTimes(3);
+    expect(screen).toHavePathname('/home');
+  });
+
+  it('asks for another password when the server refuses this one', async () => {
+    await openIt();
+    fresh.auth.updateUser.mockResolvedValueOnce(refusal('weak_password', 422));
+    await confirm();
+    expect(screen.getByText(ERROR_MESSAGES.weak_password)).toBeTruthy();
+    await type(PICK, 'a better one');
+    await press('Save');
+    expect(supabase.auth.signInWithPassword).toHaveBeenCalledWith({ email, password: 'a better one' });
+    expect(screen).toHavePathname('/home');
+  });
+
+  it('asks for a password when there is none at hand', async () => {
+    await open(`/check-email?email=${email}`);
+    await confirm();
+    expect(screen.getByText('That code worked. Now pick a password.')).toBeTruthy();
+    expect(fresh.auth.updateUser).not.toHaveBeenCalled();
+    await press('Save');
+    expect(screen.getByText(ERROR_MESSAGES.weak_password)).toBeTruthy();
+    expect(screen).toHavePathname('/check-email');
+    await type(PICK, 'my own password');
+    await press('Save');
+    expect(fresh.auth.updateUser).toHaveBeenCalledWith({ password: 'my own password' });
+    expect(screen).toHavePathname('/home');
+  });
+
+  it('has the password of someone who came from Sign in', async () => {
+    await open();
+    supabase.auth.signInWithPassword.mockResolvedValueOnce(refusal('email_not_confirmed'));
+    await type('Email', email);
+    await type('Password', PASSWORD);
+    await press('Sign in');
+    fresh.auth.updateUser.mockResolvedValueOnce(refusal('same_password', 422));
+    await confirm();
+    expect(fresh.auth.updateUser).toHaveBeenCalledWith({ password: PASSWORD });
     expect(screen).toHavePathname('/home');
   });
 
   it('gets in with the password after the answer to a good code was lost', async () => {
     await openIt();
-    supabase.auth.verifyOtp.mockResolvedValue(offline);
-    await type('Code', '123456');
-    await press('Confirm');
+    fresh.auth.verifyOtp.mockResolvedValue(offline);
+    await confirm();
     expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
-    supabase.auth.verifyOtp.mockResolvedValue(refusal('otp_expired', 403));
+    fresh.auth.verifyOtp.mockResolvedValue(refusal('otp_expired', 403));
     await press('Confirm');
     expect(supabase.auth.signInWithPassword).toHaveBeenCalledWith({ email, password: PASSWORD });
     expect(screen).toHavePathname('/home');
@@ -107,11 +156,43 @@ describe('/check-email', () => {
 
   it('does not try the password after a wrong code', async () => {
     await openIt();
-    supabase.auth.verifyOtp.mockResolvedValue(refusal('otp_expired', 403));
-    await type('Code', '123456');
-    await press('Confirm');
+    fresh.auth.verifyOtp.mockResolvedValue(refusal('otp_expired', 403));
+    await confirm();
     expect(screen.getByText(ERROR_MESSAGES.email_code_wrong)).toBeTruthy();
     expect(supabase.auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  // Only a new address is sent an email, so only that could fail.
+  it.each([
+    ['over_email_send_rate_limit', 429],
+    ['email_address_not_authorized', 400],
+    ['unexpected_failure', 500],
+    ['request_timeout', 504],
+  ])('looks the same after %s, and "Send it again" signs up again', async (code, status) => {
+    supabase.auth.signUp.mockResolvedValueOnce({
+      data: { session: null },
+      error: { status, code },
+    });
+    await openIt();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/too many emails went out: try again in an hour/)).toBeTruthy();
+    await advance(60_000);
+    await press('Send it again');
+    expect(supabase.auth.signUp).toHaveBeenCalledTimes(2);
+    expect(supabase.auth.signUp.mock.calls[1]).toEqual(supabase.auth.signUp.mock.calls[0]);
+    expect(supabase.auth.resend).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ status: 503 }, 'unexpected'],
+    [{ status: 0 }, 'network'],
+    [{ status: 429, code: 'over_request_rate_limit' }, 'rate_limited'],
+  ] as const)('stays on Sign up for %j, which every address gets', async (error, message) => {
+    await open('/sign-up');
+    supabase.auth.signUp.mockResolvedValueOnce({ data: { session: null }, error });
+    await signUp();
+    expect(screen).toHavePathname('/sign-up');
+    expect(screen.getByText(ERROR_MESSAGES[message])).toBeTruthy();
   });
 
   it('keeps what was typed for "Wrong address?"', async () => {
@@ -122,7 +203,7 @@ describe('/check-email', () => {
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(email);
     await type('Email', `new-${email}`);
     await press('Create account');
-    expect(screen.getByText(new RegExp(`We sent a code to new-${email}`))).toBeTruthy();
+    expect(screen.getByText(new RegExp(`on its way to new-${email}`))).toBeTruthy();
   });
 
   it('leads to Sign in with the address', async () => {
@@ -130,14 +211,6 @@ describe('/check-email', () => {
     await press('Try signing in');
     expect(screen).toHavePathname('/sign-in');
     expect(screen.getByLabelText('Email')).toHaveDisplayValue(email);
-  });
-
-  it('opens also when that address already waits for a code', async () => {
-    supabase.auth.signUp.mockResolvedValue({
-      ...refusal('over_email_send_rate_limit', 429),
-      data: { session: null },
-    });
-    await openIt();
   });
 
   it('sends again after a minute, also after leaving and coming back', async () => {
@@ -159,7 +232,7 @@ describe('/check-email', () => {
     expect(screen.getByLabelText('Send it again in 39 s')).toBeDisabled();
     await advance(39_000);
     await press('Send it again');
-    expect(supabase.auth.resend).toHaveBeenCalledTimes(1);
+    expect(supabase.auth.signUp).toHaveBeenCalledTimes(2);
     expect(screen.getByLabelText('Send it again in 60 s')).toBeDisabled();
   });
 });
@@ -366,16 +439,31 @@ describe('/delete-account', () => {
     expect(screen).toHavePathname('/sign-in');
   });
 
-  it('knows that the account is gone when the last answer was lost', async () => {
+  it('asks the same sign-in again when the last answer was lost', async () => {
     await openIt();
     fresh.rpc.mockResolvedValueOnce(remove('a')).mockResolvedValueOnce(failed(0));
     await submit();
     expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
-    fresh.rpc.mockResolvedValueOnce(failed(401));
-    fresh.auth.signInWithPassword.mockResolvedValue(refusal('invalid_credentials'));
     await submit();
+    expect(fresh.auth.signInWithPassword).toHaveBeenCalledTimes(1);
     expect(screen).toHavePathname('/sign-in');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('never says deleted with files left, when the password was changed elsewhere', async () => {
+    await openIt();
+    fresh.rpc.mockResolvedValueOnce(remove('a'));
+    bucket.remove.mockResolvedValueOnce({ data: null, error: { status: 500 } });
+    await submit();
+    fresh.rpc.mockResolvedValueOnce(refused('password_needed'));
+    fresh.auth.signInWithPassword.mockResolvedValue(refusal('invalid_credentials'));
+    await submit();
+    expect(screen.getByText(ERROR_MESSAGES.password_wrong)).toBeTruthy();
+    expect(screen).toHavePathname('/delete-account');
+    // And Sign in says why, because there is still an account.
+    supabase.rpc.mockResolvedValue(refused('not_signed_in'));
+    await advance(16_000);
+    expect(screen.getByText(ERROR_MESSAGES.not_signed_in)).toBeTruthy();
   });
 
   it('does not ask them to sign in again when the app notices first', async () => {
@@ -437,8 +525,30 @@ describe('an invite link', () => {
     await settle();
   });
 
-  it('closes nothing, and lets other links through', async () => {
-    expect(redirectSystemPath({ path: 'proxima://home', initial: false })).toBe('proxima://home');
+  it.each([
+    'proxima://check-email?email=victim%40example.com',
+    'proxima://forgot-password?email=a@b.c',
+    'proxima://delete-account',
+    'proxima://enter-code',
+    'proxima:///settings',
+    'https://example.com/home',
+    'exp://192.168.0.2:8081/--/check-email?email=a@b.c',
+  ])('opens nothing but the app for %s', (path) => {
+    expect(redirectSystemPath({ path, initial: true })).toBe('/');
+    expect(redirectSystemPath({ path, initial: false })).toBe('');
+  });
+
+  it('opens nothing by a bare path on a phone', () => {
+    const dev = globalThis as unknown as { __DEV__: boolean };
+    dev.__DEV__ = false;
+    try {
+      expect(redirectSystemPath({ path: '/check-email?email=a@b.c', initial: true })).toBe('/');
+    } finally {
+      dev.__DEV__ = true;
+    }
+  });
+
+  it('closes nothing that is open', async () => {
     await open('/', unpaired());
     expect(await tap('proxima://enter-code?code=nonsense')).toBe('');
     expect(await tap('proxima://enter-code?code=nonsense', true)).toBe('/');
@@ -518,6 +628,7 @@ describe('an invite link', () => {
     expect(screen.getByText('Your code is kept. Sign in, or create an account.')).toBeTruthy();
     supabase.auth.signInWithPassword.mockResolvedValueOnce(refusal('email_not_confirmed'));
     await type('Email', email);
+    await type('Password', PASSWORD);
     await press('Sign in');
     await type('Code', '123456');
     await press('Confirm');

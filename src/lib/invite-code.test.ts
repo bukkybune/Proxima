@@ -47,10 +47,10 @@ it.each([
   ['proxima://enter-code?code=%E0%A4%A', null],
   ['proxima://enter-code?code=../settings', null],
   ['proxima://enter-code?name=K7M42RXH', null],
-  ['proxima://enter-code', undefined],
-  ['proxima://', undefined],
-  ['proxima://home?code=K7M42RXH', undefined],
-  ['proxima://not-enter-code?code=K7M42RXH', undefined],
+  ['proxima://enter-code', null],
+  ['proxima://', null],
+  ['proxima://home?code=K7M42RXH', null],
+  ['proxima://not-enter-code?code=K7M42RXH', null],
 ])('reads the link %s', (url, expected) => {
   expect(codeInLink(url)).toBe(expected);
 });

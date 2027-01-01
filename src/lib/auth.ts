@@ -1,4 +1,4 @@
-import { isAuthSessionMissingError } from '@supabase/supabase-js';
+import { isAuthSessionMissingError, type AuthError, type Session } from '@supabase/supabase-js';
 
 import { forgetDeleting } from '@/lib/delete-account';
 import { noteSent, type EmailKind } from '@/lib/email-again';
@@ -11,8 +11,13 @@ import type { ErrorCode } from '@/types/pairing';
 const MAX_NAME_LENGTH = 40;
 const MIN_PASSWORD_LENGTH = 8;
 
-/** What the last sign-up was sent with, until its email is confirmed. Only in memory. */
-let signedUp: { email: string; password: string } | null = null;
+/**
+ * What was typed last for an account whose email is not confirmed yet. Only in memory. With a name it
+ * was a sign-up, which can be sent again.
+ */
+let typed: { email: string; password: string; name?: string } | null = null;
+
+const typedFor = (email: string) => (typed?.email === tidyEmail(email) ? typed : null);
 
 const codeOf = (error: unknown) => (error as { code?: unknown } | null)?.code;
 
@@ -21,8 +26,12 @@ export async function signIn(emailInput: string, password: string): Promise<Erro
   if (!email.includes('@')) return 'email_invalid';
   try {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    // It only says so after the right password.
+    if (codeOf(error) === 'email_not_confirmed') {
+      typed = { ...typedFor(email), email: tidyEmail(email), password };
+    }
     if (error) return authErrorCode(error);
-    signedUp = null;
+    typed = null;
     forgetDeleting();
     return null;
   } catch (error) {
@@ -47,22 +56,42 @@ export async function signUp(
   if (!email.includes('@')) return { ok: false, error: 'email_invalid' };
   if (password.length < MIN_PASSWORD_LENGTH) return { ok: false, error: 'weak_password' };
   try {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { display_name: name } },
-    });
-    // Only an address that waits for a code already gets this one, so it is no different from the others.
-    const isWaiting = codeOf(error) === 'over_email_send_rate_limit';
-    if (error && !isWaiting) return { ok: false, error: authErrorCode(error) };
+    const { session, error } = await askToSignUp(name, email, password);
+    if (error) return { ok: false, error: authErrorCode(error) };
     forgetDeleting();
-    const needsConfirmation = !data.session;
-    signedUp = needsConfirmation ? { email: tidyEmail(email), password } : null;
-    if (needsConfirmation) noteSent('confirm', email);
-    return { ok: true, needsConfirmation };
+    typed = session ? null : { email: tidyEmail(email), password, name };
+    if (!session) noteSent('confirm', email);
+    return { ok: true, needsConfirmation: !session };
   } catch (error) {
     return { ok: false, error: authErrorCode(error) };
   }
+}
+
+/**
+ * Only an address without an account is sent an email here. So when sending fails, or there were too
+ * many emails this hour, saying so would tell which addresses have one. The account was not made then,
+ * and "Send it again" signs up once more.
+ */
+function isAboutSending(error: AuthError): boolean {
+  const { status } = error;
+  return (
+    ['over_email_send_rate_limit', 'email_address_not_authorized'].includes(String(codeOf(error))) ||
+    status === 500 ||
+    status === 504
+  );
+}
+
+async function askToSignUp(
+  display_name: string,
+  email: string,
+  password: string
+): Promise<{ session: Session | null; error: AuthError | null }> {
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { display_name } },
+  });
+  return { session: data.session, error: error && isAboutSending(error) ? null : error };
 }
 
 /** The only refusals that are the same for every address. */
@@ -76,8 +105,12 @@ export async function sendCode(kind: EmailKind, emailInput: string): Promise<Err
   const email = emailInput.trim();
   if (!email.includes('@')) return 'email_invalid';
   const { auth } = supabase;
-  const ask = () =>
-    kind === 'confirm' ? auth.resend({ type: 'signup', email }) : auth.resetPasswordForEmail(email);
+  const form = typedFor(email);
+  const ask = async () => {
+    if (kind === 'password') return auth.resetPasswordForEmail(email);
+    if (form?.name) return askToSignUp(form.name, email, form.password);
+    return auth.resend({ type: 'signup', email });
+  };
   const error: unknown = await ask().then(
     (reply) => reply.error,
     (thrown: unknown) => thrown
@@ -90,34 +123,6 @@ export async function sendCode(kind: EmailKind, emailInput: string): Promise<Err
 
 /** Mail apps put spaces into a code, and some keyboards add one after pasting. */
 export const cleanEmailCode = (input: string) => input.replace(/\s/g, '');
-
-/** A code whose answer never came. It may have worked, and works only once. */
-let lost: { email: string; token: string } | null = null;
-
-/** Signs them in on this phone. */
-export async function confirmEmail(email: string, codeInput: string): Promise<ErrorCode | null> {
-  const token = cleanEmailCode(codeInput);
-  if (!EMAIL_CODE.test(token)) return 'email_code_wrong';
-  const typed = signedUp?.email === tidyEmail(email) ? signedUp.password : null;
-  const failure = await verify(supabase, email, token, 'email');
-  if (failure) {
-    const isLost = lost?.token === token && lost.email === tidyEmail(email);
-    if (failure === 'network') lost = { email: tidyEmail(email), token };
-    // Then their email is confirmed, and the password opens the account.
-    const isIn =
-      isLost &&
-      failure === 'email_code_wrong' &&
-      typed !== null &&
-      (await signIn(email, typed)) === null;
-    return isIn ? null : failure;
-  }
-  signedUp = null;
-  lost = null;
-  forgetDeleting();
-  // Whoever signed up with this address before, without being able to confirm it, knows the other one.
-  if (typed !== null) await supabase.auth.updateUser({ password: typed }).catch(() => {});
-  return null;
-}
 
 type Client = ReturnType<typeof freshClient>;
 
@@ -135,35 +140,53 @@ async function verify(
   }
 }
 
-export type ResetResult = {
-  /** How far it got: a code works once, and after the sign-out everywhere only signing in is left. */
-  step: 'code' | 'password' | 'sign-in';
+export type CodeStep =
+  /** How far it got. A code works once, and once the password is saved only signing in is left. */
+  'code' | 'password' | 'sign-in';
+export type CodeResult = {
+  step: CodeStep;
   error: ErrorCode | null;
+  /** The code worked, and a password has to be typed: there was none, or it was refused. */
+  needsPassword: boolean;
 };
 
 /**
- * A new password for someone who forgot theirs, for as long as one page is open. Each try goes on from
- * the step that failed. Not on the app's own client, which would be signed in before there is one.
+ * What a code from an email opens, for as long as one page is open: nothing, until a password that this
+ * person typed is saved. Whoever signed up with their address before knows the one from then. Each try
+ * goes on from the step that failed. Not on the app's own client, which would be signed in too early.
  */
-export function startReset() {
+export function startCode(type: 'email' | 'recovery') {
   let client: Client | null = null;
-  let step: ResetResult['step'] = 'code';
+  let step: CodeStep = 'code';
   let saved = '';
-  const at = (error: ErrorCode | null): ResetResult => ({ step, error });
+  let needsPassword = false;
+  /** A code whose answer never came. It may have worked. */
+  let lost = '';
+  const at = (error: ErrorCode | null): CodeResult => ({ step, error, needsPassword });
 
-  return async (email: string, codeInput: string, password: string): Promise<ResetResult> => {
+  return async (email: string, codeInput: string, given: string | null): Promise<CodeResult> => {
     client ??= freshClient();
     const { auth } = client;
-    if (step !== 'sign-in') {
+    const password = given ?? (type === 'email' ? (typedFor(email)?.password ?? null) : null);
+    if (step === 'code') {
       const token = cleanEmailCode(codeInput);
-      // Both first, because the code is used up once it was right.
-      if (step === 'code' && !EMAIL_CODE.test(token)) return at('email_code_wrong');
-      if (password.length < MIN_PASSWORD_LENGTH) return at('weak_password');
-      if (step === 'code') {
-        const failure = await verify(client, email, token, 'recovery');
-        if (failure) return at(failure);
-        step = 'password';
+      if (!EMAIL_CODE.test(token)) return at('email_code_wrong');
+      // Before the code, because that is used up once it was right.
+      if (password !== null && password.length < MIN_PASSWORD_LENGTH) return at('weak_password');
+      const failure = await verify(client, email, token, type);
+      if (failure === 'network') lost = token;
+      // Then it was used up by the try before, and their own password opens the account.
+      const mayBeIn = failure === 'email_code_wrong' && lost === token && type === 'email';
+      if (mayBeIn && password !== null && !(await signIn(email, password))) return at(null);
+      if (failure) return at(failure);
+      step = 'password';
+    }
+    if (step === 'password') {
+      if (password === null) {
+        needsPassword = true;
+        return at(null);
       }
+      if (password.length < MIN_PASSWORD_LENGTH) return at('weak_password');
       try {
         if (saved !== password) {
           const { error } = await auth.updateUser({ password });
@@ -172,7 +195,11 @@ export function startReset() {
             return at('email_code_wrong');
           }
           // Theirs already, or from a try whose answer was lost.
-          if (error && codeOf(error) !== 'same_password') return at(authErrorCode(error));
+          if (error && codeOf(error) !== 'same_password') {
+            const failure = authErrorCode(error);
+            needsPassword ||= failure === 'weak_password';
+            return at(failure);
+          }
           saved = password;
         }
         const { error } = await auth.signOut({ scope: 'global' });

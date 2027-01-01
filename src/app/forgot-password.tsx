@@ -8,7 +8,7 @@ import { PaperSheet } from '@/components/paper';
 import { ResendEmail } from '@/components/resend-email';
 import { colors } from '@/components/theme';
 import { AppText, Button, ErrorText, Field, type FieldRef } from '@/components/ui';
-import { sendCode, startReset, type ResetResult } from '@/lib/auth';
+import { sendCode, startCode, type CodeStep } from '@/lib/auth';
 import { useAction } from '@/state/use-action';
 
 export default function ForgotPassword() {
@@ -48,7 +48,7 @@ export default function ForgotPassword() {
   );
 }
 
-const WORDS: Record<ResetResult['step'], (email: string) => string> = {
+const WORDS: Record<CodeStep, (email: string) => string> = {
   // Never says whether there is one.
   code: (email) => `If ${email} has an account, a code is on its way. Look in spam too.`,
   password: () => 'That code worked. Now pick a new password.',
@@ -56,8 +56,8 @@ const WORDS: Record<ResetResult['step'], (email: string) => string> = {
 };
 
 function NewPassword({ email, onWrongAddress }: { email: string; onWrongAddress: () => void }) {
-  const [save] = useState(startReset);
-  const [step, setStep] = useState<ResetResult['step']>('code');
+  const [save] = useState(() => startCode('recovery'));
+  const [step, setStep] = useState<CodeStep>('code');
   const { busy, error, run } = useAction();
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
