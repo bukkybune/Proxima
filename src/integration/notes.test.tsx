@@ -55,6 +55,9 @@ it('carries a note, a quote and a sealed one, and gives nothing away before the 
   await tolu.addNote('Hello from Lagos.');
   await tolu.addNote('We move.', { saidBy: 'my grandma' });
   await tolu.addNote('Zanzibar at sunrise.', { saidBy: 'Quillfeather', opensAt: inDays(30) });
+  await server.db.query(
+    "update public.notes set doodle = '[[1, 777, 333]]' where words like 'Zanzibar%'"
+  );
 
   // Everything this phone is told from here on.
   let heard = '';
@@ -74,7 +77,7 @@ it('carries a note, a quote and a sealed one, and gives nothing away before the 
     await advance(16_000);
   }
   expect(heard).toContain('Hello from Lagos.');
-  expect(heard).not.toMatch(/Zanzibar|Quillfeather/);
+  expect(heard).not.toMatch(/Zanzibar|Quillfeather|777, ?333/);
 
   // Ada writes one, and seals one.
   await press('Write a note');
@@ -112,6 +115,7 @@ it('carries a note, a quote and a sealed one, and gives nothing away before the 
   await tap(/you can open it now$/);
   expect(screen.getByText('Zanzibar at sunrise.')).toBeTruthy();
   expect(screen.getByText('Quillfeather')).toBeTruthy();
+  expect(screen.getByTestId('doodle', { includeHiddenElements: true })).toBeTruthy();
   // Tolu does not learn that it was opened.
   expect(await versionOf()).toBe(before);
   await press('Home');

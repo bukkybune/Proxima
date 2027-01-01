@@ -32,7 +32,7 @@ export function cornerBefore(points: number[], i: number): string {
   return `L${from}Q${x} ${y} ${tidy(x + (bx - x) * far)} ${tidy(y + (by - y) * far)}`;
 }
 
-/** A single point is a dot: with round ends, the shortest line there is. */
+/** With round ends, the shortest line there is looks like a dot. */
 export function endOf(points: number[]): string {
   'worklet';
   return points.length === 2 ? 'l.1 0' : `L${points.at(-2)} ${points.at(-1)}`;
@@ -41,6 +41,8 @@ export function endOf(points: number[]): string {
 export function strokePath(points: number[]): string {
   'worklet';
   let path = startOf(points);
+  // A dot is a little wider than a line, or eyes would hardly be seen.
+  if (points.length === 2) return `${path}m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0`;
   for (let i = 2; i < points.length / 2; i += 1) path += cornerBefore(points, i);
   return path + endOf(points);
 }

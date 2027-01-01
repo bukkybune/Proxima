@@ -10,6 +10,7 @@ import { Path } from 'react-native-svg';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { DoodleDrawing, DoodleSheet, PEN, PENS, doodleHeight } from '@/components/doodle';
+import { LINE } from '@/components/paper';
 import { MIN_TAP, colors, useBoard } from '@/components/theme';
 import { Announcement, Button } from '@/components/ui';
 import { addStroke, cornerBefore, endOf, isFull, pointsIn, startOf, thin } from '@/lib/doodle';
@@ -17,7 +18,8 @@ import { DOODLE, type Doodle } from '@/types/notes';
 
 /** On the board: as wide as the lines of the paper it is on. */
 const WIDTH = 310;
-const RULES = [1, 2, 3, 4, 5].map((i) => i * 100);
+/** As far apart as those for the words. */
+const RULES = [1, 2, 3, 4].map((i) => (i * LINE * DOODLE.width) / WIDTH);
 const PEN_NAMES = ['Dark pen', 'Rose pen'];
 
 type DoodleFieldProps = {
@@ -77,12 +79,14 @@ export function DoodleField({ doodle, onChange, onUndo, isEditable, onPlace }: D
           title="Undo"
           disabled={!isEditable || !onUndo}
           onPress={() => onUndo?.()}
+          style={styles.tool}
         />
         <Button
           kind="tag"
           title="Clear"
           disabled={!isEditable || count === 0}
           onPress={() => onChange(() => [])}
+          style={styles.tool}
         />
       </View>
       <Announcement isInRow message={isAtLimit ? "That's as much as fits." : null} />
@@ -243,8 +247,9 @@ const styles = StyleSheet.create({
   field: { alignItems: 'flex-start' },
   finger: { position: 'absolute', left: 0, top: 0 },
   // Undo and Clear go under the pens with large text.
-  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  pens: { flexDirection: 'row', marginRight: 6 },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  pens: { flexDirection: 'row', marginLeft: -6 },
+  tool: { paddingHorizontal: 13 },
   pen: { width: MIN_TAP, height: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
   ring: { padding: 4, borderRadius: 20, borderWidth: 2, borderColor: 'transparent' },
   chosen: { borderColor: colors.onion },

@@ -2,7 +2,7 @@ import { addStroke, cleanDoodle, isFull, pointsIn, strokePath, thin } from '@/li
 
 describe('a line', () => {
   it('is a dot, a straight line, a soft curve and a sharp corner', () => {
-    expect(strokePath([5, 6])).toBe('M5 6l.1 0');
+    expect(strokePath([5, 6])).toBe('M5 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0');
     expect(strokePath([0, 0, 100, 0])).toBe('M0 0L100 0');
     // Rounded from 40 before it.
     expect(strokePath([0, 0, 100, 0, 200, 20])).toBe('M0 0L60 0Q100 0 139.2 7.8L200 20');
