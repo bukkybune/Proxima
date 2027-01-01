@@ -6,8 +6,6 @@ type Saved = { code: string; at: number };
 export type KeptInvite = Saved & {
   /** Tapped just now, and nothing was opened for it yet. */
   isNew: boolean;
-  /** It was opened before. Android hands out the same link again when it starts the app from "Recents". */
-  isAgain: boolean;
 };
 type Snapshot = {
   kept: KeptInvite | null;
@@ -16,7 +14,12 @@ type Snapshot = {
 };
 
 const KEPT_KEY = 'proxima.invite.v1';
+/**
+ * The codes of links that were opened before, the newest first. Android hands out the same link again
+ * each time it starts the app from "Recents", also weeks later.
+ */
 const OPENED_KEY = 'proxima.invite-opened.v1';
+const MOST_OPENED = 20;
 /** No code works for longer. */
 const LONGEST_MS = 24 * 60 * 60 * 1000;
 
@@ -54,19 +57,34 @@ async function read(key: string): Promise<Saved | null> {
 const write = (key: string, { code, at }: Saved) =>
   AsyncStorage.setItem(key, JSON.stringify({ code, at })).catch(() => {});
 
+async function readOpened(): Promise<string[]> {
+  try {
+    const saved: unknown = JSON.parse((await AsyncStorage.getItem(OPENED_KEY)) ?? 'null');
+    return Array.isArray(saved) ? saved.filter((code) => typeof code === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function noteOpened(code: string) {
+  const others = (await readOpened()).filter((opened) => opened !== code);
+  const codes = [code, ...others].slice(0, MOST_OPENED);
+  await AsyncStorage.setItem(OPENED_KEY, JSON.stringify(codes)).catch(() => {});
+}
+
 /** `isStart` when the link started the app, which can also be an old one. */
 export async function keepInvite(code: string, isStart: boolean): Promise<void> {
-  const change = (changes += 1);
+  const before = changes;
   let at = Date.now();
   let isNew = true;
-  let isAgain = false;
   if (isStart) {
-    const [waiting, opened] = await Promise.all([read(KEPT_KEY), read(OPENED_KEY)]);
-    if (change !== changes) return;
+    const [waiting, opened] = await Promise.all([read(KEPT_KEY), readOpened()]);
+    if (before !== changes) return;
     if (waiting?.code === code) [at, isNew] = [waiting.at, false];
-    else if (opened?.code === code) [at, isAgain] = [opened.at, true];
+    else if (opened.includes(code)) return;
   }
-  set({ kept: { code, at, isNew, isAgain } });
+  changes += 1;
+  set({ kept: { code, at, isNew } });
   await write(KEPT_KEY, { code, at });
 }
 
@@ -75,7 +93,7 @@ export async function loadInvite(): Promise<void> {
   const before = changes;
   const saved = await read(KEPT_KEY);
   if (before !== changes || snapshot.kept) return;
-  if (saved) set({ kept: { ...saved, isNew: false, isAgain: false } });
+  if (saved) set({ kept: { ...saved, isNew: false } });
 }
 
 /** Sign up was opened for it. The code stays. */
@@ -88,7 +106,7 @@ export function takeInvite(): KeptInvite | null {
   const { kept } = snapshot;
   forgetInvite();
   if (!kept || isTooOld(kept)) return null;
-  void write(OPENED_KEY, kept);
+  void noteOpened(kept.code);
   return kept;
 }
 

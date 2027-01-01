@@ -10,21 +10,23 @@ Email codes, deleting an account, the invite link, and opening without internet.
 
 A code, typed in the app. Never a link: mail scanners open links and use them up. `EMAIL_CODE` takes 6 to 10 digits, so the length can follow Supabase. Take spaces out of what is typed or pasted.
 
-**Never say whether an address has an account.** So "sent" is shown after every request that reached the server, also after `over_email_send_rate_limit`, which only comes for a real account. Only `network`, `email_invalid` and `over_request_rate_limit` are shown. Sign-up with a taken address already answers like a new one once confirmation is on.
+**Never say whether an address has an account.** So "sent" is shown after every request that reached the server, also after `over_email_send_rate_limit`, which only comes for a real account. Only `network`, `email_invalid` and `over_request_rate_limit` are shown. Sign-up with a taken address already answers like a new one once confirmation is on. Only a new address is sent an email there, so when sending fails, or 30 emails went out this hour, Sign up goes on to the code page as well. The account was not made then, so "Send it again" signs up once more with what was typed.
 
 **"Send it again"** waits 60 seconds after each send, for any address, counted in the app: "Send it again in 42 s".
 
 ### After signing up: `/check-email`
-- "We sent a code to {email}. It can take a minute. Look in spam too." A field "Code", "Confirm", "Send it again", and the link "Wrong address?", which goes back to Sign up with everything still typed.
-- Small: "Nothing came? This address may already have an account. Try signing in."
-- `verifyOtp({ email, token, type: 'email' })` on the app's client. They are signed in, and go where `goal` says.
-- **Then `updateUser({ password })` with the password from the form, if it is still there.** Ignore any error. Otherwise someone who signed up with this address earlier would know the password.
+- "A code should be on its way to {email}. It can take a minute. Look in spam too." A field "Code", "Confirm", "Send it again", and the link "Wrong address?", which goes back to Sign up with everything still typed.
+- Small: "Nothing came? This address may already have an account. Or too many emails went out: try again in an hour." And the link "Try signing in".
+- **Nobody is let in before their own password is saved.** Supabase keeps the password of the first sign-up, so someone who signed up with this address earlier would know it. On `freshClient()`: `verifyOtp({ email, token, type: 'email' })`, `updateUser({ password })`, `signOut({ scope: 'global' })`. Then `signIn` on the app's client, and they go where `goal` says. Each try goes on from the step that failed.
+- The password is the one from Sign up, or from the Sign in that led here. If there is none, or the server refuses it, the page asks for one after the code: "That code worked. Now pick a password."
+- The answer to a good code can get lost. Then the code is used up, and the next try signs in with the password.
+- Left between the code and the password: "Forgot password?" works.
 - After closing the app: signing in gives `email_not_confirmed`, which opens this page. So does signing up again.
 - Wrong address: that account stays unconfirmed and can do nothing.
 
 ### `/forgot-password`, from "Forgot password?" on Sign in
 1. Email, "Send a code". `resetPasswordForEmail(email)`.
-2. "If {email} has an account, a code is on its way." Fields "Code" and "New password (at least 8 characters)", "Save". Small: **"This signs you out on every other phone, a lost one too."**
+2. "If {email} has an account, a code is on its way." Fields "Code" and "New password (at least 8 characters)", "Save". "I have a code" on the first step goes there without sending, for someone whose app was closed meanwhile. Small: **"This signs you out on every other phone, a lost one too."**
 3. On `freshClient()`: `verifyOtp` with type `recovery`, `updateUser({ password })`, `signOut({ scope: 'global' })`. Then `signIn` on the app's client, which opens Home.
 
 The app's own client must not do step 3: it would be signed in before there is a new password. Once the code worked it is used up, so keep the fresh client while the page is open, and go on from the step that failed. `same_password` counts as saved. Leaving the page drops it.
@@ -65,8 +67,8 @@ In Settings, under "Sign out" and "Unpair", with room in between: the quiet link
 `INVITE_PAGE` and the code: `https://bukkybune.github.io/proxima/#K7M4-2RXH`. What is after the # never leaves the browser. The page is in `site/` and is done: plain HTML, its own fonts, nothing from elsewhere, no tracking. GitHub can see that someone opened it, never the code.
 
 - **The message:** "Pair with me on Proxima: {link}", a new line, "Or type this code in the app: K7M4-2RXH. It stops working in 23 hours." Older versions still read the code from the pasted message.
-- **The page** shows the code, "Open Proxima" and "Get the app". Without the app, Chrome comes back to the page, which then says to get it first.
-- **`src/app/+native-intent.ts`:** for `enter-code?code=` keep the code if it fits the pattern, and give back `/` at a start and `''` otherwise, so nothing that is open closes. Any other address goes through unchanged. Anyone can make such a link, so it only ever fills in the field.
+- **The page** shows the code, "Open Proxima" and "Get the app". Without the app, Chrome comes back to the page, which then says to get it first, until they look at it again.
+- **`src/app/+native-intent.ts`:** for `enter-code?code=` keep the code if it fits the pattern, and give back `/` at a start and `''` otherwise, so nothing that is open closes. **Any other address opens the app and nothing in it.** Anyone can make a link, so it only ever fills in the field. Tapped notifications and the widget come without an address. Only in development does a bare path such as `/settings` open a screen, for the tests.
 - **Kept on the phone** as `proxima.invite.v1`, at most 24 hours, so it survives closing the app for the email.
 - **`OpenInvite`** is in the root layout already, like `OpenTapped`:
 
@@ -76,7 +78,9 @@ In Settings, under "Sign out" and "Unpair", with room in between: the quiet link
 | signed in, solo | "Enter a code" with the code filled in. **They tap "Pair".** |
 | paired | the alert "You're already paired with {name}." |
 
-- It opens **once** for each link, then the kept code is deleted. Without a link the page never opens by itself. Signing out or deleting the account deletes it too, but not the sign-out a guest starts from.
+- It opens **once** for each link, then the kept code is deleted. Android hands out the same link at every start from "Recents", so the codes of the last 20 opened links stay in `proxima.invite-opened.v1`, and a start with one of those is ignored. Tapping it while the app is open works again.
+- It waits while the status `isOld`, because the last pair may have ended.
+- Without a link the page never opens by itself. Signing out or deleting the account deletes it too, but not the sign-out a guest starts from.
 - Expired, unknown and own code: the messages there are.
 
 **"Get the app"** is one line, `APP_LINK` in `site/app-link.js`. While it is empty the page says to ask for the app. Publish with `git subtree push --prefix site origin gh-pages`.
@@ -157,7 +161,7 @@ Names in the menus can be slightly different. Do not change the order: confirmat
 9. In the same place, turn on **"Confirm email"**. Create a test account with another address of yours, enter the code, then delete it in Settings. In Supabase, Authentication, Users, it should be gone.
 10. **GitHub**, this repo, Settings, Pages: "Deploy from a branch", branch `gh-pages`, folder `/ (root)`, Save.
 11. Make one new build: `npx eas-cli@latest build --platform android --profile phone`. You keep the app you have. It is so that your friend's first start already has all this. On expo.dev, your project, Builds, open the newest one and copy its install link. Send it to us for the page.
-12. In Proxima: Invite, Create a code, Share.
+12. **Only once we tell you that the install link is on the page:** in Proxima, Invite, Create a code, Share. Before that, the page can only tell your friend to ask you for the app.
 
 **Good to know**
 - Changing that Gmail account's password cancels the 16 letters. Then make new ones and put them in Supabase.

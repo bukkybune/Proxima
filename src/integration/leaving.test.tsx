@@ -159,7 +159,7 @@ it('keeps what waits for a confirmed email from whoever signs in first', async (
   await makeThings();
   await signUpOnScreen('Ada', 'Ada5@example.com');
   server.confirmEmail = false;
-  await press('Sign in');
+  await press('Try signing in');
   await type('Email', 'bisi5@example.com');
   await type('Password', 'password1');
   await press('Sign in');
@@ -176,8 +176,11 @@ it('keeps what waits for a confirmed email from whoever signs in first', async (
   await type('Email', 'Ada5@example.com');
   await type('Password', 'password1');
   await press('Sign in');
+  expect(screen).toHavePathname('/check-email');
+  await type('Code', server.emails.at(-1)!.code);
+  await press('Confirm');
   await settle(60);
-  expect(await rowsOf('Ada5@example.com')).toEqual({ moods: 1, pictures: 1 });
+  expect(await rowsOf('ada5@example.com')).toEqual({ moods: 1, pictures: 1 });
 }, LONG);
 
 it('sends nothing to a new pair that was started for the last one', async () => {

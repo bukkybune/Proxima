@@ -177,7 +177,11 @@ export function startCode(type: 'email' | 'recovery') {
       if (failure === 'network') lost = token;
       // Then it was used up by the try before, and their own password opens the account.
       const mayBeIn = failure === 'email_code_wrong' && lost === token && type === 'email';
-      if (mayBeIn && password !== null && !(await signIn(email, password))) return at(null);
+      if (mayBeIn && password !== null) {
+        const refusal = await signIn(email, password);
+        // With a bad connection nobody knows yet, so the code is not called wrong.
+        if (refusal === null || refusal === 'network') return at(refusal);
+      }
       if (failure) return at(failure);
       step = 'password';
     }

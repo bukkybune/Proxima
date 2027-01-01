@@ -20,6 +20,8 @@ function draw() {
   show('apple', isApple);
   document.getElementById('get').href = APP_LINK;
   if (!found) return;
+  // Said once: by the time they look at this page again, the app may be there.
+  if (isMissing) history.replaceState(null, '', location.href.replace(/\.missing$/i, ''));
 
   const [first, second] = [found[1].toUpperCase(), found[2].toUpperCase()];
   document.getElementById('code').textContent = `${first}-${second}`;
@@ -33,4 +35,6 @@ function draw() {
 }
 
 addEventListener('hashchange', draw);
+addEventListener('pageshow', (event) => event.persisted && draw());
+document.addEventListener('visibilitychange', () => document.hidden || draw());
 draw();

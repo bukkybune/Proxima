@@ -3,6 +3,7 @@ import { act, cleanup, renderRouter, screen } from 'expo-router/testing-library'
 import { Alert } from 'react-native';
 
 import { redirectSystemPath } from '@/app/+native-intent';
+import { secureSession } from '@/lib/secure-session';
 import {
   bucket,
   emitAppState,
@@ -154,6 +155,19 @@ describe('/check-email', () => {
     expect(screen).toHavePathname('/home');
   });
 
+  it('does not call a code wrong while the connection is bad', async () => {
+    await openIt();
+    fresh.auth.verifyOtp.mockResolvedValue(offline);
+    await confirm();
+    fresh.auth.verifyOtp.mockResolvedValue(refusal('otp_expired', 403));
+    supabase.auth.signInWithPassword.mockResolvedValueOnce(offline);
+    await press('Confirm');
+    expect(screen.queryByText(ERROR_MESSAGES.email_code_wrong)).toBeNull();
+    expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
+    await press('Confirm');
+    expect(screen).toHavePathname('/home');
+  });
+
   it('does not try the password after a wrong code', async () => {
     await openIt();
     fresh.auth.verifyOtp.mockResolvedValue(refusal('otp_expired', 403));
@@ -292,6 +306,21 @@ describe('/forgot-password', () => {
     await press('Send a code');
     expect(isSent()).toBe(false);
     expect(screen.getByText(ERROR_MESSAGES[error])).toBeTruthy();
+  });
+
+  it('goes on with a code from before, without sending another', async () => {
+    await openIt();
+    await type('Email', '');
+    await press('I have a code');
+    expect(screen.getByText(ERROR_MESSAGES.email_invalid)).toBeTruthy();
+    await type('Email', ` ${email}`);
+    await press('I have a code');
+    expect(screen.getByText(`Type the code from the email to ${email}.`)).toBeTruthy();
+    expect(supabase.auth.resetPasswordForEmail).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Send it again')).toBeEnabled();
+    await fill();
+    expect(fresh.auth.verifyOtp).toHaveBeenCalledWith({ email, token: '12345678', type: 'recovery' });
+    expect(screen).toHavePathname('/home');
   });
 
   it('does not use the code up for a password that is too short', async () => {
@@ -636,6 +665,28 @@ describe('an invite link', () => {
     expect(code()).toHaveDisplayValue('K7M4-2RXH');
   });
 
+  it('waits for a fresh answer, because the last pair may have ended', async () => {
+    resetFakes({ session: fakeSession() });
+    await secureSession.setItem('sb-test-auth-token', JSON.stringify(fakeSession()));
+    // A new object each time, as from a server.
+    supabase.rpc.mockImplementation(async () => ok(structuredClone(paired())));
+    await open();
+    await advance(3_000);
+    await closeApp();
+    supabase.rpc.mockResolvedValue(failed(0));
+    await tap(LINK, true);
+    await open();
+    await advance(4_000);
+    expect(screen.getByText(/^No internet/)).toBeTruthy();
+    expect(alert).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem(KEY)).not.toBeNull();
+    supabase.rpc.mockResolvedValue(ok(unpaired()));
+    await advance(16_000);
+    expect(alert).not.toHaveBeenCalled();
+    expect(screen).toHavePathname('/enter-code');
+    expect(code()).toHaveDisplayValue('K7M4-2RXH');
+  });
+
   it('leaves a half-typed sign-up as it is', async () => {
     await open();
     await press('Create an account');
@@ -675,6 +726,24 @@ describe('an invite link', () => {
     await act(async () => first.resolve(refused('not_signed_in')));
     await settle();
     expect(screen).toHavePathname('/sign-up');
+  });
+
+  it.each([
+    ['solo', unpaired()],
+    ['paired', paired()],
+  ])('is old for good once it was opened, %s', async (_who, status) => {
+    await open('/', status);
+    await tap();
+    await tap('proxima://enter-code?code=2222KKKK');
+    const alerts = alert.mock.calls.length;
+    await closeApp();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 30 * 24 * 3600_000);
+    await tap(LINK, true);
+    await renderRouter('./src/app', { initialUrl: '/' });
+    await settle();
+    now.mockRestore();
+    expect(screen).toHavePathname('/home');
+    expect(alert).toHaveBeenCalledTimes(alerts);
   });
 
   it('does not tell someone paired again when Android hands out the old link', async () => {

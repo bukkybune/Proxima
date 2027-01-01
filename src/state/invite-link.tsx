@@ -26,7 +26,7 @@ export function OpenInvite({ isCovered }: { isCovered: boolean }) {
   const pathname = usePathname();
   const { kept } = useInvite();
   const { session, notice, goal, setGoal, isVisiting } = useSession();
-  const { status } = usePairingStatus();
+  const { status, isOld } = usePairingStatus();
   const { phase } = session;
 
   useEffect(() => void loadInvite(), []);
@@ -53,16 +53,17 @@ export function OpenInvite({ isCovered }: { isCovered: boolean }) {
       return;
     }
     // Right after signing in, those screens are about to close.
-    if (!status || pathname === '/sign-in' || ON_THE_WAY_IN.includes(pathname)) return;
+    // And without internet the last status can be wrong, such as about a pair that has ended.
+    if (!status || isOld || pathname === '/sign-in' || ON_THE_WAY_IN.includes(pathname)) return;
     const invite = takeInvite();
     if (!invite) return;
     if (status.pair) {
       const { display_name } = status.pair.partner;
-      if (!invite.isAgain) Alert.alert(`You're already paired with ${display_name}.`);
+      Alert.alert(`You're already paired with ${display_name}.`);
       return;
     }
     fillIn(invite.code);
     if (pathname !== '/enter-code') router.navigate('/enter-code');
-  }, [goal, isCovered, isVisiting, kept, pathname, phase, router, setGoal, status]);
+  }, [goal, isCovered, isOld, isVisiting, kept, pathname, phase, router, setGoal, status]);
   return null;
 }
