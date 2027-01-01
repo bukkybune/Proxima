@@ -1,5 +1,5 @@
 import { call, isObject, isText, isTextOrNull, type Reply } from '@/lib/rpc';
-import type { Envelope, Note, NotesPage } from '@/types/notes';
+import type { Doodle, Envelope, Note, NotesPage } from '@/types/notes';
 
 export type NotesReply = Reply<NotesPage>;
 
@@ -9,7 +9,9 @@ export const getNotes = (after: string | null): Promise<NotesReply> =>
 
 export type NewNote = {
   id: string;
-  words: string;
+  /** Null for a note that is only a doodle. */
+  words: string | null;
+  doodle: Doodle | null;
   isQuote: boolean;
   saidBy: string | null;
   /** The moment it opens, or null for one that is not sealed. */
@@ -19,18 +21,16 @@ export type NewNote = {
 };
 
 /** Sending the same `id` again changes nothing, so it is safe after a lost reply. */
-export function addNote(note: NewNote): Promise<NotesReply> {
-  const written = {
+export const addNote = (note: NewNote): Promise<NotesReply> =>
+  call('send_note', isPage, {
     p_id: note.id,
     p_words: note.words,
     p_is_quote: note.isQuote,
     p_said_by: note.saidBy,
+    p_opens_at: note.opensAt,
     p_paired_at: note.pairedAt,
-  };
-  return note.opensAt === null
-    ? call('add_note', isPage, { ...written, p_opens_on: null })
-    : call('seal_note', isPage, { ...written, p_opens_at: note.opensAt });
-}
+    p_doodle: note.doodle,
+  });
 
 export const openNote = (id: string): Promise<NotesReply> =>
   call('open_note', isPage, { p_id: id });
@@ -45,7 +45,9 @@ function isNote(value: unknown): value is Note {
     isObject(value) &&
     value.kind === 'note' &&
     [value.id, value.at, value.words].every(isText) &&
-    [value.mine, value.shared, value.quote, value.waiting].every(isFlag) &&
+    [value.mine, value.shared, value.quote, value.waiting, value.has_words].every(isFlag) &&
+    // What is in it is looked at once it is drawn.
+    (value.doodle === null || Array.isArray(value.doodle)) &&
     isTextOrNull(value.said_by) &&
     isTextOrNull(value.opens_at)
   );

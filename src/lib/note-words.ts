@@ -34,7 +34,9 @@ export function noteLines(note: Note, name: string, today: string, isPaired: boo
 export function sayNote(note: Note, name: string, lines: string[]): string {
   const quote = note.said_by ? `a quote, said by ${note.said_by}` : 'a quote';
   const when = lines.map((line) => line.replace(`${name}, `, ''));
-  return [`${name} wrote`, note.words, ...(note.quote ? [quote] : []), ...when].join(', ');
+  if (!note.has_words) return [`${name} drew`, 'a doodle', ...when].join(', ');
+  const parts = [note.quote && quote, note.doodle && 'with a doodle'].filter(Boolean);
+  return [`${name} wrote`, note.words, ...parts, ...when].join(', ');
 }
 
 export const tooEarly = ({ opens_at }: Envelope, today: string): string =>

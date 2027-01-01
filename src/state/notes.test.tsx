@@ -366,14 +366,15 @@ describe('writing', () => {
     await type(PAPER, '  Dinner\n at seven? ');
     has([note('Dinner at seven?', MINE)]);
     await press('Send');
-    expect(sent('add_note')).toEqual([
+    expect(sent('send_note')).toEqual([
       {
         p_id: expect.any(String),
         p_words: 'Dinner at seven?',
         p_is_quote: false,
         p_said_by: null,
-        p_opens_on: null,
+        p_opens_at: null,
         p_paired_at: paired().pair!.paired_at,
+        p_doodle: null,
       },
     ]);
     expect(screen).toHavePathname('/notes');
@@ -387,11 +388,11 @@ describe('writing', () => {
     await type(WHO, 'my grandma');
     notesRpc.mockResolvedValue(refused('daily_limit'));
     await press('Send');
-    expect(sent('add_note')[0]).toMatchObject({ p_is_quote: true, p_said_by: 'my grandma' });
+    expect(sent('send_note')[0]).toMatchObject({ p_is_quote: true, p_said_by: 'my grandma' });
     expect(screen.getByRole('alert').props.children).toBe(ERROR_MESSAGES.daily_limit);
     await press("it's a quote");
     await press('Send');
-    expect(sent('add_note')[1]).toMatchObject({ p_is_quote: false, p_said_by: null });
+    expect(sent('send_note')[1]).toMatchObject({ p_is_quote: false, p_said_by: null });
   });
 
   it('counts down near the limit, and refuses what is empty or too long', async () => {
@@ -406,7 +407,7 @@ describe('writing', () => {
     expect(screen.getByText('-1')).toBeTruthy();
     await press('Send');
     expect(screen.getByRole('alert').props.children).toBe(ERROR_MESSAGES.note_too_long);
-    expect(sent('add_note')).toEqual([]);
+    expect(sent('send_note')).toEqual([]);
   });
 
   it('sends once after a lost reply, and replaces it when the words changed', async () => {
@@ -417,14 +418,14 @@ describe('writing', () => {
     expect(screen).toHavePathname('/write-note');
     expect(label(PAPER).props.value).toBe('One');
     await press('Send');
-    const [first, second] = sent('add_note');
+    const [first, second] = sent('send_note');
     expect(second?.p_id).toBe(first?.p_id);
     await type(PAPER, 'Two');
     has([]);
     await press('Send');
     expect(sent('delete_note')).toEqual([{ p_id: first?.p_id }]);
-    expect(sent('add_note')[2]).toMatchObject({ p_words: 'Two' });
-    expect(sent('add_note')[2]?.p_id).not.toBe(first?.p_id);
+    expect(sent('send_note')[2]).toMatchObject({ p_words: 'Two' });
+    expect(sent('send_note')[2]?.p_id).not.toBe(first?.p_id);
     expect(screen).toHavePathname('/notes');
   });
 
@@ -478,7 +479,7 @@ describe('writing', () => {
     expect(sent('delete_note')).toEqual([]);
     await act(async () => slow.resolve(ok(notesPage([note('Never mind', MINE)]))));
     await settle();
-    expect(sent('delete_note')).toEqual([{ p_id: sent('add_note')[0]?.p_id }]);
+    expect(sent('delete_note')).toEqual([{ p_id: sent('send_note')[0]?.p_id }]);
     expect(screen.queryByText('Never mind')).toBeNull();
     expect(screen).toHavePathname('/notes');
   });
@@ -492,7 +493,7 @@ describe('writing', () => {
     await press('Send');
     expect(label(PAPER).props.editable).toBe(true);
     await throwAway();
-    expect(sent('delete_note')).toEqual([{ p_id: sent('add_note')[0]?.p_id }]);
+    expect(sent('delete_note')).toEqual([{ p_id: sent('send_note')[0]?.p_id }]);
     await startWriting();
     await type(PAPER, 'Unsent');
     await throwAway();
@@ -513,7 +514,7 @@ describe('writing', () => {
     await throwAway();
     await act(async () => slow.resolve(ok(notesPage([]))));
     await settle();
-    expect(sent('add_note')).toHaveLength(1);
+    expect(sent('send_note')).toHaveLength(1);
   });
 
   it('counts who said it as written only for a quote, and says under it when it is too long', async () => {
@@ -524,7 +525,7 @@ describe('writing', () => {
     await type(WHO, 'x'.repeat(41));
     await type(PAPER, 'We move.');
     await press('Send');
-    expect(sent('add_note')).toEqual([]);
+    expect(sent('send_note')).toEqual([]);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     // On the paper, right after that line and before the chip.
     const words = [ERROR_MESSAGES.words_too_long, "it's a quote"];
@@ -597,7 +598,7 @@ describe('sealing', () => {
     expect(shown()).toEqual(['3', '05', 'PM']);
     expect(screen.getByText('It opens February 14, 2027 at 3:05 PM, your time.')).toBeTruthy();
     await press('Seal it');
-    expect(sent('seal_note')).toEqual([
+    expect(sent('send_note')).toEqual([
       {
         p_id: expect.any(String),
         p_words: 'Later',
@@ -605,9 +606,9 @@ describe('sealing', () => {
         p_said_by: null,
         p_opens_at: new Date(2027, 1, 14, 15, 5).toISOString(),
         p_paired_at: paired().pair!.paired_at,
+        p_doodle: null,
       },
     ]);
-    expect(sent('add_note')).toEqual([]);
     expect(screen).toHavePathname('/notes');
   });
 
@@ -744,7 +745,7 @@ describe('sealing', () => {
     await press('Seal it');
     await press('Seal it');
     // The same note and the same moment are the same try.
-    const ids = sent('seal_note').map((args) => args?.p_id);
+    const ids = sent('send_note').map((args) => args?.p_id);
     expect(ids[2]).toBe(ids[1]);
     // A lost connection has nothing to do with the time.
     await step('Hour up');

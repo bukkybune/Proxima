@@ -51,6 +51,12 @@ function useSigned(note: Note) {
   return { lines, said: sayNote(note, name, lines) };
 }
 
+/** What is on the paper. `words` may only be for an app that can't draw the doodle. */
+const contentOf = ({ has_words, words, doodle }: Note) => ({
+  words: has_words ? words : null,
+  doodle,
+});
+
 const THEIRS = 272;
 const MINE = 260;
 
@@ -67,7 +73,7 @@ function NoteOnPage({ note, isChosen, onChoose }: NoteOnPageProps) {
       <NotePaper
         width={mine ? MINE : THEIRS}
         color={mine ? 'white' : 'pink'}
-        words={note.words}
+        {...contentOf(note)}
         isQuote={note.quote}
         saidBy={note.said_by}
         lines={lines}
@@ -194,7 +200,8 @@ function SealedNote({ note, isOpen, onChoose }: SealedNoteProps) {
   const { partner, store } = useNotes();
   const { lines, said } = useSigned(note);
   const progress = useOpening(isOpen);
-  const { id, words } = note;
+  const { id, doodle } = note;
+  const { words } = contentOf(note);
 
   function open() {
     onChoose(null);
@@ -214,7 +221,7 @@ function SealedNote({ note, isOpen, onChoose }: SealedNoteProps) {
           <OpenEnvelope
             progress={progress}
             tucked={TUCKED}
-            paperHeight={90 + TUCKED + 30 * Math.floor(words.length / 24)}
+            paperHeight={90 + TUCKED + 30 * Math.floor((words?.length ?? 0) / 24) + (doodle ? 130 : 0)}
             caption={isOpen ? undefined : `from ${partner}, you can open it now`}>
             {isOpen ? (
               <View
@@ -224,7 +231,7 @@ function SealedNote({ note, isOpen, onChoose }: SealedNoteProps) {
                 <NotePaper
                   width={IN_ENVELOPE}
                   color="pink"
-                  words={words}
+                  {...contentOf(note)}
                   isQuote={note.quote}
                   saidBy={note.said_by}
                   lines={lines}

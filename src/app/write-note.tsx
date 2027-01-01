@@ -1,9 +1,11 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Chip, Chips, Question } from '@/components/chips';
+import { DoodleField } from '@/components/doodle-field';
 import { NoteField } from '@/components/note-field';
 import { FormPage, useGoBack, usePageScroll } from '@/components/page';
 import { MonthCalendar } from '@/components/month-calendar';
@@ -21,6 +23,7 @@ import { usePairingStatus } from '@/state/pairing-status';
 import { useToday } from '@/state/today';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
+import type { Doodle } from '@/types/notes';
 import type { ErrorCode } from '@/types/pairing';
 
 export default function WriteNote() {
@@ -65,6 +68,25 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
 
   const { scroll, scrollTo } = usePageScroll();
 
+  const [isDrawing, setIsDrawing] = useState(false);
+  /** The doodle after each change, the last one as it is now. */
+  const [doodles, setDoodles] = useState<Doodle[]>([[]]);
+  const doodle = doodles.at(-1)!;
+  const draw = useCallback(
+    (change: (doodle: Doodle) => Doodle) =>
+      setDoodles((all) => {
+        const next = change(all.at(-1)!);
+        return next === all.at(-1) ? all : [...all, next];
+      }),
+    []
+  );
+  const hasShownPlace = useRef(false);
+  function showPlace(y: number) {
+    if (hasShownPlace.current) return;
+    hasShownPlace.current = true;
+    scrollTo(y);
+  }
+
   function pickDay(next: string) {
     Keyboard.dismiss();
     // What comes after the calendar is below the screen on most phones.
@@ -85,8 +107,9 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   const [isLeaving, setIsLeaving] = useState(false);
   const isThrownAway = useRef(false);
 
-  const hasWords = !isBlank(words) || (isQuote && !isBlank(saidBy));
-  usePreventRemove(hasWords && !isSent && !isLeaving, ({ repeat }) => {
+  const hasDoodle = doodle.length > 0;
+  const isStarted = hasDoodle || !isBlank(words) || (isQuote && !isBlank(saidBy));
+  usePreventRemove(isStarted && !isSent && !isLeaving, ({ repeat }) => {
     const leave = () => {
       setIsLeaving(true);
       isThrownAway.current = true;
@@ -129,12 +152,14 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
     isHere.current = visit();
     setTriedAt(opensAt);
     void run(async () => {
-      const read = readNote(words);
+      const isOnlyDoodle = hasDoodle && !isQuote && isBlank(words);
+      const read = isOnlyDoodle ? ({ ok: true, text: null } as const) : readNote(words);
       if (!read.ok) return read.error;
       const name = isQuote ? readWords(saidBy) : ({ ok: true, words: null } as const);
       if (!name.ok) return name.error;
       const note = {
         words: read.text,
+        doodle: hasDoodle ? doodle : null,
         isQuote,
         saidBy: name.words,
         opensAt: isSealed ? opensAt : null,
@@ -156,72 +181,96 @@ function NoteForm({ isSealed, pairedAt, partner }: NoteFormProps) {
   // What is under the time keeps its room, so that nothing moves under a finger on the arrows.
   const [room, setRoom] = useState(0);
   return (
-    <FormPage
-      title={isSealed ? 'Seal a note' : 'Write a note'}
-      fallback="/notes"
-      scroll={scroll}>
-      <NoteField
-        label={`to ${partner}`}
-        words={words}
-        onChangeWords={setWords}
-        isQuote={isQuote}
-        saidBy={saidBy}
-        onChangeSaidBy={setSaidBy}
-        saidByError={isNameTooLong ? error : null}
-        isEditable={!busy}
-      />
-      <Chips>
-        <Chip
-          title="it's a quote"
-          index={0}
-          isChosen={isQuote}
-          onPress={() => setIsQuote(!isQuote)}
-        />
-      </Chips>
-      {isSealed ? (
-        <>
-          <Question text="until which day?" />
-          <MonthCalendar
-            day={day}
-            range={range}
-            today={today}
-            onChange={pickDay}
+    // Around the page, so that it can keep the page still under a finger that draws.
+    <GestureHandlerRootView>
+      <FormPage
+        title={isSealed ? 'Seal a note' : 'Write a note'}
+        fallback="/notes"
+        scroll={scroll}>
+        <NoteField
+          label={`to ${partner}`}
+          words={words}
+          onChangeWords={setWords}
+          isQuote={isQuote}
+          saidBy={saidBy}
+          onChangeSaidBy={setSaidBy}
+          saidByError={isNameTooLong ? error : null}
+          isEditable={!busy}>
+          {isDrawing ? (
+            <DoodleField
+              doodle={doodle}
+              onChange={draw}
+              onUndo={doodles.length > 1 ? () => setDoodles((all) => all.slice(0, -1)) : null}
+              isEditable={!busy}
+              onPlace={showPlace}
+            />
+          ) : (
+            <Button
+              kind="quiet"
+              title="Draw"
+              disabled={busy}
+              onPress={() => {
+                Keyboard.dismiss();
+                setIsDrawing(true);
+              }}
+              style={styles.draw}
+            />
+          )}
+        </NoteField>
+        <Chips>
+          <Chip
+            title="it's a quote"
+            index={0}
+            isChosen={isQuote}
+            onPress={() => setIsQuote(!isQuote)}
           />
-          {day ? (
-            <>
-              <Question text="at what time?" />
-              <SealTime time={time} onChange={changeTime} />
-            </>
-          ) : null}
-        </>
-      ) : null}
-      <View
-        onLayout={({ nativeEvent }) => {
-          const { height } = nativeEvent.layout;
-          if (day) setRoom((least) => Math.max(least, height));
-        }}
-        style={[styles.end, { minHeight: day ? room : 0 }]}>
-        {isSealed && opensAt && !wrongTime ? (
-          <AppText accessibilityLiveRegion="polite" style={styles.opens}>
-            {`It opens ${openMoment(opensAt, today)}, your\u00a0time.`}
-          </AppText>
+        </Chips>
+        {isSealed ? (
+          <>
+            <Question text="until which day?" />
+            <MonthCalendar
+              day={day}
+              range={range}
+              today={today}
+              onChange={pickDay}
+            />
+            {day ? (
+              <>
+                <Question text="at what time?" />
+                <SealTime time={time} onChange={changeTime} />
+              </>
+            ) : null}
+          </>
         ) : null}
-        <ErrorText code={wrongTime ?? (isOld ? null : error)} />
-        {isSealed && (!day || wrongTime) ? null : (
-          <Button
-            kind="main"
-            title={isSealed ? 'Seal it' : 'Send'}
-            icon={isSealed ? 'heart' : null}
-            disabled={busy}
-            onPress={send}
-          />
-        )}
-      </View>
-    </FormPage>
+        <View
+          onLayout={({ nativeEvent }) => {
+            const { height } = nativeEvent.layout;
+            if (day) setRoom((least) => Math.max(least, height));
+          }}
+          style={[styles.end, { minHeight: day ? room : 0 }]}>
+          {isSealed && opensAt && !wrongTime ? (
+            <AppText accessibilityLiveRegion="polite" style={styles.opens}>
+              {`It opens ${openMoment(opensAt, today)}, your\u00a0time.`}
+            </AppText>
+          ) : null}
+          <ErrorText code={wrongTime ?? (isOld ? null : error)} />
+          {isSealed && (!day || wrongTime) ? null : (
+            <Button
+              kind="main"
+              title={isSealed ? 'Seal it' : 'Send'}
+              icon={isSealed ? 'heart' : null}
+              disabled={busy}
+              onPress={send}
+            />
+          )}
+        </View>
+      </FormPage>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  draw: { marginTop: 12 },
   end: { gap: GAP },
   opens: {
     fontFamily: fonts.hand,

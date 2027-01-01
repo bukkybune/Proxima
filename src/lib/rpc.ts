@@ -10,7 +10,7 @@ export type Reply<Data> = { ok: true; data: Data } | { ok: false; error: ErrorCo
 export async function call<Data>(
   name: string,
   isData: (value: unknown) => value is Data,
-  args?: Record<string, string | number | boolean | null>
+  args?: Record<string, string | number | boolean | number[][] | null>
 ): Promise<Reply<Data>> {
   try {
     const before = await supabase.auth.getSession();

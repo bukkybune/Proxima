@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { DoodleDrawing, doodleHeight } from '@/components/doodle';
 import { PenDash, QuoteMark, SealHeart } from '@/components/drawing';
 import { useBoardSize } from '@/components/paper';
 import { foldPath, paperPath, rulePath } from '@/components/shapes';
@@ -19,6 +20,7 @@ import {
   useBoard,
   useTextSize,
 } from '@/components/theme';
+import type { Doodle } from '@/types/notes';
 
 const WORDS = 23;
 /** From one ruled line to the next. */
@@ -32,7 +34,9 @@ type NotePaperProps = {
   /** On the board. The paper grows with the words. */
   width: number;
   color: 'white' | 'pink';
-  words: string;
+  /** Null for only a doodle. */
+  words: string | null;
+  doodle: Doodle | null;
   isQuote: boolean;
   saidBy: string | null;
   /** Small, at the bottom. */
@@ -45,15 +49,17 @@ type NotePaperProps = {
 
 /** A note on ruled paper with a folded corner. */
 export function NotePaper(props: NotePaperProps) {
-  const { width, color, words, isQuote, saidBy, lines, hasSeal = false, tucked = 0 } = props;
+  const { width, color, words, doodle, isQuote, saidBy, lines, hasSeal = false, tucked = 0 } = props;
   const { at, scale } = useBoard();
   const step = LINE * useTextSize();
-  const { width: w, height: h, onLayout } = useBoardSize(width, 118 + tucked);
-  const [count, setCount] = useState(1);
+  const room = width - LEFT - RIGHT;
+  const drawn = doodle ? doodleHeight(room) : 0;
+  const { width: w, height: h, onLayout } = useBoardSize(width, 118 + tucked + drawn);
+  const [lineCount, setLineCount] = useState(1);
+  const count = words === null ? 0 : lineCount;
   const [end, setEnd] = useState<{ x: number; y: number } | null>(null);
   const isWhite = color === 'white';
   const rule = isWhite ? colors.fold : colors.pinkFold;
-  const room = width - LEFT - RIGHT;
 
   function findEnd({ nativeEvent }: TextLayoutEvent) {
     const last = nativeEvent.lines.at(-1);
@@ -93,35 +99,37 @@ export function NotePaper(props: NotePaperProps) {
           />
         ))}
       </Svg>
-      <View>
-        {isQuote ? (
-          <>
-            <View style={[styles.mark, { left: -at(9), top: -at(5) }]}>
-              <QuoteMark width={at(MARK)} />
-            </View>
-            <View
-              style={[
-                styles.mark,
-                {
-                  left: at(Math.min(closing.x - 4, room - MARK + 6)),
-                  top: at(closing.y + (closing.x > room - MARK ? 4 : -4)),
-                },
-              ]}>
-              <QuoteMark isClosing width={at(MARK)} />
-            </View>
-          </>
-        ) : null}
-        <Text
-          {...FIXED_TEXT}
-          onLayout={({ nativeEvent }) => {
-            const { height } = nativeEvent.layout;
-            if (height > 0) setCount(Math.max(1, Math.round(height / at(step))));
-          }}
-          onTextLayout={findEnd}
-          style={[styles.words, { fontSize: at(WORDS), lineHeight: at(LINE) }]}>
-          {words}
-        </Text>
-      </View>
+      {words === null ? null : (
+        <View>
+          {isQuote ? (
+            <>
+              <View style={[styles.mark, { left: -at(9), top: -at(5) }]}>
+                <QuoteMark width={at(MARK)} />
+              </View>
+              <View
+                style={[
+                  styles.mark,
+                  {
+                    left: at(Math.min(closing.x - 4, room - MARK + 6)),
+                    top: at(closing.y + (closing.x > room - MARK ? 4 : -4)),
+                  },
+                ]}>
+                <QuoteMark isClosing width={at(MARK)} />
+              </View>
+            </>
+          ) : null}
+          <Text
+            {...FIXED_TEXT}
+            onLayout={({ nativeEvent }) => {
+              const { height } = nativeEvent.layout;
+              if (height > 0) setLineCount(Math.max(1, Math.round(height / at(step))));
+            }}
+            onTextLayout={findEnd}
+            style={[styles.words, { fontSize: at(WORDS), lineHeight: at(LINE) }]}>
+            {words}
+          </Text>
+        </View>
+      )}
       {isQuote && saidBy ? (
         <View style={[styles.saidBy, { gap: at(7), paddingTop: at(8), paddingLeft: at(40) }]}>
           <View style={{ paddingTop: at(10) }}>
@@ -134,7 +142,12 @@ export function NotePaper(props: NotePaperProps) {
           </Text>
         </View>
       ) : null}
-      <View style={{ paddingTop: at(saidBy ? 8 : 16), paddingRight: at(24) }}>
+      {doodle ? (
+        <View style={{ paddingTop: at(words === null ? 4 : 10) }}>
+          <DoodleDrawing doodle={doodle} width={room} />
+        </View>
+      ) : null}
+      <View style={{ paddingTop: at(saidBy || doodle ? 8 : 16), paddingRight: at(24) }}>
         {lines.map((line) => (
           <Text
             key={line}

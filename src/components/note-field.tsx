@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   StyleSheet,
   Text,
@@ -31,6 +31,8 @@ type NoteFieldProps = {
   saidByError: ErrorCode | null;
   /** False while it is being sent. The words stay as they look. */
   isEditable: boolean;
+  /** At the end of the paper. */
+  children?: ReactNode;
 };
 
 const WHO = 'who said it? (you can skip it)';
@@ -117,6 +119,7 @@ export function NoteField(props: NoteFieldProps) {
           ) : null}
         </View>
       ) : null}
+      {props.children}
     </Paper>
   );
 }
