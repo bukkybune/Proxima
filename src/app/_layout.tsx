@@ -9,6 +9,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
+import { CrashPage } from '@/components/crash-page';
 import { colors } from '@/components/theme';
 import { AppText, Button, ErrorText, FullScreen } from '@/components/ui';
 import { isConfigured } from '@/lib/supabase';
@@ -25,6 +26,9 @@ import { SharingProvider, useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
 import { WidgetSync } from '@/state/widget';
 import type { ErrorCode } from '@/types/pairing';
+
+/** Expo Router shows it in place of everything here, should anything here break. */
+export { CrashPage as ErrorBoundary };
 
 const LONGEST_SPLASH_MS = 5_000;
 
