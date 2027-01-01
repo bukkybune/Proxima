@@ -108,6 +108,21 @@ export const supabase = createClient(
   }
 );
 
+/**
+ * For a sign-in that is over in a moment: a new password, or the password once more. Nothing of it is
+ * saved, and the app does not notice.
+ */
+export const freshClient = () =>
+  createClient(isConfigured ? url! : 'http://localhost', isConfigured ? anonKey! : 'not-configured', {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: 'proxima-fresh',
+    },
+    global: { fetch: fetchForClient },
+  });
+
 if (isConfigured) {
   AppState.addEventListener('change', (state) => {
     if (state === 'active') void supabase.auth.startAutoRefresh();

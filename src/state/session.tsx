@@ -48,6 +48,8 @@ type SessionValue = {
   visit: () => void;
   retry: () => Promise<void>;
   signOut: (reason?: ErrorCode) => Promise<void>;
+  /** Signs out after the account was deleted, when the server knows nobody to say goodbye to. */
+  leaveForGood: () => Promise<void>;
   /** What to do before someone chooses to leave, for as long as `LEAVING_MS` allows. */
   setBeforeLeaving: (work: (() => Promise<unknown>) | null) => void;
 };
@@ -137,11 +139,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const leave = useCallback(
-    async (reason?: ErrorCode) => {
+    async (reason?: ErrorCode, isGoneForGood = false) => {
       // First of all, and without internet too: anyone can see the home screen.
       await inTime(clearWidget(), CLEARING_MS).catch(() => {});
       // Without a session there is nothing left to ask the server.
-      if (!reason && beforeLeaving.current) {
+      if (!reason && !isGoneForGood && beforeLeaving.current) {
         await inTime(beforeLeaving.current(), LEAVING_MS).catch(() => {});
       }
       setNotice(reason ?? null);
@@ -164,17 +166,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [accessToken]
   );
 
-  const signOut = useCallback(
-    async (reason?: ErrorCode) => {
+  const leaveInTurn = useCallback(
+    async (reason?: ErrorCode, isGoneForGood?: boolean) => {
       const letGo = holdTurns();
       try {
-        await leave(reason);
+        await leave(reason, isGoneForGood);
       } finally {
         letGo();
       }
     },
     [leave]
   );
+  const signOut = useCallback((reason?: ErrorCode) => leaveInTurn(reason), [leaveInTurn]);
+  const leaveForGood = useCallback(() => leaveInTurn(undefined, true), [leaveInTurn]);
 
   const clearNotice = useCallback(() => setNotice(null), []);
   const visit = useCallback(() => setIsVisiting(true), []);
@@ -190,9 +194,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       visit,
       retry,
       signOut,
+      leaveForGood,
       setBeforeLeaving,
     }),
-    [session, notice, clearNotice, goal, isVisiting, visit, retry, signOut, setBeforeLeaving]
+    [
+      session,
+      notice,
+      clearNotice,
+      goal,
+      isVisiting,
+      visit,
+      retry,
+      signOut,
+      leaveForGood,
+      setBeforeLeaving,
+    ]
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;

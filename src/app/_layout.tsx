@@ -16,6 +16,7 @@ import { isConfigured } from '@/lib/supabase';
 import { useBackToLeave } from '@/state/back-to-leave';
 import { GoalsProvider, useGoals } from '@/state/goals';
 import { HomeExtrasProvider } from '@/state/home-extras';
+import { OpenInvite } from '@/state/invite-link';
 import { MemoriesProvider } from '@/state/memories';
 import { NotificationsProvider, OpenTapped } from '@/state/notifications';
 import { NotesProvider } from '@/state/notes';
@@ -159,6 +160,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
               }} />
             <Stack.Screen name="sign-up" options={{ title: 'Create an account' }} />
             <Stack.Screen name="check-email" options={{ title: 'Check your email' }} />
+            <Stack.Screen name="forgot-password" options={{ title: 'New password' }} />
           </Stack.Protected>
           <Stack.Protected guard={isSolo} redirectTo="(tabs)">
             <Stack.Screen name="pair" options={{ title: 'Invite' }} />
@@ -166,6 +168,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
           </Stack.Protected>
           <Stack.Protected guard={status !== null} redirectTo="(tabs)">
             <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+            <Stack.Screen name="delete-account" options={{ title: 'Delete my account' }} />
             <Stack.Screen name="edit-list" options={{ title: 'List' }} />
             <Stack.Screen name="edit-goal" options={{ title: 'Goal' }} />
             <Stack.Screen name="edit-todo" options={{ title: 'To-do' }} />
@@ -184,6 +187,7 @@ function Navigation({ isLate }: { isLate: boolean }) {
       {always}
       <OpenSignIn visit={visit} />
       <OpenTapped isCovered={isCovered} />
+      <OpenInvite isCovered={isCovered} />
       {isCovered ? (
         <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
           {cover}

@@ -69,8 +69,23 @@ export const supabase = {
     signUp: jest.fn(),
     resend: jest.fn(),
     signOut: jest.fn(),
+    verifyOtp: jest.fn(),
+    updateUser: jest.fn(),
+    resetPasswordForEmail: jest.fn(),
   },
 };
+
+/** What `freshClient` gives. The app's own session knows nothing of it. */
+export const fresh = {
+  rpc: jest.fn<Promise<RpcReply>, [string]>(),
+  auth: {
+    signInWithPassword: jest.fn(),
+    verifyOtp: jest.fn(),
+    updateUser: jest.fn(),
+    signOut: jest.fn(),
+  },
+};
+export const freshClient = () => fresh;
 
 export function setConfigured(value: boolean) {
   configured = value;
@@ -166,6 +181,16 @@ export function resetFakes({ session = null }: { session?: FakeSession | null } 
     emitAuth('SIGNED_OUT', null);
     return { error: null };
   });
+  auth.verifyOtp.mockReset().mockImplementation(async () => {
+    emitAuth('SIGNED_IN', fakeSession());
+    return { data: {}, error: null };
+  });
+  auth.updateUser.mockReset().mockResolvedValue({ data: {}, error: null });
+  auth.resetPasswordForEmail.mockReset().mockResolvedValue({ data: {}, error: null });
+  fresh.rpc.mockReset().mockResolvedValue(ok({ remove: [] }));
+  for (const call of Object.values(fresh.auth)) {
+    call.mockReset().mockResolvedValue({ data: {}, error: null });
+  }
 }
 
 /** A tiny JPEG whose header says it is this big. */

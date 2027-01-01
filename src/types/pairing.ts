@@ -3,6 +3,7 @@ import type { GoalErrorCode } from './goals';
 import type { NoteErrorCode } from './notes';
 import type { NudgeErrorCode, Nudges } from './nudges';
 import type { HomeErrorCode, HomeExtras } from './home';
+import type { JoinErrorCode } from './join';
 import type { Mood, Picture, SharingErrorCode } from './sharing';
 
 /** Codes from the four pairing functions. `not_signed_in` can come from any function. */
@@ -18,7 +19,8 @@ export type PairingErrorCode =
 
 /** Every code a database function can return in `error`. */
 export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode | GoalErrorCode | NoteErrorCode | HomeErrorCode
-  | NudgeErrorCode;
+  | NudgeErrorCode
+  | JoinErrorCode;
 
 /** Codes the app produces itself, from Supabase Auth errors, form checks or a failed request. */
 export type AppErrorCode =
@@ -36,6 +38,8 @@ export type AppErrorCode =
   | 'location_unavailable'
   | 'notifications_not_allowed'
   | 'notifications_unavailable'
+  | 'email_code_wrong'
+  | 'password_wrong'
   | 'update_database'
   | 'not_ready'
   | 'network'
@@ -112,8 +116,9 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   countdown_too_long: 'Use up to 24 characters.',
   nudge_limit: 'You just sent one. Try again in a bit.',
   phone_not_saved: "Couldn't turn on notifications. Try again.",
+  password_needed: 'Type your password again.',
   invalid_credentials: 'Wrong email or password.',
-  email_not_confirmed: 'Confirm your email first. Open the link we sent you, then sign in.',
+  email_not_confirmed: 'Confirm your email first, with the code we sent you.',
   email_taken: 'That email already has an account. Sign in instead.',
   email_invalid: 'Enter a valid email address.',
   email_not_allowed: "We can't send email to that address. Use a different one.",
@@ -126,6 +131,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   location_unavailable: "Can't find where you are right now. Try again, or pick a city.",
   notifications_not_allowed: "Notifications are off in your phone's settings.",
   notifications_unavailable: 'Notifications only work in the installed app.',
+  email_code_wrong: "That code doesn't work. Check it, or get a new one.",
+  password_wrong: "That's not your password.",
   update_database: 'The app is newer than the database. Run the latest SQL file in Supabase.',
   not_ready: 'Proxima is being updated. Try again in a little while.',
   network: "Can't connect. Check your internet and try again.",
