@@ -115,5 +115,5 @@ const styles = StyleSheet.create({
     columnGap: 40,
     rowGap: 18,
   },
-  deleting: { marginTop: 34, paddingHorizontal: 2, alignSelf: 'flex-start' },
+  deleting: { marginTop: 34, paddingHorizontal: 20, alignSelf: 'flex-start' },
 });

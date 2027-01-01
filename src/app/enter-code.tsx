@@ -28,6 +28,8 @@ function EnterCodeForm({ given }: { given: string | null }) {
       {given ? <AppText>{'Your code is here already. Tap "Pair" to join them.'}</AppText> : null}
       <Field
         isSpaced
+        // So that all of it is in view with the largest text too.
+        maxFontSizeMultiplier={1.2}
         label="Code"
         value={code}
         onChangeText={setCode}

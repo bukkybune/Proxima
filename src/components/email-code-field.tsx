@@ -15,6 +15,8 @@ export function EmailCodeField({ returnKeyType = 'go', ...props }: EmailCodeFiel
   return (
     <Field
       isSpaced
+      // So that all of it is in view with the largest text too.
+      maxFontSizeMultiplier={1.2}
       label="Code"
       keyboardType="number-pad"
       autoComplete="one-time-code"

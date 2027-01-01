@@ -27,11 +27,14 @@ export function ResendEmail({ kind, email }: { kind: EmailKind; email: string })
     <>
       <Button
         kind="link"
-        title={seconds > 0 ? `Send it again in ${seconds} s` : 'Send it again'}
+        title={seconds > 0 ? `Send it again in ${seconds}\u00a0s` : 'Send it again'}
         disabled={busy || seconds > 0}
         onPress={resend}
       />
-      <Announcement message={sent ? 'Sent.' : error && ERROR_MESSAGES[error]} />
+      <Announcement
+        message={sent ? 'Sent.' : error && ERROR_MESSAGES[error]}
+        style={{ textAlign: 'center' }}
+      />
     </>
   );
 }

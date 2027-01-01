@@ -1,10 +1,12 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { StyleSheet } from 'react-native';
 
 import { EmailCodeField } from '@/components/email-code-field';
 import { FormPage } from '@/components/page';
 import { PaperSheet } from '@/components/paper';
 import { ResendEmail } from '@/components/resend-email';
+import { colors } from '@/components/theme';
 import { AppText, Button, ErrorText } from '@/components/ui';
 import { confirmEmail } from '@/lib/auth';
 import { useAction } from '@/state/use-action';
@@ -33,7 +35,7 @@ export default function CheckEmail() {
       <ResendEmail kind="confirm" email={email} />
       {/* Sign up is still there, with everything they typed. */}
       <Button kind="link" title="Wrong address?" onPress={() => router.dismissTo('/sign-up')} />
-      <AppText style={{ textAlign: 'center', fontSize: 14, lineHeight: 20 }}>
+      <AppText style={styles.small}>
         Nothing came? This address may already have an account.
       </AppText>
       <Button
@@ -44,3 +46,7 @@ export default function CheckEmail() {
     </FormPage>
   );
 }
+
+const styles = StyleSheet.create({
+  small: { textAlign: 'center', fontSize: 14, lineHeight: 20, color: colors.inkSoft },
+});
