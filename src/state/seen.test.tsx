@@ -55,7 +55,7 @@ const ME = 'user-a';
 
 const note = (words: string, part: Partial<Note> = {}): Note => ({
   kind: 'note', id: words, mine: true, shared: true, at: '2027-01-07T10:00:00+00:00', words, quote: false,
-  said_by: null, opens_at: null, waiting: false, ...part,
+  has_words: true, doodle: null, said_by: null, opens_at: null, waiting: false, ...part,
 });
 
 /** Everything worth keeping, and everything that an old status could make a phone send. */

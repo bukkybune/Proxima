@@ -11,7 +11,10 @@ export type Note = {
   shared: boolean;
   /** When it was written or sealed. */
   at: string;
+  /** For a note that is only a doodle, a line for apps that can't draw it. */
   words: string;
+  has_words: boolean;
+  doodle: Doodle | null;
   quote: boolean;
   /** Only on a quote. */
   said_by: string | null;
@@ -20,6 +23,14 @@ export type Note = {
   /** The person's own, and the other person cannot open it yet. Decided by the server's clock. */
   waiting: boolean;
 };
+
+/**
+ * Strokes, each a color and then points: `[color, x, y, x, y, ...]`. Color 0 is ink, 1 is onion. Whole
+ * numbers on a sheet of DOODLE. Check it with the same limits before drawing it.
+ */
+export type Doodle = number[][];
+
+export const DOODLE = { width: 1000, height: 600, strokes: 40, points: 1000 };
 
 /** From the other person, before its time. This is all the database tells about it. */
 export type Envelope = { kind: 'envelope'; id: string; opens_at: string };
@@ -48,7 +59,8 @@ export type NotesResult =
         | 'changed'
         | 'text_missing'
         | 'words_too_long'
-        | 'daily_limit';
+        | 'daily_limit'
+        | 'doodle_invalid';
     };
 
 /** Counted as `[...text].length`. Who said a quote uses MAX_WORDS_LENGTH. */

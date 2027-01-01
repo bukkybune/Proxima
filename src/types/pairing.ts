@@ -4,6 +4,7 @@ import type { NoteErrorCode } from './notes';
 import type { NudgeErrorCode, Nudges } from './nudges';
 import type { HomeErrorCode, HomeExtras } from './home';
 import type { JoinErrorCode } from './join';
+import type { MoreErrorCode, QuestionState } from './more';
 import type { Mood, Picture, SharingErrorCode } from './sharing';
 
 /** Codes from the four pairing functions. `not_signed_in` can come from any function. */
@@ -20,7 +21,8 @@ export type PairingErrorCode =
 /** Every code a database function can return in `error`. */
 export type DatabaseErrorCode = PairingErrorCode | SharingErrorCode | GoalErrorCode | NoteErrorCode | HomeErrorCode
   | NudgeErrorCode
-  | JoinErrorCode;
+  | JoinErrorCode
+  | MoreErrorCode;
 
 /** Codes the app produces itself, from Supabase Auth errors, form checks or a failed request. */
 export type AppErrorCode =
@@ -63,6 +65,7 @@ export type PairingStatus = {
     partner: { display_name: string; mood: Mood | null; picture: Picture | null };
     home: HomeExtras;
     nudges: Nudges;
+    question: QuestionState;
   } | null;
   /** The caller's own live code: 8 characters, no dash. null when there is none or it expired. */
   invite: { code: string; expires_at: string } | null;
@@ -117,6 +120,10 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   nudge_limit: 'You just sent one. Try again in a bit.',
   phone_not_saved: "Couldn't turn on notifications. Try again.",
   password_needed: 'Type your password again.',
+  answer_too_long: 'Use up to 80 characters.',
+  question_over: 'There is a new question now.',
+  day_not_past: 'Pick a day up to today.',
+  doodle_invalid: "That doodle didn't work. Try a simpler one.",
   invalid_credentials: 'Wrong email or password.',
   email_not_confirmed: 'Confirm your email first, with the code we sent you.',
   email_taken: 'That email already has an account. Sign in instead.',

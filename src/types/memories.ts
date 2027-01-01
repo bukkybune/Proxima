@@ -24,7 +24,17 @@ export type GoalMemory = Entry & {
   pictures: string[];
 };
 
-export type Memory = PictureMemory | MoodMemory | GoalMemory;
+/** Once both have answered. `id` is the caller's own answer. */
+export type QuestionMemory = Entry & {
+  kind: 'question';
+  question: string;
+  my_words: string;
+  /** null from an earlier pair. */
+  their_words: string | null;
+};
+
+/** Only get_scrapbook has questions. */
+export type Memory = PictureMemory | MoodMemory | GoalMemory | QuestionMemory;
 
 export type MemoriesPage = {
   /** Newest first, and only whole days: a day is never split over two pages. */
@@ -41,8 +51,8 @@ export type MemoriesResult =
   | { ok: true; data: MemoriesPage }
   | { ok: false; error: 'not_signed_in' };
 
-/** `proof` is a picture on a goal's page. A goal itself cannot be deleted here. */
-export type DeletableKind = 'picture' | 'mood' | 'proof';
+/** `question` goes to take_back_answer, the others to delete_memory. `proof` is a picture on a goal's page. A goal itself cannot be deleted here. */
+export type DeletableKind = 'picture' | 'mood' | 'proof' | 'question';
 
 export type DeleteMemoryResult =
   | { ok: true; data: { remove: string[] } }

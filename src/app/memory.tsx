@@ -118,8 +118,12 @@ function BigPicture({ path, label }: { path: string; label: string }) {
 
 function Words({ memory }: { memory: Memory }) {
   const { at } = useBoard();
-  const words =
-    memory.kind === 'mood' ? memory.words : memory.kind === 'goal' ? memory.title : memory.caption;
+  const words = {
+    mood: 'words' in memory ? memory.words : null,
+    goal: 'title' in memory ? memory.title : null,
+    picture: 'caption' in memory ? memory.caption : null,
+    question: 'question' in memory ? memory.question : null,
+  }[memory.kind];
   if (!words) return null;
   return (
     <Text style={[styles.words, { fontSize: at(30), lineHeight: at(30 * HAND_LINE) }]}>{words}</Text>

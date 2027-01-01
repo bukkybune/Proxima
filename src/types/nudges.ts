@@ -25,5 +25,6 @@ export const NOTIFICATION_PAGES = {
   them: '/picture/them',
   notes: '/notes',
   goals: '/goals',
+  question: '/question',
   home: '/home',
 } as const;

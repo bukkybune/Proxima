@@ -28,6 +28,8 @@ const at = (days: number, hour = 9, minute = 10) =>
 
 const note = (words: string, part: Partial<Note> = {}): Note => ({
   kind: 'note',
+  has_words: true,
+  doodle: null,
   id: `note-${words}`,
   mine: false,
   shared: true,

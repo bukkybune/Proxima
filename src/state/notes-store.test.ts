@@ -17,6 +17,8 @@ jest.mock('@/lib/supabase', () => jest.requireActual('@/test/fake-supabase'));
 
 const note = (id: string, part: Partial<Note> = {}): Note => ({
   kind: 'note',
+  has_words: true,
+  doodle: null,
   id,
   mine: false,
   shared: true,

@@ -1,5 +1,7 @@
 // Shared contract types for the small things on Home. Owned by the architect: see docs/home-extras.md.
 
+import type { Since } from './more';
+
 export type HomeErrorCode = 'place_invalid' | 'place_limit' | 'countdown_too_long';
 
 export type Countdown = {
@@ -21,6 +23,7 @@ export type HomeExtras = {
   distance_km: number | null;
   both_up: boolean;
   countdown: Countdown | null;
+  since: Since | null;
 };
 
 /** For a countdown's words, counted as `[...text].length`. */

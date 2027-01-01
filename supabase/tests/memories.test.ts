@@ -73,7 +73,7 @@ const files = async (userId: string) => {
 const everyFile = async () => (await db.query<{ name: string }>('select name from storage.objects')).rows.map(({ name }) => name);
 /** What an entry says, short enough to compare. A star is what the other person sees too. */
 const brief = (entry: Memory) => {
-  const what = entry.kind === 'mood' ? `${entry.emoji}${entry.words ?? ''}` : entry.kind === 'picture' ? entry.caption : entry.title;
+  const what = entry.kind === 'mood' ? `${entry.emoji}${entry.words ?? ''}` : entry.kind === 'picture' ? entry.caption : entry.kind === 'goal' ? entry.title : entry.question;
   return `${entry.mine ? 'me' : 'them'}${entry.shared ? '*' : ''} ${what}`;
 };
 const sees = async (userId: string, zone = 'UTC') => (await memoriesOf(db, userId, zone)).entries.map(brief);
