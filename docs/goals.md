@@ -26,7 +26,7 @@ This file describes how everything works **after slice 4**. "New" marks what sli
 
 **Privacy**
 - Goals and to-dos carry a `pair_id`. The other person sees a to-do only if its `pair_id` is the current pair, and its goal's too when it has one. No foreign key, for the same reason as `moods`: deleting an account must never expose or delete the survivor's things.
-- A goal or loose to-do made while paired is shared from the start, and the screen says so before saving.
+- A goal or loose to-do made while paired is shared from the start, unless its owner chooses **"Only you see this"** before saving. Then it is saved with a null `p_paired_at`, like one made alone: a private goal can be shown later, a private loose to-do can't. What was shown can't be hidden.
 - **When a pair starts, nothing is shared.** A goal stays private until its owner taps "Show" and confirms. A loose to-do made alone, or in an earlier pair, stays private, marked "only you see this". The one way out is its owner: an open to-do in a private goal is shown together with that goal.
 - Showing a goal shares its title, its list's name, and the to-dos its owner wrote: the open ones, and those they checked off alone. Never what was done in an earlier pair, a proof from one, or a to-do that an earlier person suggested.
 - **A list has no privacy of its own.** The other person sees its name once it holds a goal they can see, and only those goals in it. The heart count they see leaves the others out.
@@ -407,18 +407,21 @@ On top of the tabs, without the bottom bar. Solo and paired, not guests. New for
 | Route | Contents |
 | --- | --- |
 | `/edit-list`, or `?id=`, `?name=` | "New list" or "Edit list". On the paper: "a list called". "Save". An existing empty one: "Remove". One with goals: "To remove this list, move or remove its goals first." and no button. A new list opens after saving. |
-| `/edit-goal?list=`, or `?id=` | As `GoalNew`. "New goal" or "Edit goal". On the paper: "I want to". "which list?" with a chip for each list, and "start a new list", which opens a second paper "a list called". With no lists, that paper is there from the start, with `FIRST_LISTS` as chips. New while paired: "{partner} will see this goal and the name of its list." An existing shown goal, when another list is chosen: "{partner} will see this list's name." "Save". A private one while paired and not reached: "Only you see this goal." and "Show it to {partner}?", which asks "Show {goal} to {partner}? They'll also see its to-dos and the name of its list. You can't hide it again." with "Cancel" and "Show". An existing one that is not reached: "Remove". After saving a new or moved goal its list opens. |
+| `/edit-goal?list=`, or `?id=` | As `GoalNew`. "New goal" or "Edit goal". On the paper: "I want to". "which list?" with a chip for each list, and "start a new list", which opens a second paper "a list called". With no lists, that paper is there from the start, with `FIRST_LISTS` as chips. New while paired: the switch "{partner} will see this" / "Only you see this", and while it is on, under it, "and the name of its list". It starts on every time. An existing shown goal, when another list is chosen: "{partner} will see this list's name." "Save". A private one while paired and not reached: "Only you see this goal." and "Show it to {partner}?", which asks "Show {goal} to {partner}? They'll also see its to-dos and the name of its list. You can't hide it again." with "Cancel" and "Show". An existing one that is not reached: "Remove". After saving a new or moved goal its list opens. |
 | `/edit-todo`, or `?id=` | As `TodoEdit`. "New to-do" or "Edit to-do". On the paper: "one small thing". "by which day? (you can skip it)" with seven hearts, a second tap clears it. "is it for a goal? (you can skip it)" with "no", which a new one starts on, and a chip for each own goal that is not reached. Without such goals the question is left out. "Save". An existing one: "Remove". |
 | The same, with `of=them` | "Suggest a to-do". The chips are "no" and their goals that are not reached. "Suggest". After it, say and announce "Suggested." |
 | `/did-it?id=` | "I did it". The words on the paper, "Add a picture if you like", "Take a picture", "Choose a picture", the picked one taped, "Remove the picture", and "Tell {partner}". While it goes: "Sending". |
 | `/todo?id=` | The words on the paper, and the proof large and whole, taped. Theirs, waiting: "{partner} says it's done", "Check off", "Not yet". Own, waiting: "waiting for {partner}", "It's not done yet". Own, done: "Remove". |
 
-**Who will see a to-do.** One line under the chips, for a new or edited own to-do while paired, and it changes with the chips:
+**Who will see a to-do.** Under the chips, for a new or edited own to-do while paired, and it changes with the chips. Under a goal the goal decides, so there it is only a line:
 
-- New, loose or in a shown goal: "{partner} will see this."
+- New and loose: the switch "{partner} will see this" / "Only you see this". It starts on every time.
+- New, in a shown goal: "{partner} will see this."
 - New, in a goal that is not shown: "Only you see this."
 - Existing and private, wherever it goes: "Only you see this."
 - Existing and shown, to a goal that is not shown: "{partner} won't see this any more."
+
+**A save after a lost reply** uses the same id, so an earlier try may already be there with the other choice. Then the last choice wins: a goal that should be seen is shown, and anything else is removed and added again with the same id. Nothing the owner chose to hide is left shown.
 
 "Remove" asks "Remove {name}? This can't be undone.", for a goal with to-dos "Remove {goal}? Its 2 to-dos go with it. This can't be undone.", with "Cancel" and "Remove". After saving, answering or removing, go back, **but only if that form is still the open screen**. If what a screen is about disappears, go back to `/goals` and show the `gone` message. **If only the goal chosen for a to-do or suggestion disappears, the form stays with its words,** "no" is chosen, and the same message shows.
 

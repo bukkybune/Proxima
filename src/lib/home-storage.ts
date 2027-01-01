@@ -12,7 +12,7 @@ export type PlaceSource =
 /** For one person in one pair. */
 export type SavedSource = { userId: string; pairedAt: string; source: PlaceSource };
 
-export type Whisper = 'distance' | 'countdown';
+export type Whisper = 'distance' | 'countdown' | 'widget';
 
 /** What a person has seen on this phone. */
 export type Seen = {
@@ -22,7 +22,7 @@ export type Seen = {
 };
 
 export const NOTHING_SEEN: Seen = {
-  opened: { distance: false, countdown: false },
+  opened: { distance: false, countdown: false, widget: false },
   celebratedOn: null,
 };
 
@@ -48,8 +48,12 @@ export async function readSeen(userId: string): Promise<Seen> {
   if (!isObject(saved) || !isObject(saved.opened) || !isTextOrNull(saved.celebratedOn)) {
     return NOTHING_SEEN;
   }
-  const { distance, countdown } = saved.opened;
-  const opened = { distance: distance === true, countdown: countdown === true };
+  const { distance, countdown, widget } = saved.opened;
+  const opened = {
+    distance: distance === true,
+    countdown: countdown === true,
+    widget: widget === true,
+  };
   return { opened, celebratedOn: saved.celebratedOn as string | null };
 }
 

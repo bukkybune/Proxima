@@ -5,7 +5,7 @@ import Svg from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HomeScene, PanelEdge, TitleHeart } from '@/components/drawing';
-import { BothUp, CountdownSlip, Distance } from '@/components/home-extras';
+import { BothUp, CountdownSlip, Distance, WidgetWhisper } from '@/components/home-extras';
 import { Heart, heartHeight } from '@/components/heart';
 import { HomeGoals, PanelRow } from '@/components/home-goals';
 import { MoodBadge, QuickMoods, sayMood, sayPicture } from '@/components/mood';
@@ -31,6 +31,7 @@ import { useIsStill } from '@/state/reduce-motion';
 import { useSession } from '@/state/session';
 import { useSharing, type ShownMood } from '@/state/sharing';
 import { useToday } from '@/state/today';
+import { useWidgetOffer } from '@/state/widget-offer';
 
 /** Where the light panel starts on the board. */
 const PANEL_TOP = 602;
@@ -59,6 +60,7 @@ export default function Home() {
   const taps = useRef(0);
 
   const { home, whisper } = useHomeExtras();
+  const isWidgetOffered = useWidgetOffer();
   const countdown = countdownWords(home?.countdown ?? null, useToday());
   const isCelebrating = useCelebration(countdown?.isToday ? (home?.countdown?.day ?? null) : null);
   const km = home?.distance_km ?? null;
@@ -110,6 +112,7 @@ export default function Home() {
             isCrowdedMine={isCrowded(me.mood)}
             isCrowdedTheirs={isCrowded(them.mood)}
             hasCountdown={countdown !== null || whisper === 'countdown'}
+            hasWidgetWhisper={isWidgetOffered}
           />
           <View style={place(22, 14)}>
             <Title
@@ -237,6 +240,7 @@ export default function Home() {
             isCelebrating={isCelebrating}
             top={top}
           />
+          {isWidgetOffered ? <WidgetWhisper top={top} /> : null}
 
           <View style={[place(18, 534), { right: at(18) }]}>
             <QuickMoods

@@ -6,6 +6,7 @@ import { Alert } from 'react-native';
 import { Chip, Chips, Question } from '@/components/chips';
 import { FormPage, useGoBack } from '@/components/page';
 import { PaperField } from '@/components/paper';
+import { SharedToggle } from '@/components/shared-toggle';
 import { AppText, Button, ErrorText } from '@/components/ui';
 import { confirmRemove } from '@/lib/confirm';
 import { readGoalText, readListName } from '@/lib/text';
@@ -50,13 +51,13 @@ function GoalForm({ id, inList }: { id?: string; inList?: string }) {
   const [hadLists] = useState(lists.length > 0);
   const [isNewList, setIsNewList] = useState(!hadLists);
   const [listName, setListName] = useState('');
+  const [isShared, setIsShared] = useState(true);
 
   const pair = status?.pair ?? null;
   const partner = pair?.partner.display_name;
   const isPrivate = Boolean(partner && goal && !goal.shared && !found?.isReached);
   let news: string | null = null;
-  if (partner && !id) news = `${partner} will see this goal and the name of its list.`;
-  else if (partner && goal?.shared && (isNewList || listId !== goal.list_id)) {
+  if (partner && goal?.shared && (isNewList || listId !== goal.list_id)) {
     news = `${partner} will see this list's name.`;
   }
 
@@ -69,9 +70,17 @@ function GoalForm({ id, inList }: { id?: string; inList?: string }) {
 
   async function saveGoal(text: string, target: string): Promise<ErrorCode | null> {
     if (id) return store.saveGoal(id, text, target);
-    const failure = await store.addGoal(newId, target, text, pair?.paired_at ?? null);
+    const pairedAt = isShared ? (pair?.paired_at ?? null) : null;
+    const add = () => store.addGoal(newId, target, text, pairedAt);
+    const find = () => findGoal(store.getSnapshot().goals, newId)?.goal;
+    let failure = await add();
     if (failure) return failure;
-    const saved = findGoal(store.getSnapshot().goals, newId)?.goal;
+    // An earlier try may have worked after all, with the other choice. What was shown can't be hidden,
+    // so that one goes, and this one takes its place.
+    if (pairedAt === null && find()?.shared) failure = (await store.changeGoal(newId, 'remove', null)) ?? (await add());
+    else if (pairedAt !== null && find()?.shared === false) failure = await store.changeGoal(newId, 'show', pairedAt);
+    if (failure) return failure;
+    const saved = find();
     const isSame = saved?.title === text && saved.list_id === target;
     return isSame ? null : store.saveGoal(newId, text, target);
   }
@@ -192,6 +201,14 @@ function GoalForm({ id, inList }: { id?: string; inList?: string }) {
             onPress={askToShow}
           />
         </>
+      ) : null}
+      {partner && !id ? (
+        <SharedToggle
+          partner={partner}
+          isShared={isShared}
+          onChange={setIsShared}
+          also="and the name of its list"
+        />
       ) : null}
       {news ? <AppText accessibilityLiveRegion="polite">{news}</AppText> : null}
       <ErrorText code={error} />

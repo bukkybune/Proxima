@@ -26,6 +26,11 @@ const HEART =
   'M55.1 93.3C25.4 71 3.2 53 4.2 29.7C5.3 13.8 18 4.2 29.7 4.2C41.3 4.2 49.8 11.7 53 21.2C57.2 10.6 66.8 3.2 79.5 4.2C93.3 5.3 102.8 17 101.8 31.8C100.7 53 82.7 70 55.1 93.3Z';
 const PEN_LINE =
   'M49.8 15.9C43.5 3.2 31.8 -3.2 20.1 0C5.3 4.2 -4.2 18 -2.1 35C1.1 57.2 25.4 78.4 53 100.7C82.7 78.4 107.1 57.2 108.1 32.9C109.2 14.8 97.5 0 80.6 -2.1C67.8 -3.2 58.3 4.2 54.1 17';
+/** Mine is a little higher and theirs a little lower, as on Home, but hardly more than a hint. */
+const UP = 18;
+const DOWN = 26;
+/** What is between them goes down with them. */
+const SLOPE = 'rotate(3.5 189 66)';
 const LINE = 'M142 22C168 8 190 32 212 20S238 14 250 20';
 const BLOB =
   'M24 0C37 0 46 9.5 46 22C46 36 36.5 46 22 46C9 46 0 36.5 0 24C0 10 10 0 24 0Z';
@@ -57,7 +62,7 @@ const LETTERS: Record<string, [number, string]> = {
 const escape = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function heart(id: string, x: number, turn: number, { jpeg, isDashed }: WidgetHeart): string {
+function heart(id: string, x: number, y: number, turn: number, { jpeg, isDashed }: WidgetHeart): string {
   const inside = isDashed
     ? `<path d="${HEART}" fill="${colors.white}" fill-opacity="0.35" stroke="${colors.white}" stroke-width="4" stroke-linejoin="round"/>` +
       `<path d="${HEART}" fill="none" stroke="${colors.onion}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>`
@@ -68,13 +73,13 @@ function heart(id: string, x: number, turn: number, { jpeg, isDashed }: WidgetHe
           `<image x="0" y="0" width="106" height="98" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})" xlink:href="data:image/jpeg;base64,${jpeg}"/>`
         : '') +
       `<path d="${PEN_LINE}" fill="none" stroke="${colors.onion}" stroke-width="2" stroke-linecap="round"/>`;
-  return `<g transform="translate(${x} 20) rotate(${turn} 53 49)">${inside}</g>`;
+  return `<g transform="translate(${x} ${y}) rotate(${turn} 53 49)">${inside}</g>`;
 }
 
-function badge(x: number, mood: string | null): string {
+function badge(x: number, y: number, mood: string | null): string {
   if (!mood) return '';
   return (
-    `<g transform="translate(${x} 2)"><path d="${BLOB}" fill="${colors.white}"/>` +
+    `<g transform="translate(${x} ${y})"><path d="${BLOB}" fill="${colors.white}"/>` +
     `<text x="23" y="32" font-size="25" text-anchor="middle">${escape(mood)}</text></g>`
   );
 }
@@ -88,7 +93,7 @@ function distance(words: string): string {
     if (shape) shapes += `<path d="${shape}" transform="translate(${x.toFixed(1)} 0)"/>`;
     x += width;
   }
-  const place = `translate(${(189 - x / 2).toFixed(1)} 46)`;
+  const place = `${SLOPE} translate(${(189 - x / 2).toFixed(1)} 47)`;
   return (
     `<g transform="${place}" fill="${colors.white}" stroke="${colors.white}" stroke-width="4" stroke-linejoin="round">${shapes}</g>` +
     `<g transform="${place}" fill="${colors.ink}">${shapes}</g>`
@@ -97,15 +102,15 @@ function distance(words: string): string {
 
 export function widgetSvg({ me, them, distance: words }: WidgetArt): string {
   const { width, height } = WIDGET_ART;
-  const line = `d="${LINE}" transform="translate(-6 50)" fill="none" stroke-linecap="round" stroke-dasharray="8 9"`;
+  const line = `d="${LINE}" transform="${SLOPE} translate(-6 51)" fill="none" stroke-linecap="round" stroke-dasharray="8 9"`;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     `<path ${line} stroke="${colors.white}" stroke-width="6"/>` +
     `<path ${line} stroke="${colors.onion}" stroke-width="3"/>` +
-    heart('me', 20, -5, me) +
-    heart('them', 252, 4, them) +
-    badge(3, me.mood) +
-    badge(330, them.mood) +
+    heart('me', 20, UP, -5, me) +
+    heart('them', 252, DOWN, 4, them) +
+    badge(3, UP - 18, me.mood) +
+    badge(330, DOWN - 18, them.mood) +
     (words ? distance(words) : '') +
     '</svg>'
   );

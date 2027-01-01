@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { Sun } from '@/components/drawing';
@@ -11,6 +11,9 @@ import { usePressStyle } from '@/components/ui';
 import type { CountdownWords } from '@/lib/countdown';
 import { distanceWords } from '@/lib/distance';
 import { lengthOf } from '@/lib/text';
+import { addWidget } from '@/lib/widget';
+import { useHomeExtras } from '@/state/home-extras';
+import { BY_HAND } from '@/state/widget-offer';
 
 // The three small things on Home. Each has its own free place on the board, so nothing moves for them.
 
@@ -53,6 +56,50 @@ export function Distance({ km, isWhisper, top }: DistanceProps) {
           styles.distance,
         ]}>
         {words?.shown ?? 'how far?'}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Right of the point of the lower heart, where there is never anything else. */
+const WIDGET = { left: 284, top: 498, width: 88 };
+
+/** Once, after the other two whispers. */
+export function WidgetWhisper({ top }: { top: number }) {
+  const { at } = useBoard();
+  const { store } = useHomeExtras();
+  const height = Math.max(at(30), MIN_TAP);
+  const press = usePressStyle([
+    styles.tap,
+    {
+      left: at(WIDGET.left),
+      // The moods start below it.
+      top: top + at(WIDGET.top + 32) - height,
+      minHeight: height,
+      paddingHorizontal: at(4),
+    },
+  ]);
+
+  function add() {
+    store.markOpened('widget');
+    void addWidget().then((isAsked) => {
+      if (!isAsked) Alert.alert('Add widget', BY_HAND);
+    });
+  }
+
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="add widget?" onPress={add} style={press}>
+      <Text
+        {...FIXED_TEXT}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+        style={[
+          styles.onOnion,
+          styles.distance,
+          { width: at(WIDGET.width), fontSize: at(17), lineHeight: at(17 * HAND_LINE) },
+        ]}>
+        add widget?
       </Text>
     </Pressable>
   );

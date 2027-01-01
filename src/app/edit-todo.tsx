@@ -6,8 +6,10 @@ import { Chip, Chips, Question } from '@/components/chips';
 import { DayPicker } from '@/components/day-picker';
 import { FormPage, useGoBack } from '@/components/page';
 import { PaperField } from '@/components/paper';
+import { SharedToggle } from '@/components/shared-toggle';
 import { AppText, Button, ErrorText } from '@/components/ui';
 import { confirmRemove } from '@/lib/confirm';
+import type { TodoWords } from '@/lib/goals';
 import { readGoalText } from '@/lib/text';
 import { findTodo, sideOf, useGoals, type Side } from '@/state/goals';
 import { usePairingStatus } from '@/state/pairing-status';
@@ -15,6 +17,7 @@ import { useStillThere } from '@/state/still-there';
 import { useAction } from '@/state/use-action';
 import { useVisit } from '@/state/visit';
 import type { Day } from '@/types/goals';
+import type { ErrorCode } from '@/types/pairing';
 
 export default function EditTodo() {
   const { id, of } = useLocalSearchParams<{ id?: string; of?: string }>();
@@ -43,6 +46,7 @@ function TodoForm({ id, side }: TodoFormProps) {
   const [words, setWords] = useState(todo?.words ?? '');
   const [day, setDay] = useState<Day | null>(todo?.day ?? null);
   const [goalId, setGoalId] = useState(found?.goal?.id ?? null);
+  const [isShared, setIsShared] = useState(true);
   // One for each goal, because a suggestion cannot move. Kept, so that trying again after a lost
   // reply cannot add it twice.
   const newIds = useRef<Record<string, string>>({});
@@ -64,12 +68,30 @@ function TodoForm({ id, side }: TodoFormProps) {
     setHasLostGoal(false);
   }
 
+  /** Under a goal, the goal decides. */
+  const canChoose = Boolean(partner) && !id && !isSuggestion && !goal;
   let news: string | null = null;
-  if (partner && !isSuggestion) {
+  if (partner && !isSuggestion && !canChoose) {
     const isShownThere = goal ? goal.shared : true;
     if (todo && !todo.shared) news = 'Only you see this.';
     else if (isShownThere) news = `${partner} will see this.`;
     else news = todo ? `${partner} won't see this any more.` : 'Only you see this.';
+  }
+
+  async function addNew(newId: string, written: TodoWords): Promise<ErrorCode | null> {
+    const willBeSeen = goal ? goal.shared : isShared && pairedAt !== null;
+    const add = () => store.addTodo(newId, written, goalId, willBeSeen ? pairedAt : null);
+    const failure = await add();
+    if (failure) return failure;
+    // An earlier try may have worked after all, with other words, for another goal or with the other
+    // choice. Who sees a to-do can't be changed, so then that one goes, and this one takes its place.
+    const saved = findTodo(store.getSnapshot().goals, newId);
+    if (saved && saved.todo.shared !== willBeSeen) return (await store.removeTodo(newId)) ?? (await add());
+    const isSame =
+      saved?.todo.words === written.words &&
+      saved.todo.day === written.day &&
+      (saved.goal?.id ?? null) === goalId;
+    return isSame ? null : store.saveTodo(newId, written, goalId);
   }
 
   function save() {
@@ -89,14 +111,9 @@ function TodoForm({ id, side }: TodoFormProps) {
         }
         return failure;
       }
-      let failure = id ? null : await store.addTodo(newId, written, goalId, pairedAt);
-      // An earlier try may have worked after all, with other words or for another goal.
-      const saved = findTodo(store.getSnapshot().goals, id ?? newId);
-      const isSame =
-        saved?.todo.words === written.words &&
-        saved.todo.day === day &&
-        (saved.goal?.id ?? null) === goalId;
-      if (!failure && (id || !isSame)) failure = await store.saveTodo(id ?? newId, written, goalId);
+      const failure = id
+        ? await store.saveTodo(id, written, goalId)
+        : await addNew(newId, written);
       if (!failure && isHere()) goBack();
       return failure;
     });
@@ -138,6 +155,9 @@ function TodoForm({ id, side }: TodoFormProps) {
             ))}
           </Chips>
         </>
+      ) : null}
+      {canChoose && partner ? (
+        <SharedToggle partner={partner} isShared={isShared} onChange={setIsShared} />
       ) : null}
       {news ? <AppText accessibilityLiveRegion="polite">{news}</AppText> : null}
       <ErrorText code={error ?? (hasLostGoal ? 'gone' : null)} />

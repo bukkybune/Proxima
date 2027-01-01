@@ -190,6 +190,7 @@ export class HomeStore {
       opened: {
         distance: opened.distance || seen.opened.distance,
         countdown: opened.countdown || seen.opened.countdown,
+        widget: opened.widget || seen.opened.widget,
       },
       celebratedOn: celebratedOn ?? seen.celebratedOn,
     });

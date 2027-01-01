@@ -70,6 +70,8 @@ type HomeSceneProps = {
   isCrowdedTheirs: boolean;
   /** Something is where the countdown goes. */
   hasCountdown: boolean;
+  /** Something is right of the lower heart's point. */
+  hasWidgetWhisper: boolean;
 };
 
 export function HomeScene({
@@ -77,6 +79,7 @@ export function HomeScene({
   isCrowdedMine,
   isCrowdedTheirs,
   hasCountdown,
+  hasWidgetWhisper,
 }: HomeSceneProps) {
   return (
     <Scene height={640} top={top}>
@@ -103,9 +106,11 @@ export function HomeScene({
             ['heart', 116, 486, 0.75, 10],
             ['spark', 28, 494, 0.8],
           ]),
-          ['heart', 330, 500, 0.95, -10],
           ['spark', 222, 74, 0.75],
-          ['spark', 284, 514, 0.7],
+          ...when(!hasWidgetWhisper, [
+            ['heart', 330, 500, 0.95, -10],
+            ['spark', 284, 514, 0.7],
+          ]),
         ]}
         squiggle="M160 512c6-7 11-7 15 0s10 7 15 0 10-7 15 0 9 7 14 0"
         dots={`M372 252l.1.1M246 80l.1.1${isCrowdedTheirs ? '' : 'M74 516l.1.1'}${hasCountdown ? '' : 'M62 372l.1.1M136 340l.1.1'}`}

@@ -56,7 +56,7 @@ type PaperProps = {
   minHeight: number;
   color?: 'white' | 'pink';
   turn: number;
-  tape: TapeProps;
+  tape?: TapeProps;
   /** Heights of the ruled lines. */
   rules?: number[];
   hasBoldRules?: boolean;
@@ -106,7 +106,7 @@ export function Paper({
           <Path d={shape} fill={isWhite ? colors.white : colors.memoriesPatch} />
           <Path d={foldPath(w, h)} fill={isWhite ? colors.fold : colors.pinkFold} />
         </Svg>
-        <Tape {...tape} />
+        {tape ? <Tape {...tape} /> : null}
       </View>
       {rules.length > 0 ? (
         <Svg

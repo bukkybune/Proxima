@@ -91,6 +91,8 @@ export function useHomeExtras() {
       // One at a time, and the second only once the first has nothing more to say.
       if (!opened.distance && !home.has_place) whisper = 'distance';
       else if (!opened.countdown && !countdownWords(home.countdown, today)) whisper = 'countdown';
+      // Whether there can be one, and is none yet, only Home asks the phone.
+      else if (!opened.widget) whisper = 'widget';
     }
     return { ...snapshot, home, whisper, store };
   }, [home, snapshot, store, today]);
