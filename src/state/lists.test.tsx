@@ -4,7 +4,9 @@ import { AccessibilityInfo, Alert, BackHandler } from 'react-native';
 import {
   LIST,
   NO_SIDE,
+  failed,
   goalOf,
+  goalsRpc,
   okGoals,
   pending,
   refused,
@@ -466,7 +468,8 @@ describe('the form of a goal', () => {
     await open();
     await press('Add something');
     await press('A goal');
-    expect(screen.getByText('Tolu will see this goal and the name of its list.')).toBeTruthy();
+    expect(screen.getByText('Tolu will see this')).toBeTruthy();
+    expect(screen.getByText('and the name of its list')).toBeTruthy();
     expect(screen.getByLabelText('I want to').props.autoFocus).toBe(true);
     expect(screen.getByRole('button', { name: 'My goals', selected: true })).toBeTruthy();
     await press('Later');
@@ -649,12 +652,17 @@ describe('the form of a to-do', () => {
     changeGoals({ mine: sideOf(job(), secret) });
     await open('/edit-todo');
     expect(screen.getByRole('button', { name: 'no', selected: true })).toBeTruthy();
-    expect(screen.getByText('Tolu will see this.')).toBeTruthy();
+    const toggle = () => screen.queryByRole('switch', { name: 'Tolu will see this' });
+    expect(toggle()!.props.accessibilityState.checked).toBe(true);
+    // Under a goal, the goal decides.
     await press('Read more');
     expect(screen.getByText('Only you see this.')).toBeTruthy();
+    expect(toggle()).toBeNull();
     await press('Get a job');
     expect(screen.getByText('Tolu will see this.')).toBeTruthy();
+    expect(toggle()).toBeNull();
     await press('no');
+    expect(toggle()).not.toBeNull();
     await type('one small thing', 'Call');
     await press('Saturday');
     await press('Save');
@@ -705,5 +713,186 @@ describe('the form of a to-do', () => {
     const [first, second] = sent('suggest_todo').map(([, args]) => args?.p_id);
     expect(second).toBe(first);
     expect(lastSent('suggest_week_todo')!.p_id).not.toBe(first);
+  });
+});
+
+describe('something only its owner sees', () => {
+  const TOGGLE = 'Tolu will see this';
+  const pairedAt = () => server.status.pair!.paired_at;
+  /** What the server really has, by the rules of the real functions. */
+  let rows: Record<string, { words: string; goal: string | null; shared: boolean }>;
+  /** Names whose next reply is lost, after or before the server did it. */
+  let lost: Record<string, 'after' | 'before'>;
+  const secret = goalOf('Read more', [], { shared: false });
+  const shown = goalOf('Get a job', []);
+
+  function build() {
+    const todos = Object.entries(rows).filter(([, { goal }]) => goal !== 'is a goal');
+    const inGoal = (goal: string | null) =>
+      todos
+        .filter(([, row]) => row.goal === goal)
+        .map(([id, { words, shared }]) => ({ ...todoOf(words, { shared }), id }));
+    const added = Object.entries(rows)
+      .filter(([, { goal }]) => goal === 'is a goal')
+      .map(([id, { words, shared }]) => ({ ...goalOf(words, [], { shared }), id }));
+    const known = [shown, secret].map((goal) => ({ ...goal, todos: inGoal(goal.id) }));
+    changeGoals({
+      mine: { ...sideOf(...known, ...added), loose: { todos: inGoal(null), suggestions: [] } },
+    });
+  }
+  function answer(name: string, args: Record<string, unknown> = {}) {
+    const id = args.p_id as string;
+    const shared = args.p_paired_at === pairedAt();
+    if (name === 'add_list_goal') {
+      rows[id] ??= { words: args.p_title as string, goal: 'is a goal', shared };
+    }
+    if (name === 'add_week_todo') rows[id] ??= { words: args.p_words as string, goal: null, shared };
+    if (name === 'add_todo') {
+      const goal = args.p_goal_id as string;
+      rows[id] ??= { words: args.p_words as string, goal, shared: goal === shown.id };
+    }
+    if (name === 'save_todo') {
+      const goal = args.p_goal_id as string | null;
+      const stays = rows[id].shared && (goal === null || goal === shown.id);
+      rows[id] = { words: args.p_words as string, goal, shared: stays };
+    }
+    if (name === 'save_goal') rows[id].words = args.p_title as string;
+    if (name === 'change_goal' && args.p_action === 'show') rows[id].shared = shared;
+    if (name === 'remove_todo' || (name === 'change_goal' && args.p_action === 'remove')) {
+      delete rows[id];
+    }
+    build();
+    return okGoals(server.now);
+  }
+
+  beforeEach(() => {
+    rows = {};
+    lost = {};
+    build();
+    goalsRpc.mockImplementation(async (name, args) => {
+      const how = lost[name];
+      delete lost[name];
+      if (how !== 'before') {
+        const reply = answer(name, args as Record<string, unknown>);
+        if (!how) return reply;
+      }
+      return failed(0);
+    });
+  });
+
+  const now = () => Object.values(rows);
+
+  it('is a goal without the pair, and the choice starts over each time', async () => {
+    await open(LIST_PAGE);
+    await press('add a goal');
+    await type('I want to', 'Plan a surprise');
+    await press(TOGGLE);
+    expect(screen.getByText('Only you see this')).toBeTruthy();
+    expect(screen.queryByText('and the name of its list')).toBeNull();
+    await press('Save');
+    expect(lastSent('add_list_goal')).toMatchObject({ p_paired_at: null });
+    expect(now()).toEqual([{ words: 'Plan a surprise', goal: 'is a goal', shared: false }]);
+    expect(screen.getByLabelText('Plan a surprise, only you see this')).toBeTruthy();
+    await press('add a goal');
+    expect(screen.getByLabelText(TOGGLE).props.accessibilityState.checked).toBe(true);
+  });
+
+  it('is a to-do without the pair, which its owner checks off', async () => {
+    await open();
+    await testRouter.push('/edit-todo');
+    await type('one small thing', 'Buy a present');
+    await press(TOGGLE);
+    await press('Save');
+    expect(lastSent('add_week_todo')).toMatchObject({ p_paired_at: null });
+    expect(screen.getByLabelText('Done: Buy a present')).toBeTruthy();
+    expect(screen.queryByLabelText('I did it: Buy a present')).toBeNull();
+  });
+
+  it('can not be chosen solo, for what is there already, or for a suggestion', async () => {
+    rows = { old: { words: 'Call', goal: null, shared: true } };
+    build();
+    for (const url of ['/edit-todo?id=old', `/edit-goal?id=${shown.id}`, '/edit-todo?of=them']) {
+      await open(url);
+      expect(screen.queryByRole('switch')).toBeNull();
+      await act(async () => screen.unmount());
+    }
+    becomeSolo(sideOf(job()));
+    goalsRpc.mockImplementation(async () => okGoals(server.now));
+    for (const url of ['/edit-todo', '/edit-goal']) {
+      await open(url);
+      expect(screen.queryByRole('switch')).toBeNull();
+      await act(async () => screen.unmount());
+    }
+  });
+
+  type Kind = [name: string, url: string, field: string, add: string, goal: string | null];
+  const KINDS: Kind[] = [
+    ['a goal', '/edit-goal', 'I want to', 'add_list_goal', 'is a goal'],
+    ['a to-do', '/edit-todo', 'one small thing', 'add_week_todo', null],
+  ];
+
+  describe.each(KINDS)('%s whose first reply was lost', (_name, url, field, add, goal) => {
+    it.each(['after', 'before'] as const)(
+      'ends hidden when that is the last choice (lost %s the server did it)',
+      async (when) => {
+        await open();
+        await testRouter.push(url as '/edit-goal');
+        await type(field, 'Secret');
+        lost[add] = when;
+        await press('Save');
+        expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
+        await press(TOGGLE);
+        await press('Save');
+        expect(now()).toEqual([{ words: 'Secret', goal, shared: false }]);
+        expect(screen).not.toHavePathname(url);
+      }
+    );
+
+    it.each(['after', 'before'] as const)(
+      'ends shown when that is the last choice (lost %s the server did it)',
+      async (when) => {
+        await open();
+        await testRouter.push(url as '/edit-goal');
+        await type(field, 'Secret');
+        await press(TOGGLE);
+        lost[add] = when;
+        await press('Save');
+        await press(TOGGLE);
+        await type(field, 'No secret');
+        await press('Save');
+        expect(now()).toEqual([{ words: 'No secret', goal, shared: true }]);
+      }
+    );
+
+    it('is never left shown when the way back breaks too, and says so', async () => {
+      await open();
+      await testRouter.push(url as '/edit-goal');
+      await type(field, 'Secret');
+      lost[add] = 'after';
+      await press('Save');
+      await press(TOGGLE);
+      const remove = add === 'add_list_goal' ? 'change_goal' : 'remove_todo';
+      lost[remove] = 'after';
+      await press('Save');
+      expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
+      expect(now().some(({ shared }) => shared)).toBe(false);
+      await press('Save');
+      expect(now()).toEqual([{ words: 'Secret', goal, shared: false }]);
+      // The same one all the time, so that nothing can come in late beside it.
+      expect(new Set(sent(add).map(([, args]) => args!.p_id)).size).toBe(1);
+    });
+  });
+
+  it('follows the goal when a hidden one was lost and then goes to a shown goal', async () => {
+    await open();
+    await testRouter.push('/edit-todo');
+    await type('one small thing', 'Call them');
+    await press(TOGGLE);
+    lost.add_week_todo = 'after';
+    await press('Save');
+    await press('Get a job');
+    expect(screen.getByText('Tolu will see this.')).toBeTruthy();
+    await press('Save');
+    expect(now()).toEqual([{ words: 'Call them', goal: shown.id, shared: true }]);
   });
 });

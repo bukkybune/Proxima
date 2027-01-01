@@ -264,8 +264,10 @@ describe('/settings', () => {
     expect(screen.getByText('Ada and Tolu')).toBeTruthy();
     expect(screen.getByText(/^Paired since .*2026/)).toBeTruthy();
     // The one that can't be taken back comes last, and nothing promises what is not there.
-    const names = screen.getAllByRole('button').map(({ props }) => props.accessibilityLabel);
-    expect(names).toEqual(['Back', 'Distance', 'Countdown', 'Sign out', 'Unpair']);
+    const names = (role: 'button' | 'link') =>
+      screen.getAllByRole(role).map(({ props }) => props.accessibilityLabel);
+    expect(names('button')).toEqual(['Back', 'Distance', 'Countdown']);
+    expect(names('link')).toEqual(['Sign out', 'Unpair']);
     expect(screen.queryByText(/delete/i)).toBeNull();
   });
 

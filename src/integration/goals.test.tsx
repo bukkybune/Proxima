@@ -140,7 +140,7 @@ it('goes from lists made alone to goals that two people share, and back', async 
   await press('Back');
   await press('Back');
   await writeTodo('Call grandma');
-  expect(screen.getByText('Tolu will see this.')).toBeTruthy();
+  expect(screen.getByText('Tolu will see this')).toBeTruthy();
   await press('Save');
   expect((await theirs()).loose.todos).toMatchObject([{ words: 'Call grandma', state: 'open' }]);
   await tolu.suggest((await theirs()).goals[0].id, 'Ask for a referral');
@@ -196,6 +196,93 @@ it('goes from lists made alone to goals that two people share, and back', async 
   expect(screen.queryByLabelText('You')).toBeNull();
   expect(screen.queryByText(/Tolu/)).toBeNull();
   expect(screen.queryByText(ERROR_MESSAGES.unexpected)).toBeNull();
+}, 120_000);
+
+it('never gives away a goal or to-do that only its owner sees', async () => {
+  const tolu = await pairUp(7);
+  await tolu.savePhone('ExponentPushToken[tolutolutolutolutolutol]');
+  await writeTodo('Call grandma');
+  await press('Save');
+  /** Everything that Tolu's phone can ask for. */
+  const heard = async () => {
+    const all = [await tolu.getMyStatus(), await tolu.getGoals(), await tolu.getMemories(), await tolu.getNotes()];
+    return JSON.stringify(all);
+  };
+  const waiting = async () =>
+    (await server.db.query('select kind, item_id from public.pushes order by id')).rows;
+  const before = { heard: await heard(), waiting: await waiting() };
+  expect(before.heard).toContain('Call grandma');
+  /** Not the words, not a count, not even that something changed. */
+  const expectNothing = async () => {
+    expect(await heard()).toBe(before.heard);
+    expect(await waiting()).toEqual(before.waiting);
+  };
+
+  await writeTodo('Buy a present');
+  await press('Friday');
+  await press('Tolu will see this');
+  await press('Save');
+  expect(screen.getByText('by Friday, only you see this')).toBeTruthy();
+  await expectNothing();
+  await press('Done: Buy a present');
+  await expectNothing();
+  // Ada's own week has it, and Tolu's view of it does not.
+  await press('Home');
+  expect(screen.getByLabelText('This week, You 1 of 2')).toBeTruthy();
+  expect((await tolu.getGoals()).theirs).toMatchObject({ done: 0, total: 1 });
+  await press('Goals');
+
+  // A goal, in a list of its own, with a to-do, and reached, which puts it in Memories.
+  await press('Add something');
+  await press('A goal');
+  await type('I want to', 'Plan a surprise');
+  await press('start a new list');
+  await type('a list called', 'Shh');
+  await press('Tolu will see this');
+  await press('Save');
+  await expectNothing();
+  await press('Back');
+  await writeTodo('Ask the baker');
+  await press('Plan a surprise');
+  expect(screen.getByText('Only you see this.')).toBeTruthy();
+  await press('Save');
+  await press('Done: Ask the baker');
+  await press('Shh, 0 of 1 goals reached');
+  await press('I reached it: Plan a surprise');
+  await expectNothing();
+  await press('Back');
+  await press('Memories');
+  // It is on Ada's own page, so there was something to give away.
+  expect(screen.getByText('Plan a surprise, finished')).toBeTruthy();
+  await expectNothing();
+}, 120_000);
+
+it('ends as last chosen when the reply to an earlier try was lost', async () => {
+  const tolu = await pairUp(8);
+  const theirs = async () => JSON.stringify((await tolu.getGoals()).theirs);
+  await writeTodo('Buy a present');
+  let back = loseReplyTo('add_week_todo');
+  await press('Save');
+  expect(screen.getByText(ERROR_MESSAGES.network)).toBeTruthy();
+  back();
+  // It did arrive, and Tolu could see it until now.
+  expect(await theirs()).toContain('Buy a present');
+  await press('Tolu will see this');
+  await press('Save');
+  expect(await theirs()).not.toContain('Buy a present');
+  expect(screen.getAllByLabelText(/^Done: Buy a present/)).toHaveLength(1);
+
+  await press('Add something');
+  await press('A goal');
+  await type('I want to', 'Plan a surprise');
+  await press('Tolu will see this');
+  back = loseReplyTo('add_list_goal');
+  await press('Save');
+  back();
+  expect(await theirs()).not.toContain('Plan a surprise');
+  await press('Tolu will see this');
+  await press('Save');
+  expect(await theirs()).toContain('Plan a surprise');
 }, 120_000);
 
 it('keeps the newest words when the reply to an earlier try was lost', async () => {
