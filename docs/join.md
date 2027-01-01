@@ -45,6 +45,7 @@ In Settings, under "Sign out" and "Unpair", with room in between: the quiet link
 - "Your password", and "Delete my account". Then the alert "Delete everything?", with "Cancel" and "Delete".
 - On `freshClient()`: `signInWithPassword` with the session's email. `invalid_credentials` is shown as `password_wrong`.
 - Then `delete_account()` on that client, remove `data.remove` through the Storage API with the same client, and call again until the list is empty. Show "Deleting" meanwhile. If the same list comes twice, stop with `unexpected`.
+- **Honest limit:** a picture that another phone is uploading at the very moment of the last call stays in storage. Nobody can open it, and only whoever runs the database can remove it. Waiting for uploads could block a deletion.
 - At the end `leaveForGood()` from `useSession()`. It clears the phone, the widget and the token.
 
 **Cut off halfway:** the first call already unpairs and deletes everything but the name, the sign-in and the files. Nobody can see those any more. The same button goes on, on any phone. Someone who never comes back leaves an empty account and files nobody can open. Say "deleted" only when the list is empty.

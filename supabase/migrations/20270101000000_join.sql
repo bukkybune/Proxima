@@ -2,6 +2,20 @@
 -- Run this whole file at once. If any part fails, none of it is kept.
 -- docs/join.md explains the rules.
 
+-- Without these rights every phone would be signed out, or the button would never work. Nothing has
+-- changed yet when this stops.
+do $$
+begin
+  if not has_table_privilege('auth.sessions', 'select') or row_security_active('auth.sessions') then
+    raise exception 'This role may not see who is signed in. Run this in the SQL Editor, as the role postgres.';
+  end if;
+  if not has_table_privilege('auth.users', 'select') or not has_table_privilege('auth.users', 'delete')
+      or row_security_active('auth.users') then
+    raise exception 'This role may not delete accounts. Run this in the SQL Editor, as the role postgres.';
+  end if;
+end;
+$$;
+
 create or replace function private.database_level() returns integer
 language sql immutable set search_path = '' as 'select 10';
 
@@ -66,6 +80,10 @@ begin
     return private.fail('password_needed');
   end if;
 
+  -- Not while notifications are sent: an answer that is read then would write this person's token down
+  -- again. The sender takes a moment, and never waits for this.
+  perform pg_advisory_xact_lock(hashtextextended('proxima pushes', 0));
+
   -- The same locks as redeem_invite, in its order: this row, so that none of theirs is halfway, then
   -- both people. What follows also touches the other person's rows.
   begin
@@ -97,7 +115,12 @@ begin
   union select picture_id, v_me from public.proof_uploads where user_id = v_me
   on conflict do nothing;
 
+  -- Tokens are in three of these.
   delete from public.phones where user_id = v_me;
+  delete from public.push_tickets where user_id = v_me;
+  delete from public.push_requests where user_id = v_me;
+  delete from public.push_times where user_id = v_me;
+  delete from public.pushes where user_id = v_me;
   delete from public.nudges where user_id = v_me;
   delete from public.notes where user_id = v_me;
   delete from public.suggestions where v_me in (from_user, to_user);
@@ -135,17 +158,11 @@ grant execute on function private.can_read_picture(text), private.can_write_pict
 revoke all on function public.delete_account(), public.get_my_status() from public, anon, authenticated;
 grant execute on function public.delete_account(), public.get_my_status() to authenticated;
 
--- If this role could not see who is signed in, every phone would be signed out. And without the right
--- to delete an account, the button would never work. Both are tried here, and stop this file.
+-- Tried with someone who is really signed in, because a mistake here would sign everybody out.
 do $$
 declare
   v_session record;
 begin
-  if row_security_active('auth.sessions') or row_security_active('auth.users')
-      or not has_table_privilege('auth.users', 'select')
-      or not has_table_privilege('auth.users', 'delete') then
-    raise exception 'This role may not see sign-ins or delete accounts.';
-  end if;
   select id, user_id into v_session from auth.sessions limit 1;
   if found then
     perform set_config('request.jwt.claims',

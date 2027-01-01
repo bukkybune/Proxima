@@ -68,7 +68,7 @@ afterAll(async () => {
   await db.close();
 });
 beforeEach(async () => {
-  await db.exec('delete from auth.users; delete from storage.objects; delete from public.pushes');
+  await db.exec('delete from auth.users; delete from storage.objects; delete from public.pushes; delete from public.push_tickets; delete from public.push_requests; delete from public.push_times');
   [ada, tolu, zoe] = [await signUp(db, 'Ada'), await signUp(db, 'Tolu'), await signUp(db, 'Zoe')];
 });
 
@@ -122,13 +122,19 @@ const makeEverything = async () => {
   }
   const waiting = (await db.query<{ id: string }>('select id from public.suggestions where to_user = $1', [tolu])).rows[0]!.id;
   goalsOf(await answerSuggestion(db, tolu, waiting, true));
+  // Without foreign keys, and two of them with a token in it.
+  for (const who of [ada, tolu]) {
+    await db.query("insert into public.push_tickets (id, user_id, token) values ($1, $2, 'token')", [`ticket ${who}`, who]);
+    await db.query("insert into public.push_requests (id, is_receipts, user_id, items) values ($1, false, $2, '{token}')", [who === ada ? 901 : 902, who]);
+    await db.query('insert into public.push_times (user_id, pushed_at) values ($1, now())', [who]);
+  }
   dataOf(await saveCountdown(db, ada, 'Trip', new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10), { pairedAt: at }));
 };
 const OWNED: Record<string, string> = {
   profiles: 'id', pair_members: 'user_id', invite_codes: 'user_id', redeem_attempts: 'user_id', moods: 'user_id',
   pictures: 'user_id', picture_uploads: 'user_id', forgotten_uploads: 'user_id', goals: 'user_id', lists: 'user_id',
   todos: 'user_id', suggestions: 'from_user', proofs: 'user_id', proof_uploads: 'user_id', notes: 'user_id',
-  nudges: 'user_id', phones: 'user_id',
+  nudges: 'user_id', phones: 'user_id', push_tickets: 'user_id', push_requests: 'user_id', push_times: 'user_id', pushes: 'user_id',
 };
 /** Rows by table. Who checked off a to-do goes with that person, so it is left out. */
 const rowsOf = async (who: string) => {
@@ -325,6 +331,21 @@ describe('the migration', () => {
   it('runs on an empty database', async () => {
     await old.exec(sql);
     expect(await level()).toBe(10);
+  });
+
+  it.each([
+    ['select on auth.sessions', 'who is signed in'],
+    ['select on auth.users', 'delete accounts'],
+    ['delete on auth.users', 'delete accounts'],
+    ['the right to go past row security', 'who is signed in'],
+  ])('stops at once without %s', async (right, words) => {
+    await old.exec(`create role pasting createrole bypassrls; grant usage on schema auth, public, private to pasting;
+      grant all on auth.users, auth.sessions to pasting; alter table auth.sessions enable row level security`);
+    await old.exec(right.includes(' on ') ? `revoke ${right} from pasting` : 'alter role pasting nobypassrls');
+    await old.exec('set role pasting');
+    await expect(old.exec(sql)).rejects.toThrow(words);
+    await old.exec('reset role');
+    expect(await level()).toBe(9);
   });
 
   it('stops where nobody is signed in, and keeps nothing', async () => {
