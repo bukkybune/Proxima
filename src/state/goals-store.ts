@@ -12,11 +12,19 @@ type GoalsSnapshot = {
   loadError: ErrorCode | null;
   /** A change or a load got no answer, and no goals have arrived since. */
   isUncertain: boolean;
+  /** From the last time the app was open. */
+  isKept: boolean;
 };
 
 type Handlers = { onSessionEnded: () => void; onUncertain: () => void };
 
-const EMPTY: GoalsSnapshot = { goals: null, pairedAt: null, loadError: null, isUncertain: false };
+const EMPTY: GoalsSnapshot = {
+  goals: null,
+  pairedAt: null,
+  loadError: null,
+  isUncertain: false,
+  isKept: false,
+};
 
 /** After these, what is on the screen is no longer true. */
 const OUT_OF_DATE: ErrorCode[] = ['gone', 'changed'];
@@ -61,6 +69,14 @@ export class GoalsStore {
       this.changeCount += 1;
     }
     if (goals?.version !== version || isUncertain || isNewPair) void this.load();
+  }
+
+  /** Without internet: what they saw last in this pair, or null. Asks for nothing. */
+  showKept(goals: Goals | null, pairedAt: string | null) {
+    if (this.snapshot.goals) return;
+    this.pairedAt = pairedAt;
+    if (goals) this.set({ goals, pairedAt, loadError: null, isKept: true });
+    else this.set({ loadError: 'network' });
   }
 
   load = (): Promise<void> => {
@@ -180,7 +196,13 @@ export class GoalsStore {
     if (!this.handlers) return;
     if (reply.ok) {
       this.needsLoad = false;
-      this.set({ goals: reply.data, pairedAt: this.pairedAt, loadError: null, isUncertain: false });
+      this.set({
+        goals: reply.data,
+        pairedAt: this.pairedAt,
+        loadError: null,
+        isUncertain: false,
+        isKept: false,
+      });
     } else if (reply.error === 'not_signed_in') {
       this.handlers.onSessionEnded();
     } else if (this.snapshot.goals) {

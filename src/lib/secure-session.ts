@@ -9,6 +9,8 @@ const PREFIX = 'v1.';
 const KEY_BITS = 256;
 /** Supabase's names for a project's session and what belongs to it. */
 const SESSION_NAME = /^sb-.+-auth-token/;
+/** Only the session itself. */
+const WHOLE_NAME = /^sb-.+-auth-token$/;
 
 let savedKey: Promise<AESEncryptionKey | null> | null = null;
 let newKey: Promise<AESEncryptionKey> | null = null;
@@ -59,7 +61,8 @@ function getOrMakeKey(): Promise<AESEncryptionKey> {
   return newKey;
 }
 
-async function open(value: string): Promise<string | null> {
+/** Null for anything that was not locked with this phone's key. */
+export async function open(value: string): Promise<string | null> {
   if (!value.startsWith(PREFIX)) return null;
   const key = await getKey();
   if (!key) return null;
@@ -71,10 +74,30 @@ async function open(value: string): Promise<string | null> {
   }
 }
 
-async function saveEncrypted(name: string, value: string): Promise<void> {
+export async function seal(value: string): Promise<string> {
   const key = await getOrMakeKey();
   const sealed = await aesEncryptAsync(new TextEncoder().encode(value), key);
-  await AsyncStorage.setItem(name, PREFIX + (await sealed.combined('base64')));
+  return PREFIX + (await sealed.combined('base64'));
+}
+
+async function saveEncrypted(name: string, value: string): Promise<void> {
+  await AsyncStorage.setItem(name, await seal(value));
+}
+
+export type SavedPerson = { userId: string; email: string | null; accessToken: string };
+
+/** Whose session is on this phone, whether or not it can be renewed right now. Never throws. */
+export async function readSavedPerson(): Promise<SavedPerson | null> {
+  try {
+    const name = (await AsyncStorage.getAllKeys()).find((one) => WHOLE_NAME.test(one));
+    const value = name ? await AsyncStorage.getItem(name) : null;
+    const text = value?.startsWith('{') ? value : value && (await open(value));
+    const { user, access_token: accessToken } = JSON.parse(text || '{}');
+    if (typeof user?.id !== 'string' || typeof accessToken !== 'string') return null;
+    return { userId: user.id, email: user.email || null, accessToken };
+  } catch {
+    return null;
+  }
 }
 
 /** The `storage` option of the Supabase client. */

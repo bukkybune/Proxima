@@ -12,6 +12,7 @@ import {
   type PictureBytes,
 } from '@/lib/temporary-files';
 import { MAX_PICTURE_BYTES, PICTURES_BUCKET } from '@/types/sharing';
+import { SEEN_KINDS, type SeenKind } from '@/types/join';
 import type { WidgetState } from '@/types/widget';
 
 // Copies of pictures, at pictures/{user id}/{path}. A path's content never changes.
@@ -120,12 +121,15 @@ export function deletePicture(userId: string, path: string) {
   deleteFile(new File(folderOf(userId), path).uri);
 }
 
-/** Deletes every copy that is not named, and what was written down about them. */
+/**
+ * Deletes every copy that is not named, and what was written down about them. What was seen last has
+ * its own rules, and may be about the new pair already.
+ */
 export function keepOnlyPictures(userId: string, paths: string[]) {
   const folder = folderOf(userId);
   if (!folder.exists) return;
   for (const item of folder.list()) {
-    if (!paths.includes(item.name)) deleteFile(item.uri);
+    if (!paths.includes(item.name) && !SEEN_NAMES.includes(item.name)) deleteFile(item.uri);
   }
 }
 
@@ -161,6 +165,31 @@ export function writePictureLog(userId: string, log: PictureLog) {
   } catch {
     // Written again soon. Without it, pictures are only deleted earlier than they need to be.
   }
+}
+
+const seenName = (kind: SeenKind) => `seen-${kind}`;
+const SEEN_NAMES = SEEN_KINDS.map(seenName);
+
+/** What was saved with `writeSeen`, or null. */
+export function readSeen(userId: string, kind: SeenKind): string | null {
+  try {
+    return new File(folderOf(userId), seenName(kind)).textSync();
+  } catch {
+    return null;
+  }
+}
+
+/** `sealed` must be encrypted. Done at once, so that nothing is written after someone has left. */
+export function writeSeen(userId: string, kind: SeenKind, sealed: string) {
+  const folder = folderOf(userId);
+  folder.create({ intermediates: true, idempotent: true });
+  const file = new File(folder, seenName(kind));
+  file.create({ overwrite: true });
+  file.writeSync(sealed);
+}
+
+export function deleteSeen(userId: string) {
+  for (const name of SEEN_NAMES) deleteFile(new File(folderOf(userId), name).uri);
 }
 
 /** `partner` is their name, which a screen reader says. */

@@ -40,7 +40,7 @@ const TRY_AGAIN_MS = 10_000;
 
 /** What came since this page was opened, newest first and each kind once. Being here means it was seen. */
 export function useGotNudges(got: Got): Got {
-  const { store } = usePairingStatus();
+  const { isOld, store } = usePairingStatus();
   const isFocused = useIsFocused();
   const isInView = useForeground() && isFocused;
   const [kept, setKept] = useState<Got>([]);
@@ -50,7 +50,7 @@ export function useGotNudges(got: Got): Got {
   const until = got[0]?.sent_at;
   const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!until || !isInView) return;
+    if (!until || !isInView || isOld) return;
     let isOver = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     void store.seeNudges(until).then((error) => {
@@ -60,7 +60,7 @@ export function useGotNudges(got: Got): Got {
       isOver = true;
       clearTimeout(timer);
     };
-  }, [isInView, store, tries, until]);
+  }, [isInView, isOld, store, tries, until]);
   return all;
 }
 

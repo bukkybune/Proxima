@@ -57,7 +57,7 @@ function isEnvelope(value: unknown): value is Envelope {
   );
 }
 
-function isPage(value: unknown): value is NotesPage {
+export function isPage(value: unknown): value is NotesPage {
   return (
     isObject(value) &&
     isText(value.version) &&

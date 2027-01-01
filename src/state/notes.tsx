@@ -4,6 +4,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { isPage } from '@/lib/notes';
 import { useForeground } from '@/state/foreground';
 import { NotesStore } from '@/state/notes-store';
 import { usePairingStatus } from '@/state/pairing-status';
@@ -20,7 +22,7 @@ const NotesContext = createContext<NotesStore | null>(null);
 
 export function NotesProvider({ children }: { children: ReactNode }) {
   const { session, signOut } = useSession();
-  const { status, store: pairingStore } = usePairingStatus();
+  const { status, isKept, seen, store: pairingStore } = usePairingStatus();
   const userId = session.phase === 'signedIn' ? session.userId : null;
 
   // Rebuilt when the person changes, which is what clears the last person's notes.
@@ -41,9 +43,28 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     });
   }, [store, userId]);
 
+  // Before the page itself asks for anything.
+  useLayoutEffect(() => {
+    if (isKept) store.hold();
+  }, [isKept, store]);
   useEffect(() => {
-    if (status) store.sync(status);
-  }, [status, store]);
+    if (!status) return;
+    if (!isKept) return store.sync(status);
+    let isOver = false;
+    void seen.read('notes', isPage).then((kept) => {
+      const isAboutThem = kept?.paired_at === (status.pair?.paired_at ?? null);
+      if (!isOver) store.showKept(isAboutThem ? kept.data : null, status);
+    });
+    return () => {
+      isOver = true;
+    };
+  }, [isKept, seen, status, store]);
+
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  useEffect(() => {
+    const first = store.firstPage();
+    if (first) seen.note('notes', first.page, first.pairedAt);
+  }, [seen, snapshot, store]);
 
   return <NotesContext value={store}>{children}</NotesContext>;
 }

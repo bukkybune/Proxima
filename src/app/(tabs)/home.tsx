@@ -49,7 +49,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { at } = useBoard();
   const { session, setGoal } = useSession();
-  const { status } = usePairingStatus();
+  const { status, isOld } = usePairingStatus();
   const { me, them, setMood } = useSharing();
   useFreshStatus();
   const isStill = useIsStill();
@@ -232,7 +232,7 @@ export default function Home() {
             />
           </View>
 
-          {home?.both_up ? <BothUp top={top} /> : null}
+          {home?.both_up && !isOld ? <BothUp top={top} /> : null}
           <Distance km={km} isWhisper={whisper === 'distance'} top={top} />
           <CountdownSlip
             countdown={countdown}

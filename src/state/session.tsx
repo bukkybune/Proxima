@@ -12,7 +12,7 @@ import {
 
 import { authErrorCode } from '@/lib/errors';
 import { inTime } from '@/lib/in-time';
-import { forgetSession } from '@/lib/secure-session';
+import { forgetSession, readSavedPerson } from '@/lib/secure-session';
 import { supabase } from '@/lib/supabase';
 import { tidyEmail } from '@/lib/text';
 import { clearWidget, holdTurns } from '@/lib/widget';
@@ -20,7 +20,7 @@ import type { ErrorCode } from '@/types/pairing';
 
 export type SessionState =
   | { phase: 'loading' }
-  /** There is a saved session, but it could not be renewed, usually because the phone is offline. */
+  /** It could not be found out who was here. */
   | { phase: 'unavailable'; error: ErrorCode }
   | { phase: 'signedOut' }
   | {
@@ -31,6 +31,8 @@ export type SessionState =
       wasGuest: boolean;
       /** Tidied for comparing. */
       email: string | null;
+      /** Known only from what is saved here: the session could not be renewed yet. */
+      isProvisional?: boolean;
     };
 
 export type Goal = 'pair' | 'enter-code';
@@ -57,6 +59,10 @@ type SessionValue = {
 const RETRY_MS = 5_000;
 const LEAVING_MS = 3_000;
 const CLEARING_MS = 1_000;
+/** Without internet, supabase-js can take half a minute to let go of a session. */
+const LETTING_GO_MS = 5_000;
+/** After this, what was seen last is better than nothing. */
+export const LATE_MS = 3_000;
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -70,11 +76,23 @@ function fromSession(session: Session | null, current?: SessionState): SessionSt
   return { phase: 'signedIn', userId, accessToken: session.access_token, wasGuest, email };
 }
 
+/** Everything they ask for fails with `network` until the session is renewed. */
+async function provisional(): Promise<SessionState | null> {
+  const person = await readSavedPerson();
+  if (!person) return null;
+  const { userId, accessToken, email } = person;
+  const isProvisional = true;
+  return { phase: 'signedIn', userId, accessToken, wasGuest: false, email: email && tidyEmail(email), isProvisional };
+}
+
+const isProvisional = (session: SessionState) =>
+  session.phase === 'signedIn' && session.isProvisional === true;
+
 async function readSavedSession(): Promise<SessionState> {
   try {
     const { data, error } = await supabase.auth.getSession();
     if (isAuthRetryableFetchError(error)) {
-      return { phase: 'unavailable', error: authErrorCode(error) };
+      return (await provisional()) ?? { phase: 'unavailable', error: authErrorCode(error) };
     }
     return fromSession(data.session);
   } catch (error) {
@@ -88,21 +106,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [goal, setGoal] = useState<Goal | null>(null);
   const [isVisiting, setIsVisiting] = useState(false);
 
+  const latest = useRef(session);
+  useEffect(() => {
+    latest.current = session;
+  }, [session]);
+  const isLeaving = useRef(false);
+  /** The server ended it while the phone was offline, and they should know why they are out. */
+  const explain = useCallback(() => {
+    if (isProvisional(latest.current) && !isLeaving.current) setNotice('not_signed_in');
+  }, []);
+
   const read = useCallback(async () => {
     const saved = await readSavedSession();
+    if (saved.phase === 'signedOut') explain();
     setSession((current) => {
       if (current.phase === 'loading') return saved;
+      if (isProvisional(current)) {
+        return saved.phase === 'unavailable' || isProvisional(saved) ? current : saved;
+      }
       if (current.phase === 'unavailable' && saved.phase !== 'unavailable') return saved;
       // An auth event that arrived meanwhile is newer than what was read.
       return current;
     });
-  }, []);
+  }, [explain]);
+
+  const isLoading = session.phase === 'loading';
+  useEffect(() => {
+    if (!isLoading) return;
+    const timer = setTimeout(() => {
+      void provisional().then((person) => {
+        if (person) setSession((current) => (current.phase === 'loading' ? person : current));
+      });
+    }, LATE_MS);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       // INITIAL_SESSION is null both when signed out and when offline, so `read` handles startup.
       if (event === 'INITIAL_SESSION') return;
       if (!next) {
+        explain();
         setGoal(null);
         setIsVisiting(false);
       }
@@ -111,16 +155,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sets state only after an await
     void read();
     return () => data.subscription.unsubscribe();
-  }, [read]);
+  }, [explain, read]);
 
   // After a failure supabase-js answers from memory for a minute, even back online, so asking often
   // costs nothing and picks up the first real attempt.
-  const unavailable = session.phase === 'unavailable';
+  const isUnsure = session.phase === 'unavailable' || isProvisional(session);
   useEffect(() => {
-    if (!unavailable) return;
+    if (!isUnsure) return;
     const timer = setInterval(() => void read(), RETRY_MS);
     return () => clearInterval(timer);
-  }, [unavailable, read]);
+  }, [isUnsure, read]);
 
   const retry = useCallback(async () => {
     setSession({ phase: 'loading' });
@@ -149,8 +193,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setNotice(reason ?? null);
       setGoal(null);
       setIsVisiting(false);
-      const isGone = await supabase.auth.signOut({ scope: 'local' }).then(
-        ({ error }) => !error,
+      const isGone = await inTime(supabase.auth.signOut({ scope: 'local' }), LETTING_GO_MS).then(
+        (answer) => answer !== null && !answer.error,
         () => false
       );
       // Someone may already have signed in again while that was finishing.
@@ -169,9 +213,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const leaveInTurn = useCallback(
     async (reason?: ErrorCode, isGoneForGood?: boolean) => {
       const letGo = holdTurns();
+      isLeaving.current = true;
       try {
         await leave(reason, isGoneForGood);
       } finally {
+        isLeaving.current = false;
         letGo();
       }
     },

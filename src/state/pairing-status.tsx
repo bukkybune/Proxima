@@ -16,6 +16,7 @@ import {
   createInvite,
   finishPicture,
   getMyStatus,
+  isStatus,
   redeemInvite,
   removeCountdown,
   removePhone,
@@ -33,13 +34,20 @@ import {
 } from '@/lib/pairing';
 import type { Square } from '@/lib/place';
 import type { Reply } from '@/lib/rpc';
-import type { NudgeKind } from '@/types/nudges';
+import type { NudgeKind, Nudges } from '@/types/nudges';
 import { isForeground, useForeground } from '@/state/foreground';
-import { useSession } from '@/state/session';
+import { SeenKeeper } from '@/state/seen-keeper';
+import { LATE_MS, useSession } from '@/state/session';
 import type { ErrorCode, PairingStatus } from '@/types/pairing';
 
 type Snapshot = {
   status: PairingStatus | null;
+  /** When the server sent it, by this phone's clock. */
+  statusAt: number | null;
+  /** It may not be true any more: the last try to ask did not get through. */
+  isOld: boolean;
+  /** It is from the last time the app was open. Nothing may be sent or changed because of it. */
+  isKept: boolean;
   /** Set only when there is no status to show because the first load failed. */
   loadError: ErrorCode | null;
   /** Chosen on this phone and not answered by the server yet. */
@@ -54,6 +62,9 @@ export type NewMood = { clientId: string; emoji: string; words: string | null };
 
 const EMPTY: Snapshot = {
   status: null,
+  statusAt: null,
+  isOld: false,
+  isKept: false,
   loadError: null,
   pendingMood: null,
   isUncertain: false,
@@ -82,6 +93,9 @@ export class PairingStore {
   private loadAfterChange = false;
   private answeredAt = 0;
   private nudgeTimers = new Map<NudgeKind, { sentAt: string; timer: ReturnType<typeof setTimeout> }>();
+  private lateTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private seen: SeenKeeper) {}
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -92,12 +106,16 @@ export class PairingStore {
 
   getSnapshot = () => this.snapshot;
 
-  start = (onSessionEnded: () => void) => {
+  /** `isLate` when they have waited long enough already. */
+  start = (onSessionEnded: () => void, isLate = false) => {
     this.started = true;
     this.onSessionEnded = onSessionEnded;
     void this.load();
+    if (isLate) void this.showKept();
+    else this.lateTimer = setTimeout(() => void this.showKept(), LATE_MS);
     return () => {
       this.started = false;
+      clearTimeout(this.lateTimer);
       this.nudgeTimers.forEach(({ timer }) => clearTimeout(timer));
       this.nudgeTimers.clear();
     };
@@ -219,8 +237,29 @@ export class PairingStore {
   private async runLoad() {
     const sentAt = this.changeCount;
     const result = await getMyStatus();
+    const isOffline = !result.ok && result.error === 'network';
+    if (isOffline) await this.showKept();
     if (sentAt !== this.changeCount) return;
     this.apply(result);
+    if (isOffline && this.snapshot.status && !this.snapshot.isOld) this.set({ ...this.snapshot, isOld: true });
+  }
+
+  /** What they saw last, for as long as there is nothing else. */
+  private async showKept() {
+    if (!this.started || this.snapshot.status) return;
+    const kept = await this.seen.read('status', isStatus);
+    if (!kept || !this.started || this.snapshot.status) return;
+    const { data: status, at: statusAt } = kept;
+    this.set({
+      ...this.snapshot,
+      status,
+      statusAt,
+      isOld: true,
+      isKept: true,
+      loadError: null,
+      // Their minute is long over.
+      overNudges: withoutNulls(status.pair?.nudges.sent),
+    });
   }
 
   /**
@@ -269,14 +308,19 @@ export class PairingStore {
 
   private apply(result: PairingResponse, answered?: NewMood) {
     if (!this.started) return;
+    clearTimeout(this.lateTimer);
     const { status, pendingMood, isUncertain } = this.snapshot;
     const stillPending = pendingMood === answered ? null : pendingMood;
     if (result.ok) {
       this.answeredAt = Date.now();
       this.timeNudges(result.data);
+      this.seen.noteStatus(result.data);
       this.set({
         ...this.snapshot,
         status: result.data,
+        statusAt: this.answeredAt,
+        isOld: false,
+        isKept: false,
         loadError: null,
         pendingMood: stillPending,
         isUncertain: false,
@@ -315,8 +359,12 @@ export class PairingStore {
   }
 }
 
+const withoutNulls = (sent: Nudges['sent'] | undefined): Snapshot['overNudges'] =>
+  Object.fromEntries(Object.entries(sent ?? {}).filter(([, at]) => at !== null));
+
 type PairingStatusValue = Snapshot & {
   store: PairingStore;
+  seen: SeenKeeper;
   retry: () => Promise<void>;
   createInvite: () => Promise<ErrorCode | null>;
   redeemInvite: (code: string) => Promise<ErrorCode | null>;
@@ -325,34 +373,46 @@ type PairingStatusValue = Snapshot & {
 
 const PairingStatusContext = createContext<PairingStatusValue | null>(null);
 
+function storesFor(userId: string | null) {
+  const seen = new SeenKeeper(userId);
+  return { userId, seen, store: new PairingStore(seen) };
+}
+
 export function PairingStatusProvider({ children }: { children: ReactNode }) {
   const { session, signOut } = useSession();
   const userId = session.phase === 'signedIn' ? session.userId : null;
+  const isProvisional = session.phase === 'signedIn' && session.isProvisional === true;
 
-  const latestSignOut = useRef(signOut);
+  const latest = useRef({ signOut, isProvisional });
   useEffect(() => {
-    latestSignOut.current = signOut;
-  }, [signOut]);
+    latest.current = { signOut, isProvisional };
+  }, [isProvisional, signOut]);
 
   // Rebuilt when the person changes, which is what clears the last person's status.
-  const [current, setCurrent] = useState(() => ({ userId, store: new PairingStore() }));
-  if (current.userId !== userId) setCurrent({ userId, store: new PairingStore() });
-  const { store } = current;
+  const [current, setCurrent] = useState(() => storesFor(userId));
+  if (current.userId !== userId) setCurrent(storesFor(userId));
+  const { store, seen } = current;
 
   useEffect(() => {
     if (!userId) return;
-    const stop = store.start(() => void latestSignOut.current('not_signed_in'));
+    const stopKeeping = seen.start();
+    const stop = store.start(
+      () => void latest.current.signOut('not_signed_in'),
+      latest.current.isProvisional
+    );
     let wasActive = isForeground();
     const subscription = AppState.addEventListener('change', (state) => {
       const isActive = state === 'active';
       if (isActive && !wasActive) void store.load();
+      if (!isActive && wasActive) void seen.flush();
       wasActive = isActive;
     });
     return () => {
       subscription.remove();
       stop();
+      stopKeeping();
     };
-  }, [store, userId]);
+  }, [seen, store, userId]);
 
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
@@ -360,12 +420,13 @@ export function PairingStatusProvider({ children }: { children: ReactNode }) {
     () => ({
       ...snapshot,
       store,
+      seen,
       retry: store.retry,
       createInvite: store.create,
       redeemInvite: store.redeem,
       unpair: store.unpair,
     }),
-    [snapshot, store]
+    [seen, snapshot, store]
   );
 
   return <PairingStatusContext value={value}>{children}</PairingStatusContext>;
@@ -398,12 +459,12 @@ type StatusPollingProps = {
 
 /** The app's only timer for the status. Rendered once, near the root. */
 export function StatusPolling({ isWaiting, hasGoals }: StatusPollingProps) {
-  const { status, loadError, isUncertain, store } = usePairingStatus();
+  const { status, isOld, loadError, isUncertain, store } = usePairingStatus();
   const pathname = usePathname();
   const foreground = useForeground();
 
   const isOnWaitingRoute = Boolean(status?.invite) && WAITING_ROUTES.includes(pathname);
-  const isUnresolved = loadError !== null || isUncertain || isWaiting;
+  const isUnresolved = loadError !== null || isOld || isUncertain || isWaiting;
   const isShowingWeek =
     hasGoals && WEEK_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
   const isNeeded =

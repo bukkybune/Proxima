@@ -57,7 +57,7 @@ function isRemoved(value: unknown): value is { remove: string[] } {
   return isObject(value) && isTexts(value.remove);
 }
 
-function isPage(value: unknown): value is MemoriesPage {
+export function isPage(value: unknown): value is MemoriesPage {
   return (
     isObject(value) &&
     Array.isArray(value.entries) &&

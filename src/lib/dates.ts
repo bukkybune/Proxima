@@ -68,3 +68,15 @@ export function dayLabel(day: string, today: string): string {
   if (ago === 0) return 'today';
   return ago === 1 ? 'yesterday' : formatDay(day, today);
 }
+
+const WEEK_DAYS = 7;
+
+/** "3:40 PM" for today, "Tuesday" in the last week, and "December 21" before that. */
+export function formatSeen(at: number, today: string): string {
+  const day = dayOf(at);
+  const ago = dayNumber(today) - dayNumber(day);
+  if (ago === 0) return formatTime(new Date(at).toISOString());
+  // Also when the phone's clock was set back since.
+  if (ago < 0 || ago >= WEEK_DAYS) return formatDay(day, today);
+  return new Date(at).toLocaleDateString('en-US', { weekday: 'long' });
+}

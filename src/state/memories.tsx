@@ -3,6 +3,7 @@ import {
   createContext,
   use,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,7 @@ import {
 } from 'react';
 
 import { parseTimestamp } from '@/lib/dates';
+import { isPage } from '@/lib/memories';
 import { useForeground } from '@/state/foreground';
 import { useGoals } from '@/state/goals';
 import { MemoriesStore } from '@/state/memories-store';
@@ -24,7 +26,7 @@ const MemoriesContext = createContext<MemoriesStore | null>(null);
 
 export function MemoriesProvider({ children }: { children: ReactNode }) {
   const { session, signOut } = useSession();
-  const { status, store: pairingStore } = usePairingStatus();
+  const { status, isKept, seen, store: pairingStore } = usePairingStatus();
   const { goals, store: goalsStore } = useGoals();
   const { pictures } = useSharing();
   const userId = session.phase === 'signedIn' ? session.userId : null;
@@ -51,9 +53,28 @@ export function MemoriesProvider({ children }: { children: ReactNode }) {
     });
   }, [pictures, store, userId]);
 
+  // Before the page itself asks for anything.
+  useLayoutEffect(() => {
+    if (isKept) store.hold();
+  }, [isKept, store]);
   useEffect(() => {
-    if (status) store.sync(status.pair?.paired_at ?? null);
-  }, [status, store]);
+    if (!status) return;
+    const pair = status.pair?.paired_at ?? null;
+    if (!isKept) return store.sync(pair);
+    let isOver = false;
+    void seen.read('memories', isPage).then((kept) => {
+      if (!isOver) store.showKept(kept?.paired_at === pair ? kept.data : null, pair);
+    });
+    return () => {
+      isOver = true;
+    };
+  }, [isKept, seen, status, store]);
+
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  useEffect(() => {
+    const first = store.firstPage();
+    if (first) seen.note('memories', first.page, first.pairedAt);
+  }, [seen, snapshot, store]);
 
   // What is in the hearts now may be new in here too, or gone from here.
   const hearts = status

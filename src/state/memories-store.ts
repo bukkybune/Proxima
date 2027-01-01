@@ -51,6 +51,10 @@ export class MemoriesStore {
   private calls: Promise<unknown> = Promise.resolve();
   private isLoadingMore = false;
   private refreshing: Promise<unknown> | null = null;
+  /** There is only an old status, so nothing is asked for by itself. */
+  private isHeld = false;
+  /** Where the first page ends, once the server has sent one. */
+  private first: { next: string | null } | null = null;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -79,9 +83,37 @@ export class MemoriesStore {
       this.refreshing = null;
       this.isLoadingMore = false;
       this.isAllOld = false;
+      this.first = null;
       this.set(EMPTY);
-      if (this.isWatched) void this.refresh();
     }
+    const wasHeld = this.isHeld;
+    this.isHeld = false;
+    if (this.isWatched && (isOther || wasHeld)) void this.refresh();
+  }
+
+  /** Without internet, until the next `sync`. */
+  hold = () => {
+    this.isHeld = true;
+  };
+
+  /** What they saw last in this pair, or null. */
+  showKept(page: MemoriesPage | null, pairedAt: string | null) {
+    if (this.snapshot.entries) return;
+    this.pairedAt = pairedAt;
+    // The next answer takes the place of all of it.
+    this.isAllOld = true;
+    if (page) this.set({ entries: page.entries, next: page.next, loadError: null });
+    else this.set({ loadError: 'network' });
+  }
+
+  /** The first page as the server would give it now. Null if it gave none. */
+  firstPage(): { page: MemoriesPage; pairedAt: string | null } | null {
+    const { first, pairedAt } = this;
+    const { entries } = this.snapshot;
+    if (!first || !entries || pairedAt === undefined) return null;
+    const { next } = first;
+    const ofFirst = entries.filter((entry) => next === null || memoryDay(entry) >= next);
+    return { page: { entries: ofFirst, next, remove: [], gone: [] }, pairedAt };
   }
 
   /** While the page is in view, what is old is loaded at once. Gives a way to say it no longer is. */
@@ -106,6 +138,7 @@ export class MemoriesStore {
 
   /** For when the page comes into view. */
   refreshIfOld = () => {
+    if (this.isHeld) return;
     const isElsewhere = this.zone !== null && this.zone !== api.timeZone();
     if (isElsewhere || Date.now() - this.loadedAt > FRESH_MS) void this.refresh();
   };
@@ -213,6 +246,7 @@ export class MemoriesStore {
         ? { entries, next }
         : joinPages(this.snapshot, before, reply.data);
       if (isStartingOver || this.zone === null) this.zone = zone;
+      if (before === null) this.first = { next };
       this.set({ entries: without(page.entries ?? [], gone), next: page.next, ...NO_ERRORS });
       if (before !== null) return null;
       this.handlers.onGone(gone);

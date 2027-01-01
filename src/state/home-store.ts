@@ -96,6 +96,7 @@ export class HomeStore {
   /** Nobody else is told, not even the database. */
   stop = () => {
     this.choose();
+    this.saved = null;
     this.setSource(NOWHERE);
   };
 
@@ -166,6 +167,8 @@ export class HomeStore {
     isWanted: () => boolean
   ): Promise<ErrorCode | null> {
     const { pair, pairing } = this;
+    // Nobody knows yet whether there still is a pair to tell.
+    if (pair === undefined) return 'network';
     if (!pair || !pairing) return null;
     const { choice } = this;
     let hasLeft = false;

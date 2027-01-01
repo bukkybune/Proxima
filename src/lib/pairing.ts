@@ -149,7 +149,7 @@ function isPerson(value: unknown): value is Record<string, unknown> {
   return moodOk && pictureOk;
 }
 
-function isStatus(value: unknown): value is PairingStatus {
+export function isStatus(value: unknown): value is PairingStatus {
   if (!isObject(value)) return false;
   if (typeof value.level !== 'number' || value.level < NEEDED_DATABASE_LEVEL) return false;
   if (!isPerson(value.me)) return false;

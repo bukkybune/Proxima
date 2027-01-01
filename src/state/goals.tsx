@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { isGoals } from '@/lib/goals';
 import { GoalsStore } from '@/state/goals-store';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSession } from '@/state/session';
@@ -48,7 +49,7 @@ const GoalsContext = createContext<GoalsValue | null>(null);
 
 export function GoalsProvider({ children }: { children: ReactNode }) {
   const { session, signOut } = useSession();
-  const { status, store: pairingStore } = usePairingStatus();
+  const { status, isKept, seen, store: pairingStore } = usePairingStatus();
   const userId = session.phase === 'signedIn' ? session.userId : null;
 
   // Rebuilt when the person changes, which is what clears the last person's goals.
@@ -79,8 +80,21 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
   useEffect(() => {
-    if (status) store.sync(status.goals_version, status.pair?.paired_at ?? null);
-  }, [status, store]);
+    if (!status) return;
+    const pair = status.pair?.paired_at ?? null;
+    if (!isKept) return store.sync(status.goals_version, pair);
+    let isOver = false;
+    void seen.read('goals', isGoals).then((kept) => {
+      if (!isOver) store.showKept(kept?.paired_at === pair ? kept.data : null, pair);
+    });
+    return () => {
+      isOver = true;
+    };
+  }, [isKept, seen, status, store]);
+
+  useEffect(() => {
+    if (snapshot.goals && !snapshot.isKept) seen.note('goals', snapshot.goals, snapshot.pairedAt);
+  }, [seen, snapshot]);
 
   // The goals can hear of a new or ended pair before the status does.
   const hasTheirs = snapshot.goals ? snapshot.goals.theirs !== null : null;

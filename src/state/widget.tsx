@@ -13,7 +13,7 @@ export function WidgetSync() {
 
 function Sync() {
   const { session } = useSession();
-  const { status } = usePairingStatus();
+  const { status, isOld } = usePairingStatus();
   const { me, findProof: findPath } = useSharing();
   const { phase } = session;
   const userId = session.phase === 'signedIn' ? session.userId : null;
@@ -33,7 +33,8 @@ function Sync() {
 
   const mood = me.mood?.emoji ?? null;
   useEffect(() => {
-    if (!userId || !status || !pen.current?.isGood()) return;
+    // It shows what it did, and asks for itself every hour.
+    if (!userId || !status || isOld || !pen.current?.isGood()) return;
     const shown = widgetOf(status, mood);
     const isHere = [shown.me.picture, shown.them?.picture].map((path) => Boolean(path && findPath(path)));
     const now = JSON.stringify([shown, isHere]);
@@ -47,7 +48,7 @@ function Sync() {
     }
     drawn.current = now;
     void pen.current.draw(userId, shown);
-  }, [findPath, mood, status, userId]);
+  }, [findPath, isOld, mood, status, userId]);
 
   return null;
 }

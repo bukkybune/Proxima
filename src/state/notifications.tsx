@@ -40,13 +40,13 @@ function pageFor(to: unknown): Page {
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { session, setBeforeLeaving } = useSession();
-  const { status, store: pairing } = usePairingStatus();
+  const { status, isOld, store: pairing } = usePairingStatus();
   const [store] = useState(() => new NotificationsStore());
   const [tapped, setTapped] = useState<Page | null>(null);
   const isOpen = useForeground();
   const { phase } = session;
   const userId = session.phase === 'signedIn' ? session.userId : null;
-  const hasStatus = status !== null;
+  const hasStatus = status !== null && !isOld;
 
   useEffect(() => {
     if (phase === 'signedOut') store.setPerson(null);

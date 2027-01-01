@@ -166,7 +166,7 @@ function isSide(value: unknown): value is GoalsSide {
   );
 }
 
-function isGoals(value: unknown): value is Goals {
+export function isGoals(value: unknown): value is Goals {
   return (
     isObject(value) &&
     isText(value.version) &&

@@ -60,6 +60,12 @@ export class NotesStore {
   private isWatched = false;
   private isLoading = false;
   private isLoadingMore = false;
+  /** There is only an old status, so nothing is asked for by itself. */
+  private isHeld = false;
+  /** What is here is from the last time the app was open. */
+  private isKept = false;
+  /** As the server sent it, without the words of what was not opened yet. */
+  private first: NotesPage | null = null;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -81,6 +87,8 @@ export class NotesStore {
   /** Call with every status. The first page is only loaded while it is in view. */
   sync(status: PairingStatus) {
     const before = this.status;
+    const wasHeld = this.isHeld;
+    this.isHeld = false;
     this.status = status;
     if (before && before.pair?.paired_at !== status.pair?.paired_at) {
       this.era += 1;
@@ -88,15 +96,37 @@ export class NotesStore {
       this.isStale = false;
       this.isLoading = false;
       this.isLoadingMore = false;
+      this.isKept = false;
+      this.first = null;
       this.set(EMPTY);
       if (this.isWatched) void this.load();
     } else if (
       this.isWatched &&
-      this.version !== null &&
-      (this.isStale || this.version !== status.notes_version)
+      (wasHeld ||
+        (this.version !== null && (this.isStale || this.version !== status.notes_version)))
     ) {
       void this.load();
     }
+  }
+
+  /** Without internet, until the next `sync`. Asking for notes would say that they saw them. */
+  hold = () => {
+    this.isHeld = true;
+  };
+
+  /** What they saw last in the pair of this status, or null. */
+  showKept(page: NotesPage | null, status: PairingStatus) {
+    if (this.snapshot.notes) return;
+    this.status = status;
+    this.isKept = page !== null;
+    if (page) this.set({ notes: page.notes, next: page.next, loadError: null });
+    else this.set({ loadError: 'network' });
+  }
+
+  /** The first page, and the pair it is about. Null if the server has sent none. */
+  firstPage(): { page: NotesPage; pairedAt: string | null } | null {
+    const { first, status } = this;
+    return first && status && { page: first, pairedAt: status.pair?.paired_at ?? null };
   }
 
   /** While the page is in view. Gives a way to say it no longer is. */
@@ -105,7 +135,7 @@ export class NotesStore {
     const { status } = this;
     const isNewer = status !== null && status !== this.snapshot.statusThen;
     const hasNews = isNewer && (status.notes_new || status.notes_version !== this.version);
-    if (this.version === null || this.isStale || hasNews) void this.load();
+    if (!this.isHeld && (this.version === null || this.isStale || hasNews)) void this.load();
     return () => {
       this.isWatched = false;
     };
@@ -222,8 +252,11 @@ export class NotesStore {
   private takeFirst(page: NotesPage) {
     const { status } = this;
     this.version = page.version;
+    this.first = { ...page, ready: [] };
+    const held = this.isKept ? { notes: null, next: null } : this.snapshot;
+    this.isKept = false;
     this.set({
-      ...joinNotes(this.snapshot, null, page),
+      ...joinNotes(held, null, page),
       ready: page.ready,
       statusThen: status,
       ...NO_ERRORS,

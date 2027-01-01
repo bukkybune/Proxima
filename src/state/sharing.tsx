@@ -56,7 +56,7 @@ const SharingContext = createContext<SharingValue | null>(null);
 /** One answer to "what is in each heart", whether it is on this phone or in an account. */
 export function SharingProvider({ children }: { children: ReactNode }) {
   const { session } = useSession();
-  const { status, pendingMood, store } = usePairingStatus();
+  const { status, isOld, isKept, pendingMood, store } = usePairingStatus();
   const { goals, store: goalsStore } = useGoals();
   const [guest] = useState(() => new GuestStore());
   const [pictures] = useState(() => new PictureStore());
@@ -67,7 +67,7 @@ export function SharingProvider({ children }: { children: ReactNode }) {
   const userId = session.phase === 'signedIn' ? session.userId : null;
   const email = session.phase === 'signedIn' ? session.email : null;
   const [isMoveWaiting, setIsMoveWaiting] = useState(false);
-  const hasStatus = status !== null;
+  const hasFreshStatus = status !== null && !isOld;
 
   // Only at launch: nothing that is still needed can be there yet.
   useEffect(() => {
@@ -89,10 +89,11 @@ export function SharingProvider({ children }: { children: ReactNode }) {
     const proofs = sides.flatMap(({ todos }) => todos.map(({ proof }) => proof));
     pictures.sync(
       [...hearts, ...proofs].filter((path) => typeof path === 'string'),
-      goals !== null,
+      // Nothing is deleted because of what was true the last time.
+      goals !== null && !isKept,
       status.pair?.paired_at ?? null
     );
-  }, [goals, pictures, status]);
+  }, [goals, isKept, pictures, status]);
 
   // Signing out, chosen or not, leaves nothing for the next person to see.
   const hadSession = useRef(false);
@@ -109,7 +110,7 @@ export function SharingProvider({ children }: { children: ReactNode }) {
   }, [guest, phase, ready]);
 
   useEffect(() => {
-    if (!userId || !hasStatus || !ready) return;
+    if (!userId || !hasFreshStatus || !ready) return;
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
     const move = async () => {
@@ -136,7 +137,7 @@ export function SharingProvider({ children }: { children: ReactNode }) {
       if (retry) clearTimeout(retry);
       subscription.remove();
     };
-  }, [email, guest, hasStatus, pictures, ready, store, userId]);
+  }, [email, guest, hasFreshStatus, pictures, ready, store, userId]);
 
   const value = useMemo((): SharingValue => {
     const fromStatus = (picture: Picture | null | undefined): ShownPicture | null =>

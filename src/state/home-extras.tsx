@@ -26,7 +26,7 @@ const LOOK_AGAIN_MS = 30 * 60_000;
 
 export function HomeExtrasProvider({ children }: { children: ReactNode }) {
   const { session } = useSession();
-  const { status, store: pairingStore } = usePairingStatus();
+  const { status, isOld, store: pairingStore } = usePairingStatus();
   const { phase } = session;
   const userId = session.phase === 'signedIn' ? session.userId : null;
 
@@ -44,8 +44,9 @@ export function HomeExtrasProvider({ children }: { children: ReactNode }) {
     if (phase === 'signedOut') writeSource(null);
   }, [phase]);
 
-  const pair = status?.pair ?? null;
-  const hasStatus = status !== null;
+  // Nothing is sent or taken back because of an old one.
+  const hasStatus = status !== null && !isOld;
+  const pair = hasStatus ? status.pair : null;
   const pairedAt = pair?.paired_at ?? null;
   const hasPlace = pair?.home.has_place ?? false;
   useEffect(() => {
@@ -56,11 +57,11 @@ export function HomeExtrasProvider({ children }: { children: ReactNode }) {
   const { source } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const isSharing = source?.from === 'phone';
   useEffect(() => {
-    if (!isSharing || !isOpen) return;
+    if (!isSharing || !isOpen || !hasStatus) return;
     void store.refresh();
     const timer = setInterval(() => void store.refresh(), LOOK_AGAIN_MS);
     return () => clearInterval(timer);
-  }, [isOpen, isSharing, store]);
+  }, [hasStatus, isOpen, isSharing, store]);
 
   // Each status is a chance to see that this phone is in another zone. Asked once, whatever comes back.
   const sentZones = useRef(new Set<string>());
