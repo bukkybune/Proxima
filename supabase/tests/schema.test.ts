@@ -263,11 +263,12 @@ describe('privacy', () => {
     "save_phone('x')",
     "remove_phone('x')",
     'delete_note(null)',
+    'delete_account()',
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the forty-two functions, each set up as the contract says', async () => {
+  it('exposes exactly the forty-three functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
@@ -282,6 +283,7 @@ describe('privacy', () => {
       'answer_suggestion',
       'change_goal',
       'create_invite',
+      'delete_account',
       'delete_memory',
       'delete_note',
       'edit_goal',

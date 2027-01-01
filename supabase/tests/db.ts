@@ -23,6 +23,7 @@ import type {
   MemoriesPage,
   MemoriesResult,
 } from '../../src/types/memories';
+import type { DeleteAccountResult } from '../../src/types/join';
 import type { NotesPage, NotesResult } from '../../src/types/notes';
 import type { PairingResult, PairingStatus } from '../../src/types/pairing';
 import type { StartPictureResult } from '../../src/types/sharing';
@@ -264,6 +265,27 @@ export async function savePhone(db: PGlite, userId: Id, sessionId: Id, token: Id
 }
 export const removePhone = (db: PGlite, userId: Id, token: Id) =>
   call(db, userId, 'select public.remove_phone($1) as result', [token]);
+
+/** Anything public, with these in the token next to the person, as Supabase Auth puts them there. */
+export async function callWith<T>(db: PGlite, userId: string, claims: object, sql: string): Promise<T> {
+  const rows = await runAs<{ result: T }>(
+    db,
+    'authenticated',
+    userId,
+    `select ${sql} as result from (select set_config('request.jwt.claims',
+       (current_setting('request.jwt.claims')::jsonb || $1::text::jsonb)::text, false)) s`,
+    [JSON.stringify(claims)],
+  );
+  return rows[0]!.result;
+}
+/** With the password typed this many minutes ago. */
+export const deleteAccount = (db: PGlite, userId: string, minutesAgo = 0, claims: object = {}) =>
+  callWith<DeleteAccountResult>(
+    db,
+    userId,
+    { amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) - minutesAgo * 60 }], ...claims },
+    'public.delete_account()',
+  );
 
 const callNotes = (db: PGlite, userId: Id, sql: string, params: unknown[] = []) =>
   call<NotesResult>(db, userId, sql, params);
