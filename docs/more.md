@@ -15,8 +15,8 @@ JavaScript and one SQL file: no package, no change to `app.json`, `package.json`
 - **Yesterday's stays open one more day,** and is on the page if anyone answered it. So nobody loses one overnight.
 - Skipping costs nothing and is never mentioned.
 - **"Take back"** empties an answer for both. It still counts as given, or someone could read, take back and answer again.
-- **The questions** are in the table `questions`, 150 of our own. Each pair has its own order, and one comes back only after all were asked. **New ones need no update of the app:** in the SQL Editor `insert into public.questions (id, batch, words) values (151, 2, 'New question?');` with the next id and a higher batch. Never change or delete an old one. They are for any two people: warm, nothing about love only, sex, money, or anything that hurts.
-- **Notification:** "Answered the question of the day", never before that question is there for the other person. Not if it was read or taken back.
+- **The questions** are in the table `questions`, 150 of our own. Each pair has its own order, and one comes back only after all were asked. **New ones need no update of the app:** in the SQL Editor `insert into public.questions (id, words) values (151, 'New question?');` with the next ids. They come next for every pair, two days later, so today's and yesterday's never change. Never change or delete an old one. They are for any two people: warm, nothing about love only, sex, money, or anything that hurts.
+- **Notification:** "Answered the question of the day", never before that question is there for the other person. If it is not there yet, it goes out at 8 in the morning of that day, not at 4. Not if it was read or taken back.
 
 | Function | Possible errors besides `not_signed_in`, `not_paired` |
 | --- | --- |
@@ -25,7 +25,7 @@ JavaScript and one SQL file: no package, no change to `app.json`, `package.json`
 | `take_back_answer(p_id uuid)` | |
 | `get_scrapbook(p_zone text, p_before date)` | as `get_memories`, with the questions |
 
-**On Home:** nothing moves. It takes the place of the row "How are you?" in the light panel, with the same size, while `pair.question` is not null and no to-do waits. Title "Question of the day". Line: the question on one line, cut with "…", or "Tolu has answered". Button "Answer", or "See" for `read`. A tap opens `/question`. When there is nothing to do, "How are you?" is back. "Not today" on the page hides the row on this phone until the next question.
+**On Home:** nothing moves. It takes the place of the row "How are you?" in the light panel, with the same size, while `pair.question` is not null and no to-do waits. Title "Question of the day". Line: the question on one line, cut with "…", or "Tolu has answered". Button "Answer", or "See" for `read`. A tap opens `/question`. When there is nothing to do, "How are you?" is back. "Not today" on the page, or "Skip this one" at yesterday's, hides the row on this phone until the next question. After answering anyway, "See" still comes.
 
 **`/question`:** "Question of the day". The question in handwriting on a paper, a field on ruled lines, "Send", and the quiet "Not today". Afterwards both answers under each other with names, or "{name} hasn't answered yet.", and "Take back" at one's own. "Taken back." where one was. Below it the same paper again with "Yesterday", if there is one. After `question_over` or `changed` load it again and keep what was typed.
 

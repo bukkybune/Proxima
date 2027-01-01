@@ -14,8 +14,11 @@ export function QuestionRow({ children }: { children: ReactNode }) {
   const pair = isOld ? null : status?.pair;
   const question = pair?.question;
   // Until the phone has said what was skipped, the row that is always there.
-  if (!pair || !question || !isReady || question.day === skippedQuestion) return children;
-  const { words, they_answered: theyAnswered, todo } = question;
+  if (!pair || !question || !isReady) return children;
+  const { day, words, they_answered: theyAnswered, todo } = question;
+  const isSkipped = skippedQuestion !== null && day <= skippedQuestion;
+  // They answered it after all, and now there is something to read.
+  if (isSkipped && todo === 'answer') return children;
   const open = () => router.navigate('/question');
   return (
     <PanelRow

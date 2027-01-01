@@ -29,11 +29,11 @@ $$;
 -- Question of the day -------------------------------------------------------
 
 -- Ours, the same for everyone. Never change or delete one that was asked: answers and Memories point
--- at it. New ones go in with the next ids and a higher batch, in the SQL Editor:
---   insert into public.questions (id, batch, words) values (151, 2, 'New question?');
+-- at it. New ones go in with the next ids, in the SQL Editor:
+--   insert into public.questions (id, words) values (151, 'New question?');
 create table public.questions (
   id smallint primary key,
-  batch smallint not null default 1,
+  added_on date not null default (now() at time zone 'utc')::date,
   words text not null check (words = btrim(words) and char_length(words) between 1 and 80)
 );
 
@@ -57,7 +57,8 @@ alter table public.questions enable row level security;
 alter table public.answers enable row level security;
 revoke all on public.questions, public.answers from public, anon, authenticated;
 
-insert into public.questions (id, words) values
+insert into public.questions (id, added_on, words)
+select id, date '2000-01-01', words from (values
   (1, 'What made you smile today?'),
   (2, 'What did you eat today that you would eat again tomorrow?'),
   (3, 'If today had a title, what would it be?'),
@@ -207,7 +208,7 @@ insert into public.questions (id, words) values
   (147, 'What is a promise you kept to yourself?'),
   (148, 'What would make tomorrow a good day?'),
   (149, 'Which of your habits would an alien find strangest?'),
-  (150, 'What is something you like about us?');
+  (150, 'What is something you like about us?')) q (id, words);
 
 -- A person's day turns at 4 in the morning where their phone was last, so a late night still counts.
 create function private.question_day(p_zone text) returns date
@@ -215,18 +216,39 @@ language sql stable set search_path = '' as $$
   select (now() at time zone coalesce(p_zone, 'UTC') - interval '4 hours')::date;
 $$;
 
--- The same for both, in an order of their own for each pair. A later batch comes after the earlier ones,
--- so none comes back before all were asked. What somebody has answered decides, whatever was added since.
+-- The same for both, in an order of their own for each pair, around and around. New ones are put in where
+-- the pair is then, so they come next, and every other one still comes before any comes back. They count
+-- from two days after they were added, which is tomorrow for nobody, so no question changes that somebody
+-- may have seen.
 create function private.question_for(p_pair uuid, p_day date) returns smallint
-language sql stable set search_path = '' as $$
-  select coalesce(
-    (select a.question_id from public.answers a where a.pair_id = p_pair and a.day = p_day limit 1),
-    (select q.id from public.questions q
-      order by q.batch, md5(p_pair::text || q.id)
-      offset (select mod(mod(p_day - (p.created_at at time zone 'UTC')::date, n.count) + n.count, n.count)
-        from public.pairs p, (select count(*)::integer as count from public.questions) n
-        where p.id = p_pair)
-      limit 1));
+language plpgsql stable set search_path = '' as $$
+declare
+  v_order smallint[];
+  v_added record;
+  v_place integer := 0;
+  v_since date;
+begin
+  -- What somebody has answered decides, whatever was changed since.
+  select question_id into v_place from public.answers where pair_id = p_pair and day = p_day limit 1;
+  if found then
+    return v_place;
+  end if;
+  v_place := 0;
+  -- Where it is still the day before, they begin with the last one.
+  select (created_at at time zone 'UTC')::date into v_since from public.pairs where id = p_pair;
+  select array_agg(id order by md5(p_pair::text || id)) into v_order
+    from public.questions where added_on + 2 < v_since;
+  for v_added in
+    select added_on + 2 as day, array_agg(id order by md5(p_pair::text || id)) as ids
+      from public.questions where added_on + 2 between v_since and p_day group by added_on order by 1
+  loop
+    v_place := mod(v_place + v_added.day - v_since, cardinality(v_order));
+    v_since := v_added.day;
+    v_order := v_order[:v_place] || v_added.ids || v_order[v_place + 1:];
+  end loop;
+  v_place := mod(mod(v_place + p_day - v_since, cardinality(v_order)) + cardinality(v_order), cardinality(v_order));
+  return v_order[v_place + 1];
+end;
 $$;
 
 -- One question as this person may know it. The only place that decides who sees an answer: the other
@@ -303,10 +325,11 @@ begin
   elsif tg_table_name = 'pictures' then
     perform private.add_push(new.user_id, new.pair_id, 'picture', new.id, now());
   elsif tg_table_name = 'answers' then
-    -- Not before that question is there for the other person.
-    perform private.add_push(new.user_id, new.pair_id, 'question', new.id, greatest(now(), (
-      select (new.day + time '04:00') at time zone coalesce(m.time_zone, 'UTC')
-      from public.pair_members m where m.pair_id = new.pair_id and m.user_id <> new.user_id)));
+    -- Not before that question is there for the other person, and then not at 4 in the morning.
+    perform private.add_push(new.user_id, new.pair_id, 'question', new.id, (
+      select case when new.day > private.question_day(m.time_zone)
+        then (new.day + time '08:00') at time zone coalesce(m.time_zone, 'UTC') else now() end
+      from public.pair_members m where m.pair_id = new.pair_id and m.user_id <> new.user_id));
   end if;
   return null;
 end;

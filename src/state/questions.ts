@@ -12,6 +12,7 @@ import {
 } from '@/lib/question';
 import { readAnswer } from '@/lib/text';
 import { useForeground } from '@/state/foreground';
+import { useMemories } from '@/state/memories';
 import { usePairingStatus } from '@/state/pairing-status';
 import type { QuestionsPage } from '@/types/more';
 import type { ErrorCode } from '@/types/pairing';
@@ -30,7 +31,8 @@ export function useQuestions(pairedAt: string) {
   const [loadError, setLoadError] = useState<ErrorCode | null>(null);
   // An answer that was asked for before another one came is older than that.
   const count = useRef(0);
-  const ids = useRef<Record<string, string>>({});
+  const ids = useRef<Record<string, { id: string; text: string }>>({});
+  const { store: memories } = useMemories();
 
   const take = useCallback(
     async (ask: () => Promise<QuestionsReply>): Promise<ErrorCode | null> => {
@@ -87,8 +89,11 @@ export function useQuestions(pairedAt: string) {
   async function send(day: string): Promise<ErrorCode | null> {
     const read = readAnswer(shown.drafts[day] ?? '');
     if (!read.ok) return read.error;
-    ids.current[day] ??= randomUUID();
-    const id = ids.current[day];
+    // Other words are another answer. If the first one did arrive, this one is refused, and the page
+    // then shows what was saved.
+    const last = ids.current[day];
+    const id = last?.text === read.text ? last.id : randomUUID();
+    ids.current[day] = { id, text: read.text };
     const error = await take(() => answerQuestion(id, day, read.text, pairedAt));
     if (!error || !MAY_HAVE_WORKED.includes(error)) delete ids.current[day];
     if (error && OUT_OF_DATE.includes(error)) await load();
@@ -99,6 +104,8 @@ export function useQuestions(pairedAt: string) {
   async function takeBack(id: string): Promise<ErrorCode | null> {
     const reply = await takeBackAnswer(id);
     if (!reply.ok) return reply.error;
+    // Yesterday's can be on an older page.
+    memories.markOld(true);
     return load();
   }
 

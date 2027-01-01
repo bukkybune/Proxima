@@ -25,6 +25,10 @@ function Questions({ pair }: { pair: NonNullable<PairingStatus['pair']> }) {
   const { store } = useHomeExtras();
   const { page, drafts, loadError, load, write, send, takeBack } = useQuestions(pair.paired_at);
   const partner = pair.partner.display_name;
+  const skip = (day: string) => () => {
+    store.skipQuestion(day);
+    goBack();
+  };
   const card = { partner, write, send, takeBack };
   return (
     <FormPage title="Question of the day">
@@ -35,10 +39,8 @@ function Questions({ pair }: { pair: NonNullable<PairingStatus['pair']> }) {
             {...card}
             question={page.today}
             draft={drafts[page.today.day] ?? ''}
-            onSkip={() => {
-              store.skipQuestion(page.today.day);
-              goBack();
-            }}
+            skipWords="Not today"
+            onSkip={skip(page.today.day)}
           />
           {page.yesterday ? (
             <View style={styles.yesterday}>
@@ -48,6 +50,8 @@ function Questions({ pair }: { pair: NonNullable<PairingStatus['pair']> }) {
                 {...card}
                 question={page.yesterday}
                 draft={drafts[page.yesterday.day] ?? ''}
+                skipWords="Skip this one"
+                onSkip={skip(page.yesterday.day)}
               />
             </View>
           ) : null}
@@ -67,11 +71,12 @@ type CardProps = Pick<ReturnType<typeof useQuestions>, 'write' | 'send' | 'takeB
   question: Question;
   draft: string;
   partner: string;
-  onSkip?: () => void;
+  skipWords: string;
+  onSkip: () => void;
 };
 
 /** One question: its field, or what both have said. */
-function Card({ question, draft, partner, write, send, takeBack, onSkip }: CardProps) {
+function Card({ question, draft, partner, write, send, takeBack, skipWords, onSkip }: CardProps) {
   const { busy, error, run } = useAction();
   const { day, words, mine, theirs, they_answered: theyAnswered } = question;
 
@@ -120,7 +125,7 @@ function Card({ question, draft, partner, write, send, takeBack, onSkip }: CardP
       {isBlank(draft) ? null : (
         <Button kind="main" title="Send" disabled={busy} onPress={() => void run(() => send(day))} />
       )}
-      {onSkip ? <Button kind="link" isSmall title="Not today" onPress={onSkip} /> : null}
+      <Button kind="link" isSmall title={skipWords} onPress={onSkip} />
     </View>
   );
 }

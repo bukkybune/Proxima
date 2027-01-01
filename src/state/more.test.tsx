@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { act, renderRouter, screen, within } from 'expo-router/testing-library';
 
 import { slipOf } from '@/lib/countdown';
@@ -105,6 +106,48 @@ describe('the row on Home', () => {
   });
 });
 
+it('"See" comes after "Not today" and an answer all the same', async () => {
+  await open('/question');
+  await press('Not today');
+  expect(screen.queryByText(TITLE)).toBeNull();
+  state = todo({ they_answered: true, todo: 'read' });
+  await advance(15_000);
+  expect(screen.getByText('See')).toBeTruthy();
+});
+
+it("yesterday's can be skipped too, and today's stays", async () => {
+  page = { today: question(D1, { mine: mine('x') }), yesterday: question(D0, { they_answered: true }) };
+  state = todo({ day: D0, they_answered: true });
+  await open();
+  await press('Answer');
+  await press('Skip this one');
+  expect(screen).toHavePathname('/home');
+  expect(screen.queryByText(TITLE)).toBeNull();
+  state = todo();
+  await advance(15_000);
+  expect(screen.getByText(WORDS)).toBeTruthy();
+});
+
+it('Memories are asked again after an answer was taken back on the page', async () => {
+  const entry = { kind: 'question' as const, id: 'a1', at: '2027-01-08T10:00:00+00:00', mine: true, shared: true, question: WORDS, my_words: 'the bus came', their_words: 'you did' };
+  memoriesRpc.mockImplementation(async () => ok(memoriesPage([entry])));
+  page = { today: question(D1, { mine: mine('the bus came'), they_answered: true, theirs: { words: 'you did' } }), yesterday: null };
+  state = null;
+  await open('/memories');
+  expect(screen.getByText('the bus came')).toBeTruthy();
+  await act(async () => router.navigate('/question'));
+  await settle();
+  replies.take_back_answer = () => {
+    memoriesRpc.mockImplementation(async () => ok(memoriesPage([])));
+    page = { ...page, today: question(D1, { mine: mine(null), they_answered: true, theirs: { words: 'you did' } }) };
+    return good({ remove: [] });
+  };
+  await pressAndConfirm('Take back');
+  await act(async () => router.back());
+  await settle();
+  expect(screen.queryByText('the bus came')).toBeNull();
+});
+
 describe('the page', () => {
   it('takes an answer, then shows both, and can take it back', async () => {
     page = { today: question(D1, { they_answered: true }), yesterday: null };
@@ -161,6 +204,16 @@ describe('the page', () => {
     expect(screen.getByLabelText('your answer').props.value).toBe('hello');
     await press('Send');
     expect(lastArgs('answer_question')!.p_id).toBe(first);
+    // Other words are another answer. The first one did arrive, so that is what the page has then.
+    await type('your answer', 'hello there');
+    replies.answer_question = () => refused('changed');
+    page = { today: question(D1, { mine: mine('hello') }), yesterday: null };
+    await press('Send');
+    expect(lastArgs('answer_question')).toMatchObject({ p_words: 'hello there' });
+    expect(lastArgs('answer_question')!.p_id).not.toBe(first);
+    expect(screen.getByText('hello')).toBeTruthy();
+    expect(screen.getByText(ERROR_MESSAGES.changed)).toBeTruthy();
+    expect(screen.queryByLabelText('your answer')).toBeNull();
   });
 
   it('open over 4 in the morning, it keeps the question with words in it, and then the words', async () => {

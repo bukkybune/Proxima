@@ -147,7 +147,11 @@ export class HomeStore {
     if (!opened[whisper]) this.setSeen({ opened: { ...opened, [whisper]: true } });
   };
 
-  skipQuestion = (day: string) => this.setSeen({ skippedQuestion: day });
+  /** And those before it. */
+  skipQuestion = (day: string) => {
+    const { skippedQuestion } = this.snapshot;
+    if (!skippedQuestion || day > skippedQuestion) this.setSeen({ skippedQuestion: day });
+  };
 
   markCelebrated = (day: string) => this.setSeen({ celebratedOn: day });
 

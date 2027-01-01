@@ -192,10 +192,19 @@ describe('the question of the day', () => {
     const first = await ask150(0, 150);
     expect(new Set(first).size).toBe(150);
     expect((await ask150(150, 5))).toEqual(first.slice(0, 5));
-    await rows("insert into public.questions (id, batch, words) select i, 2, 'New ' || i from generate_series(151, 160) i");
-    const more = await ask150(0, 160);
-    expect(more.slice(0, 150)).toEqual(first);
-    expect(new Set(more).size).toBe(160);
+    // Ten more on day 201. Nothing until then changes, and they come before anything comes back again.
+    const before = await ask150(-1, 204);
+    await rows("insert into public.questions (id, added_on, words) select i, (now() at time zone 'UTC')::date + 201, 'New ' || i from generate_series(151, 160) i");
+    expect(await ask150(-1, 204)).toEqual(before);
+    expect((await ask150(203, 10)).sort()).toEqual(Array.from({ length: 10 }, (_, i) => 151 + i));
+    const around = await ask150(203, 160);
+    expect(new Set(around).size).toBe(160);
+    expect(around.slice(10)).toEqual([...first.slice(53), ...first.slice(0, 53)]);
+    expect(await ask150(363, 160)).toEqual(around);
+    // And two more batches on the same day later.
+    await rows("insert into public.questions (id, added_on, words) select i, (now() at time zone 'UTC')::date + 400, 'Newer ' || i from generate_series(161, 163) i");
+    expect(await ask150(203, 199)).toEqual([...around, ...around].slice(0, 199));
+    expect((await ask150(402, 3)).sort()).toEqual([161, 162, 163]);
     await unpair(db, ada);
     await pairUp(db, ada, zoe);
     const [other] = await rows<{ pair: string }>('select id as pair from public.pairs where ended_at is null');
@@ -203,10 +212,15 @@ describe('the question of the day', () => {
     expect(theirs).not.toEqual(first.slice(0, 10));
   });
 
-  it('keeps the question that one has answered when new ones come in', async () => {
-    const before = pageOf(await answer(ada, 'x')).today.words;
-    await rows("insert into public.questions (id, batch, words) values (151, 0, 'New?')");
-    expect((await read(tolu)).today.words).toBe(before);
+  it.each([0, 149, 150, 201])('new ones added in the middle of day %i change no question anyone may have seen', async (age) => {
+    await rows("update public.pairs set created_at = created_at - $1 * interval '1 day'", [age]);
+    dataOf(await saveTimeZone(db, ada, 'Pacific/Kiritimati'));
+    dataOf(await saveTimeZone(db, tolu, 'Pacific/Pago_Pago'));
+    const all = async () =>
+      rows(`select d, private.question_for(p.id, (now() at time zone 'UTC')::date + d) as q from public.pairs p, generate_series(-3, 1) d`);
+    const before = [await all(), await stateOf(ada), await stateOf(tolu)];
+    await rows("insert into public.questions (id, words) select i, 'New ' || i from generate_series(151, 160) i");
+    expect([await all(), await stateOf(ada), await stateOf(tolu)]).toEqual(before);
   });
 
   it('ends with the pair: everyone keeps their own, also the same two again', async () => {
@@ -253,8 +267,20 @@ it('no notification comes before that question is there', async () => {
   dataOf(await saveTimeZone(db, tolu, 'Pacific/Kiritimati'));
   dataOf(await saveTimeZone(db, ada, 'Pacific/Pago_Pago'));
   pageOf(await answer(tolu, 'early'));
-  expect(await rows(`select p.due_at > now() and p.due_at = (a.day + time '04:00') at time zone 'Pacific/Pago_Pago' as is_later
+  expect(await rows(`select p.due_at > now() and p.due_at = (a.day + time '08:00') at time zone 'Pacific/Pago_Pago' as is_later
     from public.pushes p join public.answers a on a.id = p.item_id where p.user_id = $1`, [ada])).toEqual([{ is_later: true }]);
+  // Where it is there already, at once.
+  pageOf(await answer(ada, 'me too'));
+  expect(await rows('select due_at <= now() as is_now from public.pushes where user_id = $1', [tolu])).toEqual([{ is_now: true }]);
+});
+
+it('a notification that waits for 8 is not sent once it was read or taken back', async () => {
+  dataOf(await saveTimeZone(db, tolu, 'Pacific/Kiritimati'));
+  dataOf(await saveTimeZone(db, ada, 'Pacific/Pago_Pago'));
+  const { id } = pageOf(await answer(tolu, 'early')).today.mine!;
+  await takeBack(tolu, id);
+  await db.exec('update public.pushes set due_at = now()');
+  expect(await words()).toEqual([{ words: null }]);
 });
 
 describe('the days together', () => {
