@@ -239,7 +239,11 @@ export default function Home() {
           />
 
           <View style={[place(18, 534), { right: at(18) }]}>
-            <QuickMoods chosen={me.mood?.emoji ?? null} onChoose={(emoji) => void choose(emoji)} />
+            <QuickMoods
+              chosen={me.mood?.emoji ?? null}
+              onChoose={(emoji) => void choose(emoji)}
+              onOther={() => router.navigate({ pathname: '/mood', params: { choose: '1' } })}
+            />
           </View>
           {flight && !isStill ? (
             <FlyingEmoji

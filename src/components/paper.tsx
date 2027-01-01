@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import {
   Platform,
   StyleSheet,
@@ -15,6 +15,7 @@ import Svg, { G, Path } from 'react-native-svg';
 
 import { foldPath, paperPath, rulePath } from '@/components/shapes';
 import { FIXED_TEXT, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
+import type { FieldRef } from '@/components/ui';
 
 /** How big something turned out to be, on the board. Until then, a guess. */
 export function useBoardSize(width: number, height: number) {
@@ -262,7 +263,7 @@ export function PaperSheet({ children }: { children: ReactNode }) {
 const EMOJI = 60;
 
 /** One emoji, large on a small sheet. */
-export function EmojiField({ label, ...props }: PaperFieldProps) {
+export function EmojiField({ label, ...props }: PaperFieldProps & { ref?: Ref<FieldRef> }) {
   const { at } = useBoard();
   return (
     <Paper

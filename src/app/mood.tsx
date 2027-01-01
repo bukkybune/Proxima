@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Keyboard, StyleSheet } from 'react-native';
 
 import { QuickMoods } from '@/components/mood';
 import { FormPage, useGoBack } from '@/components/page';
 import { EmojiField, PaperField } from '@/components/paper';
-import { Button, ErrorText } from '@/components/ui';
+import { colors } from '@/components/theme';
+import { AppText, Button, ErrorText, type FieldRef } from '@/components/ui';
 import { lastEmoji, readWords } from '@/lib/text';
 import { useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
@@ -14,8 +17,17 @@ export default function Mood() {
   const { me, setMood } = useSharing();
   const { busy, error, run } = useAction();
   const visit = useVisit();
+  /** From the plus on Home, which is about the emoji. */
+  const { choose } = useLocalSearchParams<{ choose?: string }>();
+  const field = useRef<FieldRef>(null);
   const [emoji, setEmoji] = useState(me.mood?.emoji ?? '');
   const [words, setWords] = useState(me.mood?.words ?? '');
+
+  function typeEmoji() {
+    // Android can close the keyboard and leave the field in focus, which then does nothing.
+    if (!Keyboard.isVisible()) field.current?.blur();
+    field.current?.focus();
+  }
 
   function save() {
     const isHere = visit();
@@ -32,7 +44,9 @@ export default function Mood() {
   return (
     <FormPage title="How are you?">
       <EmojiField
+        ref={field}
         label="Any emoji"
+        autoFocus={choose !== undefined}
         value={emoji}
         // Whatever is typed, one emoji stays.
         onChangeText={(text) => setEmoji(lastEmoji(text) ?? emoji)}
@@ -41,7 +55,13 @@ export default function Mood() {
         // Shows where to type, but does not blink over a chosen emoji.
         caretHidden={emoji !== ''}
       />
-      <QuickMoods isOnPage chosen={emoji || null} onChoose={setEmoji} />
+      <AppText style={styles.hint}>Pick one from your keyboard, or here:</AppText>
+      <QuickMoods
+        isOnPage
+        chosen={emoji || null}
+        onChoose={setEmoji}
+        onOther={typeEmoji}
+      />
       <PaperField
         label="A few words"
         value={words}
@@ -53,3 +73,7 @@ export default function Mood() {
     </FormPage>
   );
 }
+
+const styles = StyleSheet.create({
+  hint: { textAlign: 'center', color: colors.inkSoft },
+});

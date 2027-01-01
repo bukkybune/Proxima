@@ -259,6 +259,27 @@ export function QuoteMark({ width, isClosing = false }: { width: number; isClosi
   );
 }
 
+/** A plus in a loose, dashed ring, drawn with a pen. */
+export function PenPlus({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 42 42"
+      fill="none"
+      stroke={color}
+      strokeLinecap="round">
+      <Path
+        d="M21.6 2.8C31.4 2.4 39 10 39.2 20.2 39.4 31 31.6 39 21 39.2 10.6 39.4 3 31.8 2.8 21.4 2.6 11 10.4 3.4 20 3"
+        strokeWidth={1.9}
+        strokeDasharray={[5.4, 5]}
+      />
+      <Path d="M21.4 13.2C20.8 18 21.2 24 20.8 29M13 21.4C18 20.6 24 21.4 29.2 20.8" strokeWidth={2.6} />
+    </Svg>
+  );
+}
+
 /** For "you're both up". */
 export function Sun({ size }: { size: number }) {
   return (

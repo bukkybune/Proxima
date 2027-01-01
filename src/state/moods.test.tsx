@@ -1,4 +1,5 @@
-import { act, renderRouter, screen } from 'expo-router/testing-library';
+import { act, renderRouter, screen, within } from 'expo-router/testing-library';
+import { Dimensions, Keyboard, StyleSheet, TextInput } from 'react-native';
 
 import {
   callsTo,
@@ -119,6 +120,70 @@ it('shows the other person their mood and words', async () => {
   await open(status);
   expect(screen.getByLabelText("Tolu's picture, none yet, Sleepy, second coffee")).toBeTruthy();
   expect(screen.getByText('second coffee')).toBeTruthy();
+});
+
+describe('another emoji', () => {
+  const field = () => screen.getByLabelText('Any emoji');
+  const other = () => screen.getByLabelText('Another emoji');
+
+  it('opens the page with the keyboard ready, and Write does not', async () => {
+    await open(withMood('😊', 'old words'));
+    expect(isChosen('Another emoji')).toBe(false);
+    await press('Another emoji');
+    expect(screen).toHavePathname('/mood');
+    expect(field().props.autoFocus).toBe(true);
+    await type('Any emoji', '😊🍜');
+    supabase.rpc.mockResolvedValue(ok(withMood('🍜', 'old words')));
+    await press('Save');
+    expect(lastArgs('set_mood')).toMatchObject({ p_emoji: '🍜', p_words: 'old words' });
+    expect(screen).toHavePathname('/home');
+    await press('Write');
+    expect(field().props.autoFocus).toBe(false);
+  });
+
+  it('shows one that is none of the six in place of the plus, and still changes it', async () => {
+    await open(withMood('🍜', 'noodles'));
+    expect(isChosen('Another emoji')).toBe(true);
+    expect(within(other()).getByText('🍜')).toBeTruthy();
+    expect(other().props.accessibilityValue).toEqual({ text: '🍜' });
+    await press('Another emoji');
+    expect(field()).toHaveDisplayValue('🍜');
+    expect(callsTo('set_mood')).toBe(0);
+    await press('Back');
+    supabase.rpc.mockResolvedValue(ok(withMood('😊', 'noodles')));
+    await press('Happy');
+    expect(isChosen('Another emoji')).toBe(false);
+    expect(within(other()).queryByText('🍜')).toBeNull();
+  });
+
+  it('goes to the field on the page itself, also after the keyboard was put away', async () => {
+    const isOpen = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
+    await open(withMood('😊'), '/mood');
+    expect(screen.getByText(/from your keyboard/)).toBeTruthy();
+    const { focus, blur } = TextInput.prototype as unknown as Record<'focus' | 'blur', jest.Mock>;
+    focus.mockClear();
+    blur.mockClear();
+    await press('Another emoji');
+    expect([blur.mock.calls.length, focus.mock.calls.length]).toEqual([0, 1]);
+    isOpen.mockReturnValue(false);
+    await press('Another emoji');
+    expect([blur.mock.calls.length, focus.mock.calls.length]).toEqual([1, 2]);
+    expect(screen).toHavePathname('/mood');
+    expect(field()).toHaveDisplayValue('😊');
+  });
+
+  it.each([320, 360, 390])('leaves all seven wide enough for a finger at %i', async (width) => {
+    const size = { width, height: 640, scale: 2, fontScale: 2 };
+    jest.spyOn(Dimensions, 'get').mockReturnValue(size);
+    await open(withMood('😊'));
+    const names = ['Happy', 'Sleepy', 'Stressed', 'Loved', 'Sick', 'On it', 'Another emoji'];
+    for (const name of names) {
+      const style = StyleSheet.flatten(screen.getByRole('button', { name }).props.style);
+      expect(style.minWidth).toBeGreaterThanOrEqual(44);
+      expect(style.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(names.length * 44).toBeLessThanOrEqual(width);
+  });
 });
 
 describe('/mood', () => {
