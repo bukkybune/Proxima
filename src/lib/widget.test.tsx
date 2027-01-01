@@ -68,7 +68,7 @@ describe('the drawing', () => {
   });
 
   it('has the hearts as far apart as the distance says', async () => {
-    const theirs = () => Number(homeScreen.now.svg.match(/translate\(([\d.]+) 26\)/)![1]);
+    const theirs = () => Number(homeScreen.now.svg.match(/translate\(([\d.]+) 31\) scale/)![1]);
     const at = async (distance_km: number | null) => {
       await draw({ ...SHOWN, distance_km });
       return theirs();

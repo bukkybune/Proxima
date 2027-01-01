@@ -55,7 +55,7 @@ function pens(svg: string): [Point[], Point[]] {
 
 /** The box of the words, in the air around the letters. */
 function wordsOf(svg: string): Point[] {
-  const group = svg.match(/<g transform="(rotate[^"]*)" fill="#4A1F36">(.*?)<\/g>/)!;
+  const group = svg.match(/<g transform="(translate[^"]*)" fill="#4A1F36">(.*?)<\/g>/)!;
   const last = Number([...group[2].matchAll(/translate\(([\d.]+) 0\)/g)].at(-1)![1]) + 8;
   const corners: Point[] = [];
   for (let x = 0; x <= last; x += 2) for (const y of [-13.5, -7, 0]) corners.push([x, y]);
@@ -129,7 +129,7 @@ describe('at any distance', () => {
   });
 
   it.each([0, 6, 80, 480, 3_220, 20_000, 'unknown', 'no pair'] as const)(
-    'cuts nothing off and keeps one heart a little higher (%s)',
+    'cuts nothing off and keeps one heart plainly higher (%s)',
     (km) => {
       const svg = widgetSvg(art(km));
       const [mine, theirs] = pens(svg);
@@ -140,8 +140,8 @@ describe('at any distance', () => {
         expect(y).toBeLessThan(WIDGET_ART.height - 1);
       }
       const top = (pen: Point[]) => Math.min(...pen.map(([, y]) => y));
-      expect(top(theirs) - top(mine)).toBeGreaterThan(5);
-      expect(top(theirs) - top(mine)).toBeLessThan(10);
+      expect(top(theirs) - top(mine)).toBeGreaterThan(18);
+      expect(top(theirs) - top(mine)).toBeLessThan(27);
       // The moods, 46 wide and high, on the outer sides.
       const badges = [...svg.matchAll(/<g transform="translate\(([\d.]+) (\d+)\)"><path d="M24 0/g)];
       expect(badges).toHaveLength(2);
@@ -151,7 +151,21 @@ describe('at any distance', () => {
       }
       expect(Number(badges[1][1]) - Number(badges[0][1]) - 46).toBeGreaterThan(100);
       // The same size in every state.
-      expect(svg).not.toMatch(/53 49\) scale/);
+      expect(svg.match(/scale\(0\.91\) rotate\(-?\d+ 53 49\)/g)).toHaveLength(2);
+    }
+  );
+
+  it.each([6, 22, 80, 480, 3_220, 20_000, 'unknown', 'no pair'] as const)(
+    'has a line that runs down from mine to theirs and touches neither (%s)',
+    (km) => {
+      const svg = widgetSvg(art(km));
+      const [, d, place] = svg.match(/<path d="([^"]*)" transform="([^"]*)"[^>]*dasharray/)!;
+      const points = [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) =>
+        moved([Number(x), Number(y)], place)
+      );
+      const [start, end] = [points[0], points.at(-1)!];
+      expect(end[1] - start[1]).toBeGreaterThan(typeof km === 'number' && km < 80 ? 3 : 12);
+      for (const pen of pens(svg)) expect(closest([start, end], pen)).toBeGreaterThan(4);
     }
   );
 });

@@ -28,24 +28,26 @@ const HEART =
   'M55.1 93.3C25.4 71 3.2 53 4.2 29.7C5.3 13.8 18 4.2 29.7 4.2C41.3 4.2 49.8 11.7 53 21.2C57.2 10.6 66.8 3.2 79.5 4.2C93.3 5.3 102.8 17 101.8 31.8C100.7 53 82.7 70 55.1 93.3Z';
 const PEN_LINE =
   'M49.8 15.9C43.5 3.2 31.8 -3.2 20.1 0C5.3 4.2 -4.2 18 -2.1 35C1.1 57.2 25.4 78.4 53 100.7C82.7 78.4 107.1 57.2 108.1 32.9C109.2 14.8 97.5 0 80.6 -2.1C67.8 -3.2 58.3 4.2 54.1 17';
-/** Mine is a little higher and theirs a little lower, as on Home, but hardly more than a hint. */
-const UP = 18;
-const DOWN = 26;
-/** What is between them goes down with them. */
-const SLOPE = 'rotate(3.5 189 66)';
+/** The hearts of the board, a little smaller, so that one can be up and one down. */
+const SIZE = 0.91;
+/** Mine is higher and theirs lower, as on Home, but not as far. */
+const UP = 9;
+const DOWN = 31;
+/** How far the hearts lean: away from each other as on Home, and towards each other for the kiss. */
+const TURNS = { apart: [-9, 8], kiss: [14, -10] } as const;
 /** Between the two hearts, whatever is between them. */
 const MIDDLE = WIDGET_ART.width / 2;
+/** Where that line is, beside the widest part of both. */
+const LINE_Y = (UP + DOWN) / 2 + 47;
 
 /** The closest that is not "so close", and where the hearts are all the way apart: 5,000 miles. */
 const NEAR_KM = 6;
 const FAR_KM = 8_050;
 /** From the middle of one heart to the middle of the other. */
-const NEAR = 134;
-const FAR = 232;
+const NEAR = 124;
+const FAR = 240;
 /** Here the curves of the two hearts just meet. */
-const KISS = 113;
-/** How far the hearts lean: away from each other as on Home, and towards each other for the kiss. */
-const TURNS = { apart: [-5, 4], kiss: [12, -11] } as const;
+const KISS = 101;
 
 /** Each ten times farther is about as much more room, whether that is a town or an ocean. */
 export function widgetGap(km: WidgetArt['km']): number {
@@ -98,7 +100,7 @@ function heart(id: string, x: number, y: number, turn: number, { jpeg, isDashed 
           `<image x="0" y="0" width="106" height="98" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})" xlink:href="data:image/jpeg;base64,${jpeg}"/>`
         : '') +
       `<path d="${PEN_LINE}" fill="none" stroke="${colors.onion}" stroke-width="2" stroke-linecap="round"/>`;
-  return `<g transform="translate(${x.toFixed(1)} ${y}) rotate(${turn} 53 49)">${inside}</g>`;
+  return `<g transform="translate(${x.toFixed(1)} ${y}) scale(${SIZE}) rotate(${turn} 53 49)">${inside}</g>`;
 }
 
 function badge(x: number, y: number, mood: string | null): string {
@@ -110,17 +112,23 @@ function badge(x: number, y: number, mood: string | null): string {
 }
 
 /** How far the pen around each heart reaches into the gap, both together. */
-const PENS = 108;
+const PENS = 98;
+
+/** How steep the line runs down from my heart to theirs: the shorter it is, the steeper. */
+function slope(gap: number): number {
+  const turn = (Math.atan2(DOWN - UP + 6, gap - PENS - 16) * 180) / Math.PI;
+  return Math.round(Math.min(turn, 32));
+}
 
 /** The dashed line, as long as there is room for. Its wave gets lower with it, down to one stitch. */
 function line(gap: number): string {
   const half = (gap - PENS) / 2 - 8;
   const wide = half / 54;
-  const high = wide ** 0.8;
-  const at = (x: number, y: number) =>
-    `${(MIDDLE + 1 + x * wide).toFixed(1)} ${(71 + y * high).toFixed(1)}`;
+  const high = Math.min(wide, 1) ** 0.8;
+  const at = (x: number, y: number) => `${(x * wide).toFixed(1)} ${(y * high).toFixed(1)}`;
   const d = `M${at(-54, 2)}C${at(-28, -12)} ${at(-6, 12)} ${at(16, 0)}S${at(42, -6)} ${at(54, 0)}`;
-  const pen = `<path d="${d}" transform="${SLOPE}" fill="none" stroke-linecap="round" stroke-dasharray="8 9"`;
+  const place = `translate(${MIDDLE + 1} ${LINE_Y}) rotate(${slope(gap)})`;
+  const pen = `<path d="${d}" transform="${place}" fill="none" stroke-linecap="round" stroke-dasharray="8 9"`;
   return (
     `${pen} stroke="${colors.white}" stroke-width="6"/>` +
     `${pen} stroke="${colors.onion}" stroke-width="3"/>`
@@ -132,17 +140,24 @@ const KISS_HEART =
 
 /** Pops up where the hearts meet. */
 function kiss(): string {
-  const place = `transform="translate(${MIDDLE - 7} 10) rotate(-8) scale(0.9)"`;
+  const place = `transform="translate(${MIDDLE + 1} ${DOWN - 19}) rotate(8) scale(0.9)"`;
   return (
     `<path d="${KISS_HEART}" ${place} fill="${colors.white}" stroke="${colors.white}" stroke-width="6" stroke-linejoin="round"/>` +
     `<path d="${KISS_HEART}" ${place} fill="${colors.pink}" stroke="${colors.onion}" stroke-width="1.8" stroke-linejoin="round"/>`
   );
 }
 
-/** Above the line, or above the gap when that is too small, or under a kiss. */
-function baseline(wide: number, gap: number, km: WidgetArt['km']): number {
-  if (km === 0) return 122;
-  return wide + 8 <= gap - PENS ? 47 : 22;
+/** Where the middle of the words is, on their baseline, and how they are turned. */
+function wordsPlace(wide: number, gap: number, km: WidgetArt['km']): string {
+  // Under my heart, where the kiss leaves it calm.
+  if (km === 0) return `translate(${MIDDLE - 9} ${DOWN + 92}) rotate(4)`;
+  // Along the line.
+  if (wide + 8 <= gap - PENS) {
+    const turn = Math.min(Math.round(slope(gap) * 0.7), 11);
+    return `translate(${MIDDLE + 3} ${LINE_Y - 23}) rotate(${turn})`;
+  }
+  // No room there, but there is above the lower heart.
+  return `translate(${MIDDLE + 20} ${DOWN - 10}) rotate(4)`;
 }
 
 /** Drawn, because the widget cannot count on the font. White around it, for any wallpaper. */
@@ -154,9 +169,7 @@ function distance(words: string, gap: number, km: WidgetArt['km']): string {
     if (shape) shapes += `<path d="${shape}" transform="translate(${x.toFixed(1)} 0)"/>`;
     x += width;
   }
-  // Under a kiss the lower heart leaves a little less room on its side.
-  const middle = km === 0 ? MIDDLE - 3 : MIDDLE;
-  const place = `${SLOPE} translate(${(middle - x / 2).toFixed(1)} ${baseline(x, gap, km)})`;
+  const place = `${wordsPlace(x, gap, km)} translate(${(-x / 2).toFixed(1)} 0)`;
   return (
     `<g transform="${place}" fill="${colors.white}" stroke="${colors.white}" stroke-width="4" stroke-linejoin="round">${shapes}</g>` +
     `<g transform="${place}" fill="${colors.ink}">${shapes}</g>`
@@ -169,14 +182,14 @@ export function widgetSvg({ me, them, distance: words, km }: WidgetArt): string 
   const isKiss = km === 0;
   const [myTurn, theirTurn] = isKiss ? TURNS.kiss : TURNS.apart;
   // A heart's own middle is at 53.
-  const [mine, theirs] = [MIDDLE - gap / 2 - 53, MIDDLE + gap / 2 - 53];
+  const [mine, theirs] = [-gap / 2, gap / 2].map((side) => MIDDLE + side - 53 * SIZE);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     (isKiss ? '' : line(gap)) +
     heart('me', mine, UP, myTurn, me) +
     heart('them', theirs, DOWN, theirTurn, them) +
-    badge(mine - 17, UP - 18, me.mood) +
-    badge(theirs + 78, DOWN - 18, them.mood) +
+    badge(mine - 16, UP - 8, me.mood) +
+    badge(theirs + 69, DOWN - 14, them.mood) +
     (isKiss ? kiss() : '') +
     (words ? distance(words, gap, km) : '') +
     '</svg>'
