@@ -9,6 +9,8 @@ A mobile app for two people to stay close. React Native (Expo), TypeScript and S
 
 An installed Android app, with notifications: [docs/nudges.md](docs/nudges.md), section 10.
 
+Looking after it, without a developer: [docs/guide.md](docs/guide.md).
+
 How it is built: [docs/contract.md](docs/contract.md).
 
 The city list in `src/data/cities.ts` is made from [GeoNames](https://www.geonames.org) data, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
