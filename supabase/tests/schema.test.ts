@@ -24,6 +24,7 @@ import {
 
 const ROLES: Role[] = ['anon', 'authenticated'];
 const TABLES = [
+  'answers',
   'countdowns',
   'forgotten_uploads',
   'goals',
@@ -45,13 +46,15 @@ const TABLES = [
   'push_tickets',
   'push_times',
   'pushes',
+  'questions',
   'redeem_attempts',
+  'since_days',
   'suggestions',
   'todos',
 ];
 const POLICY_FUNCTIONS = ['can_delete_picture', 'can_read_picture', 'can_write_picture'];
 // get_notes is not one of them: it marks what it gives as seen.
-const STABLE = ['get_goals', 'get_memories', 'get_my_status'];
+const STABLE = ['get_goals', 'get_memories', 'get_my_status', 'get_scrapbook'];
 const DENIED = '42501';
 
 // Starting the database can take more than the usual 5 seconds on a busy machine.
@@ -264,11 +267,18 @@ describe('privacy', () => {
     "remove_phone('x')",
     'delete_note(null)',
     'delete_account()',
+    "save_since('x', null, null, null)",
+    'remove_since(null)',
+    'get_questions()',
+    "answer_question(null, null, 'x', null)",
+    'take_back_answer(null)',
+    "get_scrapbook('UTC', null)",
+    "send_note(null, 'x', false, null, null, null, null)",
   ])('does not let anon run %s', async (call) => {
     await expect(runAs(db, 'anon', ada, `select public.${call}`)).rejects.toMatchObject({ code: DENIED });
   });
 
-  it('exposes exactly the forty-three functions, each set up as the contract says', async () => {
+  it('exposes exactly the fifty functions, each set up as the contract says', async () => {
     const { rows } = await db.query(`
       select proname as name, provolatile as volatility, prosecdef as definer, proconfig as config
       from pg_proc where pronamespace = 'public'::regnamespace order by proname`);
@@ -280,6 +290,7 @@ describe('privacy', () => {
       'add_note',
       'add_todo',
       'add_week_todo',
+      'answer_question',
       'answer_suggestion',
       'change_goal',
       'create_invite',
@@ -294,6 +305,8 @@ describe('privacy', () => {
       'get_memories',
       'get_my_status',
       'get_notes',
+      'get_questions',
+      'get_scrapbook',
       'move_todo',
       'open_note',
       'redeem_invite',
@@ -301,21 +314,25 @@ describe('privacy', () => {
       'remove_list',
       'remove_phone',
       'remove_place',
+      'remove_since',
       'remove_todo',
       'save_countdown',
       'save_goal',
       'save_phone',
       'save_place',
+      'save_since',
       'save_time_zone',
       'save_todo',
       'seal_note',
       'see_nudges',
+      'send_note',
       'send_nudge',
       'set_mood',
       'start_picture',
       'start_proof',
       'suggest_todo',
       'suggest_week_todo',
+      'take_back_answer',
       'unpair',
     ];
     expect(rows).toEqual(

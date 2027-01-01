@@ -103,6 +103,7 @@ const makeEverything = async () => {
     await sendPicture(db, who, 'caption');
     await startPath(db, who);
     notesOf(await addNote(db, who, 'note', { pairedAt: at }));
+    await callWith(db, who, {}, `public.answer_question('${randomUUID()}', private_day.day, 'answer', '${at}')`.replace('private_day.day', "(now() at time zone 'Africa/Lagos' - interval '4 hours')::date"));
     notesOf(await sealNote(db, who, 'sealed', new Date(Date.now() + 3_600_000).toISOString(), { pairedAt: at }));
     dataOf(await sendNudge(db, who, 'thinking', at));
     const myList = who === ada ? list : randomUUID();
@@ -134,7 +135,7 @@ const OWNED: Record<string, string> = {
   profiles: 'id', pair_members: 'user_id', invite_codes: 'user_id', redeem_attempts: 'user_id', moods: 'user_id',
   pictures: 'user_id', picture_uploads: 'user_id', forgotten_uploads: 'user_id', goals: 'user_id', lists: 'user_id',
   todos: 'user_id', suggestions: 'from_user', proofs: 'user_id', proof_uploads: 'user_id', notes: 'user_id',
-  nudges: 'user_id', phones: 'user_id', push_tickets: 'user_id', push_requests: 'user_id', push_times: 'user_id', pushes: 'user_id',
+  nudges: 'user_id', answers: 'user_id', phones: 'user_id', push_tickets: 'user_id', push_requests: 'user_id', push_times: 'user_id', pushes: 'user_id',
 };
 /** Rows by table. Who checked off a to-do goes with that person, so it is left out. */
 const rowsOf = async (who: string) => {

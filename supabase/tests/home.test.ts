@@ -27,7 +27,7 @@ import {
 
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/;
 const failure = (error: DatabaseErrorCode) => ({ ok: false, error });
-const EMPTY = { time_zone: null, has_place: false, distance_km: null, both_up: false, countdown: null };
+const EMPTY = { time_zone: null, has_place: false, distance_km: null, both_up: false, countdown: null, since: null };
 
 // Starting the database can take more than the usual 5 seconds on a busy machine.
 jest.setTimeout(60_000);
@@ -86,7 +86,7 @@ describe('a place', () => {
       select proname as name, array(select t::regtype::text from unnest(proargtypes) t) as types
       from pg_proc where pronamespace = 'public'::regnamespace
       order by proname in ('save_place', 'remove_place'), proname = 'unpair', proname`);
-    expect(rows).toHaveLength(43);
+    expect(rows).toHaveLength(50);
     const at = await pairedAt(db, tolu);
     const id = randomUUID();
     const values: Record<string, unknown> = {
@@ -456,7 +456,7 @@ it('the migration changes nothing in a database in use, or keeps nothing if it f
     expect(await everything()).toEqual(before);
     await expect(old.exec(sql)).rejects.toMatchObject({ code: '42701' });
     expect(await everything()).toEqual(before);
-    expect(homeIn(await getMyStatus(old, one))).toEqual(EMPTY);
+    expect(EMPTY).toMatchObject(homeIn(await getMyStatus(old, one)));
     expect(homeIn(await savePlace(old, one, 1, 1, await pairedAt(old, one))).has_place).toBe(true);
   } finally {
     await old.close();

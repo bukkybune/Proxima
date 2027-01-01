@@ -91,7 +91,7 @@ it('says not_signed_in, and has the exact shapes', async () => {
   await dayPasses();
   await comes(opened);
   const at = expect.stringMatching(ISO_TIME);
-  const base = { kind: 'note', at, quote: false, said_by: null, opens_at: null, waiting: false, shared: true };
+  const base = { kind: 'note', at, quote: false, said_by: null, opens_at: null, waiting: false, shared: true, has_words: true, doodle: null };
   const note = (mine: boolean) => ({
     plain: { ...base, id: plain, mine, words: 'hello' },
     quote: { ...base, id: quote, mine, words: 'be kind', quote: true, said_by: 'Mum' },
@@ -171,7 +171,7 @@ describe('a sealed note', () => {
     const { rows } = await db.query<{ name: string; types: string[] }>(`
       select proname as name, array(select t::regtype::text from unnest(proargtypes) t) as types
       from pg_proc where pronamespace = 'public'::regnamespace order by proname = 'unpair', proname`);
-    expect(rows).toHaveLength(43);
+    expect(rows).toHaveLength(50);
     const at = await pairedAt(db, who);
     const values: Record<string, unknown> = {
       uuid: id, text: `${id}`, integer: 1, boolean: true, date: null, 'timestamp with time zone': at,

@@ -253,7 +253,7 @@ it('no answer of any function has a token, a sign-in, whether a nudge was seen, 
   const functions = await rows<{ name: string; types: string[] }>(`
     select proname as name, array(select t::regtype::text from unnest(proargtypes) t) as types
     from pg_proc where pronamespace = 'public'::regnamespace order by proname in ('remove_phone', 'unpair'), proname = 'unpair', proname`);
-  expect(functions).toHaveLength(43);
+  expect(functions).toHaveLength(50);
   const at = await pairedAt(db, ada);
   const values: Record<string, unknown> = {
     uuid: randomUUID(), integer: 1, boolean: true, date: null, 'timestamp with time zone': at, 'double precision': 1,

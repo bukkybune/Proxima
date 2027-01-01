@@ -25,8 +25,9 @@ const goals_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const notes_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const failure = (error: PairingErrorCode) => ({ ok: false, error });
 const partner = (display_name: string) => ({ display_name, mood: null, picture: null });
-const home = { time_zone: null, has_place: false, distance_km: null, both_up: false, countdown: null };
+const home = { time_zone: null, has_place: false, distance_km: null, both_up: false, countdown: null, since: null };
 const nudges = { sent: { thinking: null, did_it: null }, got: [] };
+const question = { day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), words: expect.any(String), they_answered: false, todo: 'answer' };
 const me = (display_name: string) => ({ ...partner(display_name), has_history: false });
 
 // Starting the database can take more than the usual 5 seconds on a busy machine.
@@ -183,7 +184,7 @@ describe('redeem_invite', () => {
       ok: true,
       data: {
         me: me('Tolu'),
-        pair: { paired_at: expect.stringMatching(ISO_TIME), partner: partner('Ada'), home, nudges },
+        pair: { paired_at: expect.stringMatching(ISO_TIME), partner: partner('Ada'), home, nudges, question },
         invite: null,
         level,
         goals_version,
@@ -196,7 +197,7 @@ describe('redeem_invite', () => {
       ok: true,
       data: {
         me: me('Ada'),
-        pair: { paired_at: dataOf(result).pair!.paired_at, partner: partner('Tolu'), home, nudges },
+        pair: { paired_at: dataOf(result).pair!.paired_at, partner: partner('Tolu'), home, nudges, question },
         invite: null,
         level,
         goals_version,
