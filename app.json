@@ -8,6 +8,7 @@
     "scheme": "proxima",
     "userInterfaceStyle": "light",
     "runtimeVersion": { "policy": "fingerprint" },
+    "updates": { "url": "https://u.expo.dev/ead724e6-a085-42d1-b87c-7b074153988f" },
     "ios": {
       "bundleIdentifier": "com.bukkybune.proxima",
       "supportsTablet": false
@@ -69,6 +70,9 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "eas": { "projectId": "ead724e6-a085-42d1-b87c-7b074153988f" }
     }
   }
 }
