@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
 import { NOTIFICATION_PAGES } from '../../src/types/nudges';
-import { NEEDED_DATABASE_LEVEL, type DatabaseErrorCode, type PairingResult } from '../../src/types/pairing';
+import { type DatabaseErrorCode, type PairingResult } from '../../src/types/pairing';
 import {
+  DATABASE_LEVEL,
   addList,
   addListGoal,
   addNote,
@@ -447,13 +448,11 @@ describe('how often', () => {
 
   it('many nudges waiting are one line in one notification', async () => {
     await together();
-    dataOf(await saveTimeZone(db, tolu, zoneAt(23)));
     for (let i = 0; i < 20; i += 1) {
       for (const kind of i % 5 ? ['thinking'] : ['thinking', 'did_it']) dataOf(await nudge(ada, kind));
       await db.exec("update public.nudges set created_at = created_at - interval '1 minute'");
     }
     expect([await waiting(), (await nudges(tolu)).got.map(({ kind }) => kind).sort()]).toEqual([24, ['did_it', 'thinking']]);
-    dataOf(await saveTimeZone(db, tolu, zoneAt(9)));
     expect(await bodies()).toEqual(['💭 Thinking of you · 👀 Did you do it?']);
     expect(await bodies()).toEqual([]);
   });
@@ -503,14 +502,14 @@ describe('how often', () => {
     expect(await minute()).toEqual([0, []]);
   });
 
-  it('counts a whole evening as one in the morning', async () => {
+  it('counts a whole hour as one', async () => {
     await together();
-    dataOf(await saveTimeZone(db, tolu, zoneAt(23)));
+    await note(ada);
+    expect(await bodies()).toEqual(['A new note']);
     for (let i = 0; i < 5; i += 1) await note(ada);
-    await nudge(ada);
-    expect(await tick()).toEqual([]);
-    dataOf(await saveTimeZone(db, tolu, zoneAt(9)));
-    expect(await bodies()).toEqual(['💭 Thinking of you · 5 new notes']);
+    expect(await bodies()).toEqual([]);
+    await hourPasses();
+    expect(await bodies()).toEqual(['5 new notes']);
   });
 
   it('someone without a phone never gets old ones later', async () => {
@@ -523,48 +522,50 @@ describe('how often', () => {
   });
 });
 
-describe('quiet hours', () => {
-  const definition = async (name: string) =>
-    (await rows<{ source: string }>('select pg_get_functiondef($1::regproc) as source', [`private.${name}`]))[0]!.source;
+it.each([0, 3, 7, 12, 22, 23])('goes out at any hour, and lasts a day: %i o\'clock there', async (hour) => {
+  await together();
+  dataOf(await saveTimeZone(db, tolu, zoneAt(hour)));
+  await note(ada);
+  const before = await getMyStatus(db, ada);
+  const requests = await tick();
+  expect(requests.map(({ body }) => body.map(({ body: words, ttl }) => [words, ttl]))).toEqual([[['A new note', 86_400]]]);
+  // The sender learns nothing of it.
+  expect(await getMyStatus(db, ada)).toEqual(before);
+});
 
-  it.each([
-    ['UTC', '2026-06-10T07:59:59Z', true], ['UTC', '2026-06-10T08:00Z', false],
-    ['UTC', '2026-06-10T21:59:59Z', false], ['UTC', '2026-06-10T22:00Z', true],
-    [null, '2026-06-10T07:59Z', true], [null, '2026-06-10T08:00Z', false],
-    // Chicago's 8 AM moves by an hour with the clocks. Lagos stays an hour ahead of UTC.
-    ['America/Chicago', '2026-03-07T13:59Z', true], ['America/Chicago', '2026-03-07T14:00Z', false],
-    ['America/Chicago', '2026-03-08T12:59Z', true], ['America/Chicago', '2026-03-08T13:00Z', false],
-    ['America/Chicago', '2026-10-31T13:00Z', false], ['America/Chicago', '2026-11-01T13:59Z', true],
-    ['America/Chicago', '2026-11-01T14:00Z', false], ['America/Chicago', '2026-11-02T04:00Z', true],
-    ['Africa/Lagos', '2026-03-08T06:59Z', true], ['Africa/Lagos', '2026-03-08T07:00Z', false],
-    ['Africa/Lagos', '2026-11-01T20:59Z', false], ['Africa/Lagos', '2026-11-01T21:00Z', true],
-  ])('%s at %s: %s', async (zone, now, quiet) => {
-    const source = await definition('is_quiet');
-    await db.exec(source.replaceAll('now()', `'${now}'::timestamptz`));
-    try {
-      expect(await rows('select private.is_quiet($1) as quiet', [zone])).toEqual([{ quiet }]);
-    } finally {
-      await db.exec(source);
-    }
-  });
-
-  it('are the receiver\'s, and end what could not be delivered at 10 PM', async () => {
+it('the migration without quiet hours sends what was held for the morning, as one', async () => {
+  const folder = join(__dirname, '..', 'migrations');
+  const read = (path: string) => readFileSync(path, 'utf8');
+  const migrations = readdirSync(folder).filter((name) => name.endsWith('.sql')).sort();
+  const NOW = migrations.indexOf('20270102000000_no_quiet_hours.sql');
+  const sql = read(join(folder, migrations[NOW]!));
+  const old = await PGlite.create();
+  const main = db;
+  try {
+    for (const stub of ['auth-stub.sql', 'storage-stub.sql', 'push-stub.sql']) await old.exec(read(join(__dirname, stub)));
+    for (const file of migrations.slice(0, NOW)) await old.exec(read(join(folder, file)));
+    db = old;
+    [ada, tolu] = [await signUp(old, 'Ada'), await signUp(old, 'Tolu')];
+    for (const id of [ada, tolu]) await signIn(id);
     await together();
-    dataOf(await saveTimeZone(db, ada, zoneAt(3)));
-    const source = await definition('send_pushes');
-    const clock = 'now() at time zone coalesce(v_person.time_zone';
-    expect(source.split(clock)).toHaveLength(3);
-    try {
-      for (const [time, ttl] of [['08:00', 14 * 3600], ['12:30', 9.5 * 3600], ['21:00', 3600], ['21:59:30', 60]] as const) {
-        await db.exec(source.replaceAll(clock, `('2026-06-10T${time}'::timestamp at time zone v_person.time_zone) at time zone coalesce(v_person.time_zone`));
-        await db.exec('delete from public.nudges');
-        await nudge(ada);
-        expect((await tick())[0]!.body[0]!.ttl).toBe(ttl);
-      }
-    } finally {
-      await db.exec(source);
-    }
-  });
+    dataOf(await saveTimeZone(old, tolu, zoneAt(23)));
+    for (let i = 0; i < 3; i += 1) await note(ada);
+    await nudge(ada);
+    expect(await tick()).toEqual([]);
+    await expect(old.exec(`${sql}\nselect 1 / 0;`)).rejects.toMatchObject({ code: '22012' });
+    expect(await tick()).toEqual([]);
+    const before = dataOf(await getMyStatus(old, tolu));
+    await old.exec(sql);
+    expect(dataOf(await getMyStatus(old, tolu))).toEqual({ ...before, level: 11 });
+    await expect(old.exec(sql)).rejects.toMatchObject({ code: '42883' });
+    expect(await count(old, "pg_proc where proname = 'is_quiet'")).toBe(0);
+    expect(await count(old, 'cron.job')).toBe(1);
+    expect(await bodies()).toEqual(['💭 Thinking of you · 3 new notes']);
+    expect(await bodies()).toEqual([]);
+  } finally {
+    db = main;
+    await old.close();
+  }
 });
 
 describe('answers', () => {
@@ -750,7 +751,7 @@ it('push_check says in plain words how it is', async () => {
   await together();
   await nudge(ada);
   expect(await check()).toEqual({
-    'Database level': String(NEEDED_DATABASE_LEVEL),
+    'Database level': String(DATABASE_LEVEL),
     'Wakes up every minute': 'yes',
     'Last woke up': 'not yet, look again in two minutes',
     'Phones with notifications on': '2',

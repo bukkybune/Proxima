@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 
 import type { PGlite } from '@electric-sql/pglite';
 
-import { NEEDED_DATABASE_LEVEL, type PairingErrorCode } from '../../src/types/pairing';
+import { type PairingErrorCode } from '../../src/types/pairing';
 import {
+  DATABASE_LEVEL,
   count,
   createInvite,
   dataOf,
@@ -19,7 +20,7 @@ import {
 const CODE = /^[2-9FHKLMRWXY]{8}$/;
 const NOBODYS_CODE = '22222222';
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/;
-const level = NEEDED_DATABASE_LEVEL;
+const level = DATABASE_LEVEL;
 const goals_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const notes_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const failure = (error: PairingErrorCode) => ({ ok: false, error });

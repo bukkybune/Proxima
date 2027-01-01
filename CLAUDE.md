@@ -29,7 +29,7 @@ Mobile app (Android and iPhone) for exactly two people per pair. Expo, Expo Rout
 - `storage` and `auth` belong to Supabase. Migrations only add the bucket and its policies there.
 - Every table has RLS on and its grants to `anon` and `authenticated` revoked. A partner never sees an email.
 - Expected failures are returned as `{ ok: false, error }`, never raised: raising would roll back the wrong-code count.
-- Never edit a migration that has been run. Add a new one. Run on the live project: `20261222000000`, `20261223000000`, `20261224000000`, `20261225000000`, `20261226000000`, `20261227000000`, `20261228000000`, `20261229000000`, `20261230000000`.
+- Never edit a migration that has been run. Add a new one. Run on the live project: `20261222000000`, `20261223000000`, `20261224000000`, `20261225000000`, `20261226000000`, `20261227000000`, `20261228000000`, `20261229000000`, `20261230000000`, `20270101000000`.
 - Never say whether an email address has an account. Emails hold a code, never a link.
 - An invite link only fills in the code. "Enter a code" never opens by itself otherwise.
 - What is kept for opening without internet is encrypted, in the folder of that person's pictures. Nothing is sent because of an old status. See join.md, section 5.

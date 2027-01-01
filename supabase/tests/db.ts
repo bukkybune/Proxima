@@ -30,6 +30,9 @@ import type { StartPictureResult } from '../../src/types/sharing';
 
 const MIGRATIONS = join(__dirname, '..', 'migrations');
 
+/** Of the newest migration. The app can need a lower one: NEEDED_DATABASE_LEVEL. */
+export const DATABASE_LEVEL = 11;
+
 export type Role = 'anon' | 'authenticated';
 
 export async function openDb(): Promise<PGlite> {

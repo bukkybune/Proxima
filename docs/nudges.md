@@ -7,7 +7,7 @@ It builds on [contract.md](contract.md), [notes.md](notes.md), [goals.md](goals.
 ## 1. Nudges
 
 - Two, as on the board: 💭 "Thinking of you" and 👀 "Did you do it?". Only while paired.
-- One tap sends. **Each can be sent again after a minute** (Bukky: they know and like each other, so no real limit). The minute lets "Sent" be seen and stops a double tap. Behind it, never mentioned, at most 100 in 24 hours from one person, both kinds together, against a broken or changed app. What is sent in the other's night still arrives as one.
+- One tap sends. **Each can be sent again after a minute** (Bukky: they know and like each other, so no real limit). The minute lets "Sent" be seen and stops a double tap. Behind it, never mentioned, at most 100 in 24 hours from one person, both kinds together, against a broken or changed app.
 - The limit goes by time only. It must never depend on whether the last one was seen, or the button would tell.
 - The sender sees "Sent", and that is true: it is in the other person's app. **Never say delivered, seen, held or asleep.**
 - The other person has a small sign on Home until they look, for up to 24 hours. Rows are deleted after two days. An unpair hides them at once.
@@ -28,7 +28,7 @@ It builds on [contract.md](contract.md), [notes.md](notes.md), [goals.md](goals.
 - **A nudge goes out within about a minute** and takes everything waiting along. **Everything else comes at most once an hour.**
 - **The words are fixed. Never a note's words, a title, a caption, a to-do, a place or a countdown.** Only `private.push_words` makes them.
 - They are made when it is sent, from what is still true then. Read, answered, deleted or taken back meanwhile: no notification.
-- **Quiet from 10 PM to 8 AM** in the receiver's own time zone. What came in the night is one notification after 8. One a phone could not get by 10 PM is dropped, and the thing itself waits in the app. A zone the database does not know counts as UTC.
+- **At any hour** (Bukky: quiet hours aren't needed, phones have a do not disturb of their own). One a phone could not get within 24 hours is dropped, and the thing itself waits in the app.
 - While the app is open nothing pops up. It asks for the status instead.
 - Someone solo gets none.
 
@@ -40,13 +40,13 @@ It builds on [contract.md](contract.md), [notes.md](notes.md), [goals.md](goals.
 | --- | --- | --- |
 | Setup for Bukky | the one SQL file | the function too, deployed by CLI or by hand |
 | Secrets | none | a service role key |
-| Quiet hours, grouping | one timer, `pg_cron` | needs the same timer anyway |
+| Grouping | one timer, `pg_cron` | needs the same timer anyway |
 | Cost | free | free |
 
 **From the database.** `pg_net` posts to Expo's push service, `pg_cron` wakes the sender once a minute.
 
 1. A trigger writes one row into `pushes`: who, what sort, which id. Never content. An error there is caught, so it **cannot undo what the person did.**
-2. Each minute `private.send_pushes()` picks who is due and not in quiet hours, makes the words, and hands the request to `pg_net`. That sends it after the transaction. Nobody's tap ever waits for Expo.
+2. Each minute `private.send_pushes()` picks who is due, makes the words, and hands the request to `pg_net`. That sends it after the transaction. Nobody's tap ever waits for Expo.
 3. The next minute it reads Expo's answer. Refused with 429 or 5xx: again, three times at most. No answer: dropped, because one missed is better than one twice.
 4. After 15 minutes it asks for receipts. `DeviceNotRegistered`, in either answer: the phone is deleted, unless it was saved again since.
 5. Other errors go to `push_problems` as a code. In the SQL editor `select * from private.push_check();` shows the state in plain words.
@@ -55,7 +55,7 @@ It builds on [contract.md](contract.md), [notes.md](notes.md), [goals.md](goals.
 
 ## 4. Data model
 
-One new migration, `supabase/migrations/20261230000000_nudges.sql`, database level 9. All before it **have been run live: never edit them.** Pasted whole, all or nothing.
+One new migration, `supabase/migrations/20261230000000_nudges.sql`, database level 9. All before it **have been run live: never edit them.** Pasted whole, all or nothing. `20270102000000_no_quiet_hours.sql`, level 11, took the quiet hours out again. The app works with either.
 
 **The whole file, tested, is `/tmp/p8/proto.sql` on the build machine.** Take it over as it is, and raise what looks wrong.
 
@@ -136,7 +136,7 @@ Set up like all others. All return `PairingResult`, with the fresh status.
 
 **Home.** Nothing moves and **no nudge button is added:** every place on the board is taken, and their heart already leads there. Only the sign: a white blob, 44, with the newest nudge's emoji, on the lower right edge of their heart at left 322, top 420 of the board. It pops when it comes. A tap opens their picture. Screen reader: "Tolu is thinking of you" or "Tolu asks, did you do it?". If it touches anything on a small phone or with large text, raise it.
 
-**Settings:** one switch, "Notifications", only where they are available. Under it: "Nudges, notes, pictures and to-dos. Quiet from 10 PM to 8 AM." Refused for good: `notifications_not_allowed` and "Open settings".
+**Settings:** one switch, "Notifications", only where they are available. Under it: "Nudges, notes, pictures and to-dos." Refused for good: `notifications_not_allowed` and "Open settings".
 
 ## 9. The widget
 
@@ -168,7 +168,7 @@ In [widget.md](widget.md).
    ```
    It can wait in line for more than an hour. You can close the window.
 9. Open the link it gives on your phone and install. Android asks if your browser may install apps: allow it. Send your friend the same link.
-10. Both of you: sign in, open Settings, turn on Notifications. Lock one phone and nudge it from the other. It should arrive within about a minute, unless it is between 10 PM and 8 AM there.
+10. Both of you: sign in, open Settings, turn on Notifications. Lock one phone and nudge it from the other. It should arrive within about a minute.
 
 Nothing arrives? Run `select * from private.push_check();` in the SQL Editor and send us what it says.
 
@@ -185,8 +185,8 @@ Nothing arrives? Run `select * from private.push_check();` in the SQL Editor and
 - **nobody learns anything:** no answer of any function has a token, whether a nudge was seen, or that a notification waits
 - every sort: words, page, channel; no typed word in any request, with secrets planted in every field
 - read, opened, answered, deleted, taken back or reached before sending: nothing sent
-- quiet at 7:59, 8:00, 21:59 and 22:00, in Chicago and Lagos, when the clocks change; `ttl` ends at 10 PM
-- once an hour, a nudge in between, a whole evening counted
+- any hour of the receiver's day; `ttl` is 24 hours; what was held for the morning goes out as one after `20270102000000_no_quiet_hours.sql`
+- once an hour, a nudge in between, a whole hour counted
 - sign-out, a sign-in ended elsewhere, a token that changes hands, a sixth phone, unpair while waiting, a new pair, deletion
 - answers: ok, each error, 429, 500, 400, nonsense, none, too few; receipts, also missing ones; a phone saved again meanwhile
 - a broken `pushes` table and a failing `http_post` break no nudge, note, picture or to-do

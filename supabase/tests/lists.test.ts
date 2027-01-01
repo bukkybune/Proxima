@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
 import type { Goals, GoalsResult } from '../../src/types/goals';
-import { NEEDED_DATABASE_LEVEL, type DatabaseErrorCode } from '../../src/types/pairing';
+import { type DatabaseErrorCode } from '../../src/types/pairing';
 import {
+  DATABASE_LEVEL,
   addGoal,
   addList,
   addListGoal,
@@ -115,8 +116,8 @@ const expectHidden = async (userId: string, words: string[]) => {
 
 it('says how far the database has got', async () => {
   const { rows } = await db.query<{ level: number }>('select private.database_level() as level');
-  expect(rows).toEqual([{ level: NEEDED_DATABASE_LEVEL }]);
-  expect(dataOf(await getMyStatus(db, ada)).level).toBe(NEEDED_DATABASE_LEVEL);
+  expect(rows).toEqual([{ level: DATABASE_LEVEL }]);
+  expect(dataOf(await getMyStatus(db, ada)).level).toBe(DATABASE_LEVEL);
 });
 
 const NEW_FUNCTIONS = (id: string | null): [string, () => Promise<GoalsResult>][] => {

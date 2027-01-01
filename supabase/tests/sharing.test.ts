@@ -7,11 +7,11 @@ import type { PGlite } from '@electric-sql/pglite';
 import { QUICK_MOODS } from '../../src/types/emoji';
 import { EMOJI, NOT_EMOJI } from '../../src/types/emoji-cases';
 import {
-  NEEDED_DATABASE_LEVEL,
   type DatabaseErrorCode,
   type PairingResult,
 } from '../../src/types/pairing';
 import {
+  DATABASE_LEVEL,
   count,
   createInvite,
   dataOf,
@@ -35,7 +35,7 @@ import {
 const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/;
 const PATH = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg$/;
 const DENIED = '42501';
-const level = NEEDED_DATABASE_LEVEL;
+const level = DATABASE_LEVEL;
 const goals_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const notes_version = expect.stringMatching(/^[0-9a-f]{32}$/);
 const failure = (error: DatabaseErrorCode) => ({ ok: false, error });
