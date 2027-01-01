@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Blob } from '@/components/drawing';
+import { Blob, PenPlus } from '@/components/drawing';
 import { PopOnChange } from '@/components/motion';
 import { FIXED_TEXT, MIN_TAP, colors, corners, useBoard } from '@/components/theme';
 import { usePressStyle } from '@/components/ui';
@@ -54,35 +54,55 @@ const CORNERS = [
   corners(14, 16, 18, 13),
   corners(18, 13, 15, 16),
   corners(13, 16, 14, 18),
+  corners(16, 13, 17, 15),
 ];
+
+/** Between two papers. It belongs to the buttons, so that they stay wide enough on a small phone. */
+const BETWEEN = 5;
 
 type QuickMoodsProps = {
   chosen: string | null;
   onChoose: (emoji: string) => void;
+  /** After a tap on the last one, for every other emoji. */
+  onOther: () => void;
   /** On onion, or on the light page. */
   isOnPage?: boolean;
 };
 
-export function QuickMoods({ chosen, onChoose, isOnPage = false }: QuickMoodsProps) {
+/** The six, and then a plus, or the chosen one if it is none of the six. */
+export function QuickMoods({ chosen, onChoose, onOther, isOnPage = false }: QuickMoodsProps) {
+  const other =
+    chosen && !QUICK_MOODS.some(({ emoji }) => isSameEmoji(chosen, emoji)) ? chosen : null;
   return (
-    <View style={styles.row}>
-      {QUICK_MOODS.map(({ emoji, label }, index) => (
+    <View style={styles.around}>
+      <View style={styles.row}>
+        {QUICK_MOODS.map(({ emoji, label }, index) => (
+          <QuickMood
+            key={emoji}
+            emoji={emoji}
+            label={label}
+            index={index}
+            isOnPage={isOnPage}
+            isChosen={chosen !== null && isSameEmoji(chosen, emoji)}
+            onPress={() => onChoose(emoji)}
+          />
+        ))}
         <QuickMood
-          key={emoji}
-          emoji={emoji}
-          label={label}
-          index={index}
+          emoji={other}
+          label="Another emoji"
+          index={QUICK_MOODS.length}
           isOnPage={isOnPage}
-          isChosen={chosen !== null && isSameEmoji(chosen, emoji)}
-          onPress={() => onChoose(emoji)}
+          isChosen={other !== null}
+          onPress={onOther}
         />
-      ))}
+      </View>
     </View>
   );
 }
 
 type QuickMoodProps = {
-  emoji: string;
+  /** Null for the plus. */
+  emoji: string | null;
   label: string;
   index: number;
   isChosen: boolean;
@@ -95,25 +115,39 @@ function QuickMood({ emoji, label, index, isChosen, isOnPage, onPress }: QuickMo
   const background = isOnPage
     ? { backgroundColor: isChosen ? colors.pink : colors.white }
     : { backgroundColor: isChosen ? colors.white : colors.glassSoft };
+  const isOther = index === QUICK_MOODS.length;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityValue={isOther && emoji ? { text: emoji } : undefined}
       accessibilityState={{ selected: isChosen }}
       onPress={onPress}
-      style={usePressStyle([
-        styles.quick,
-        CORNERS[index],
-        { height: Math.max(at(50), MIN_TAP) },
-        background,
-      ])}>
-      <Emoji emoji={emoji} size={at(26)} />
+      style={usePressStyle([styles.quick, { height: Math.max(at(50), MIN_TAP) }])}>
+      {emoji ? (
+        <View style={[styles.paper, CORNERS[index], background]}>
+          <Emoji emoji={emoji} size={at(26)} />
+        </View>
+      ) : (
+        <View style={styles.paper}>
+          <PenPlus size={at(42)} color={isOnPage ? colors.onion : colors.pink} />
+        </View>
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   emoji: { textAlign: 'center', color: colors.ink },
-  row: { flexDirection: 'row', gap: 6 },
-  quick: { flex: 1, minWidth: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
+  // The first and the last paper end where the rest of the page does.
+  around: { marginHorizontal: -BETWEEN / 2 },
+  // On the smallest phones seven are wider than that, and reach out evenly on both sides.
+  row: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    width: '100%',
+    minWidth: 7 * MIN_TAP,
+  },
+  quick: { flex: 1, minWidth: MIN_TAP, paddingHorizontal: BETWEEN / 2 },
+  paper: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });
