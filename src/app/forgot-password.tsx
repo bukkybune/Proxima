@@ -1,6 +1,128 @@
-import { FormPage } from '@/components/page';
+import { useLocalSearchParams } from 'expo-router';
+import { useRef, useState } from 'react';
+import { StyleSheet } from 'react-native';
 
-/** Nothing leads here yet: docs/join.md. */
+import { EmailCodeField } from '@/components/email-code-field';
+import { FormPage } from '@/components/page';
+import { PaperSheet } from '@/components/paper';
+import { ResendEmail } from '@/components/resend-email';
+import { colors } from '@/components/theme';
+import { AppText, Button, ErrorText, Field, type FieldRef } from '@/components/ui';
+import { sendCode, startReset, type ResetResult } from '@/lib/auth';
+import { useAction } from '@/state/use-action';
+
 export default function ForgotPassword() {
-  return <FormPage title="New password">{null}</FormPage>;
+  const { email: typed = '' } = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(typed);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
+
+  if (sentTo) return <NewPassword email={sentTo} onWrongAddress={() => setSentTo(null)} />;
+
+  function submit() {
+    void run(async () => {
+      const failure = await sendCode('password', email);
+      if (!failure) setSentTo(email.trim());
+      return failure;
+    });
+  }
+
+  return (
+    <FormPage title="New password" fallback="/sign-in">
+      <AppText>{"We'll email you a code, and then you pick a new password."}</AppText>
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="username"
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="go"
+        onSubmitEditing={submit}
+      />
+      <ErrorText code={error} />
+      <Button kind="main" title="Send a code" disabled={busy} onPress={submit} />
+    </FormPage>
+  );
 }
+
+const WORDS: Record<ResetResult['step'], (email: string) => string> = {
+  // Never says whether there is one.
+  code: (email) => `If ${email} has an account, a code is on its way. Look in spam too.`,
+  password: () => 'That code worked. Now pick a new password.',
+  'sign-in': () => 'Your new password is saved. Now sign in with it.',
+};
+
+function NewPassword({ email, onWrongAddress }: { email: string; onWrongAddress: () => void }) {
+  const [save] = useState(startReset);
+  const [step, setStep] = useState<ResetResult['step']>('code');
+  const { busy, error, run } = useAction();
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const passwordField = useRef<FieldRef>(null);
+
+  function submit() {
+    void run(async () => {
+      // Signed in, the root layout moves on by itself.
+      const result = await save(email, code, password);
+      setStep(result.step);
+      return result.error;
+    });
+  }
+
+  const isSaved = step === 'sign-in';
+  return (
+    <FormPage title="New password" fallback="/sign-in">
+      <PaperSheet>
+        <AppText accessibilityLiveRegion="polite">{WORDS[step](email)}</AppText>
+      </PaperSheet>
+      {step === 'code' ? (
+        <EmailCodeField
+          value={code}
+          onChangeText={setCode}
+          returnKeyType="next"
+          onSubmitEditing={() => passwordField.current?.focus()}
+        />
+      ) : null}
+      {isSaved ? null : (
+        <Field
+          ref={passwordField}
+          label="New password (at least 8 characters)"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="new-password"
+          textContentType="newPassword"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="go"
+          onSubmitEditing={submit}
+        />
+      )}
+      <ErrorText code={error} />
+      <Button
+        kind="main"
+        title={isSaved ? 'Sign in' : 'Save'}
+        disabled={busy}
+        onPress={submit}
+      />
+      {isSaved ? null : (
+        <AppText style={styles.small}>
+          This signs you out on every other phone, a lost one too.
+        </AppText>
+      )}
+      {step === 'code' ? (
+        <>
+          <ResendEmail kind="password" email={email} />
+          <Button kind="link" title="Wrong address?" disabled={busy} onPress={onWrongAddress} />
+        </>
+      ) : null}
+    </FormPage>
+  );
+}
+
+const styles = StyleSheet.create({
+  small: { textAlign: 'center', fontSize: 14, lineHeight: 20, color: colors.inkSoft },
+});

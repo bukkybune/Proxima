@@ -1,7 +1,7 @@
 import type { ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { HAND_LINE, colors, corners, fonts } from '@/components/theme';
 import { canRestart, updateAndRestart } from '@/lib/updates';
@@ -35,7 +35,7 @@ export function CrashPage({ retry }: ErrorBoundaryProps) {
   }
 
   return (
-    <View style={styles.page}>
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Text accessibilityRole="alert" style={styles.title}>
         Something went wrong here.
       </Text>
@@ -56,7 +56,7 @@ export function CrashPage({ retry }: ErrorBoundaryProps) {
         disabled={isBusy}
         onPress={() => void retry()}
       />
-    </View>
+    </ScrollView>
   );
 }
 
@@ -77,13 +77,14 @@ function PlainButton({ title, isMain, disabled, onPress }: PlainButtonProps) {
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
+  page: { flex: 1, backgroundColor: colors.page },
+  // In the middle, and with the largest text it scrolls.
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 28,
     gap: 16,
-    backgroundColor: colors.page,
   },
   title: {
     textAlign: 'center',

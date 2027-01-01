@@ -91,6 +91,14 @@ export default function Settings() {
         ) : null}
       </View>
       <ErrorText code={unpairing.error} />
+      <Button
+        kind="link"
+        isSmall
+        title="Delete my account"
+        disabled={leaving.busy || unpairing.busy}
+        onPress={() => router.navigate('/delete-account')}
+        style={styles.deleting}
+      />
     </FormPage>
   );
 }
@@ -107,4 +115,5 @@ const styles = StyleSheet.create({
     columnGap: 40,
     rowGap: 18,
   },
+  deleting: { marginTop: 34, paddingHorizontal: 2, alignSelf: 'flex-start' },
 });

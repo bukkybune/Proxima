@@ -6,6 +6,7 @@ import { FormPage } from '@/components/page';
 import { fonts } from '@/components/theme';
 import { Announcement, AppText, Button, ErrorText, Field, type FieldRef } from '@/components/ui';
 import { signUp } from '@/lib/auth';
+import { useInvite } from '@/state/invite-link';
 import { useSession } from '@/state/session';
 import { useSharing } from '@/state/sharing';
 import { useAction } from '@/state/use-action';
@@ -15,6 +16,7 @@ export default function SignUp() {
   const { waitForEmail } = useSharing();
   const { goal, setGoal } = useSession();
   const wantsCode = goal === 'enter-code';
+  const hasCode = useInvite().kept !== null;
   const { busy, error, run } = useAction();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -41,7 +43,11 @@ export default function SignUp() {
         <AppText style={styles.reason}>Create an account to invite someone.</AppText>
       ) : null}
       <Announcement
-        message={wantsCode ? 'Create your account first, then enter the code.' : null}
+        message={
+          wantsCode
+            ? `Create your account first${hasCode ? '. Your code is kept.' : ', then enter the code.'}`
+            : null
+        }
       />
       <Field
         label="Your name"
@@ -89,7 +95,9 @@ export default function SignUp() {
         title="I already have an account"
         onPress={() => router.dismissTo('/sign-in')}
       />
-      <Button kind="link" title="I have a code" onPress={() => setGoal('enter-code')} />
+      {hasCode ? null : (
+        <Button kind="link" title="I have a code" onPress={() => setGoal('enter-code')} />
+      )}
     </FormPage>
   );
 }

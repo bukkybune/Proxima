@@ -2,10 +2,11 @@ import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
 import { FormPage, useGoBack } from '@/components/page';
-import { Button, ErrorText, Field, type FieldRef } from '@/components/ui';
-import { ResendEmail } from '@/components/resend-email';
+import { Announcement, Button, ErrorText, Field, type FieldRef } from '@/components/ui';
 import { signIn } from '@/lib/auth';
+import { wasDeleting } from '@/lib/delete-account';
 import { useBackToLeave } from '@/state/back-to-leave';
+import { useInvite } from '@/state/invite-link';
 import { useSession } from '@/state/session';
 import { useAction } from '@/state/use-action';
 
@@ -23,18 +24,27 @@ function SignInForm({ initialEmail }: { initialEmail: string }) {
   useBackToLeave(useIsFocused() && !isVisiting);
   const { busy, error, run } = useAction();
   const [email, setEmail] = useState(initialEmail);
-  const [triedEmail, setTriedEmail] = useState('');
   const [password, setPassword] = useState('');
   const passwordField = useRef<FieldRef>(null);
+  const hasCode = useInvite().kept !== null;
+  // Someone who deleted their account is not asked back.
+  const why = wasDeleting() ? null : notice;
 
   function submit() {
     clearNotice();
-    setTriedEmail(email.trim());
-    void run(() => signIn(email, password));
+    void run(async () => {
+      const failure = await signIn(email, password);
+      if (failure !== 'email_not_confirmed') return failure;
+      router.navigate({ pathname: '/check-email', params: { email: email.trim() } });
+      return null;
+    });
   }
 
   return (
     <FormPage title="Sign in" hasBack={isVisiting}>
+      <Announcement
+        message={hasCode ? 'Your code is kept. Sign in, or create an account.' : null}
+      />
       <Field
         label="Email"
         value={email}
@@ -61,9 +71,16 @@ function SignInForm({ initialEmail }: { initialEmail: string }) {
         returnKeyType="go"
         onSubmitEditing={submit}
       />
-      <ErrorText code={error ?? notice} />
-      {error === 'email_not_confirmed' ? <ResendEmail email={triedEmail} /> : null}
+      <ErrorText code={error ?? why} />
       <Button kind="main" title="Sign in" disabled={busy} onPress={submit} />
+      <Button
+        kind="link"
+        title="Forgot password?"
+        onPress={() => {
+          clearNotice();
+          router.navigate({ pathname: '/forgot-password', params: { email: email.trim() } });
+        }}
+      />
       <Button
         kind="link"
         title="Create an account"

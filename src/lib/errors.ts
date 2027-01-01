@@ -9,6 +9,8 @@ const AUTH_CODES: Record<string, ErrorCode> = {
   validation_failed: 'email_invalid',
   email_address_not_authorized: 'email_not_allowed',
   weak_password: 'weak_password',
+  // Whatever was wrong with it.
+  otp_expired: 'email_code_wrong',
   over_request_rate_limit: 'rate_limited',
   over_email_send_rate_limit: 'rate_limited',
 };

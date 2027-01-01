@@ -1,18 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { Announcement, Button } from '@/components/ui';
-import { resendConfirmation } from '@/lib/auth';
+import { sendCode } from '@/lib/auth';
+import { msUntilAgain, type EmailKind } from '@/lib/email-again';
 import { useAction } from '@/state/use-action';
 import { ERROR_MESSAGES } from '@/types/pairing';
 
-export function ResendEmail({ email }: { email: string }) {
+/** Another code, a minute after the last one. */
+export function ResendEmail({ kind, email }: { kind: EmailKind; email: string }) {
   const { busy, error, run } = useAction();
   const [sent, setSent] = useState(false);
+  const seconds = useSecondsUntilAgain(kind, email);
 
   function resend() {
     setSent(false);
     void run(async () => {
-      const failure = await resendConfirmation(email);
+      const failure = await sendCode(kind, email);
       setSent(!failure);
       return failure;
     });
@@ -20,8 +24,30 @@ export function ResendEmail({ email }: { email: string }) {
 
   return (
     <>
-      <Button title="Send it again" disabled={busy} onPress={resend} />
+      <Button
+        kind="link"
+        title={seconds > 0 ? `Send it again in ${seconds} s` : 'Send it again'}
+        disabled={busy || seconds > 0}
+        onPress={resend}
+      />
       <Announcement message={sent ? 'Sent.' : error && ERROR_MESSAGES[error]} />
     </>
   );
+}
+
+const secondsLeft = (kind: EmailKind, email: string) => Math.ceil(msUntilAgain(kind, email) / 1000);
+
+function useSecondsUntilAgain(kind: EmailKind, email: string): number {
+  const [seconds, setSeconds] = useState(() => secondsLeft(kind, email));
+  useEffect(() => {
+    const update = () => setSeconds(secondsLeft(kind, email));
+    const timer = setInterval(update, 1000);
+    // Timers stand still while the person looks for the email.
+    const subscription = AppState.addEventListener('change', update);
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [kind, email]);
+  return seconds;
 }
