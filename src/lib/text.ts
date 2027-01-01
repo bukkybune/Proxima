@@ -2,6 +2,7 @@ import { EMOJI_SOURCE } from '@/types/emoji';
 import { MAX_GOAL_TEXT_LENGTH, MAX_LIST_NAME_LENGTH } from '@/types/goals';
 import type { ErrorCode } from '@/types/pairing';
 import { MAX_COUNTDOWN_LENGTH } from '@/types/home';
+import { MAX_ANSWER_LENGTH } from '@/types/more';
 import { MAX_NOTE_LENGTH } from '@/types/notes';
 import { MAX_WORDS_LENGTH } from '@/types/sharing';
 
@@ -67,7 +68,15 @@ export function readNote(input: string): GoalTextResult {
   return { ok: true, text };
 }
 
-/** What the days are counted to. */
+/** For the question of the day. */
+export function readAnswer(input: string): GoalTextResult {
+  const text = tidyLine(input);
+  if (!text) return { ok: false, error: 'text_missing' };
+  if (lengthOf(text) > MAX_ANSWER_LENGTH) return { ok: false, error: 'answer_too_long' };
+  return { ok: true, text };
+}
+
+/** What the days are counted to, or from. */
 export function readCountdown(input: string): GoalTextResult {
   const text = tidyLine(input);
   if (!text) return { ok: false, error: 'text_missing' };

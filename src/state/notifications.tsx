@@ -116,7 +116,7 @@ export function OpenTapped({ isCovered }: { isCovered: boolean }) {
     // Someone signed out is on Sign in, which has Home behind it.
     if (isSignedOut) return;
     // Over whatever is open, such as half a note. The others are behind that.
-    if (isPaired && tapped === '/picture/them') router.navigate(tapped);
+    if (isPaired && (tapped === '/picture/them' || tapped === '/question')) router.navigate(tapped);
     else router.dismissTo(isPaired ? tapped : '/home');
   }, [clearTapped, hasStatus, isPaired, isSettled, isSignedOut, router, tapped]);
   return null;

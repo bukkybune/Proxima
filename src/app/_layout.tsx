@@ -180,6 +180,8 @@ function Navigation({ isLate }: { isLate: boolean }) {
             <Stack.Screen name="picture/them" options={{ title: 'Picture' }} />
             <Stack.Screen name="distance" options={{ title: 'How far apart' }} />
             <Stack.Screen name="countdown" options={{ title: 'Count the days' }} />
+            <Stack.Screen name="together" options={{ title: 'Days together' }} />
+            <Stack.Screen name="question" options={{ title: 'Question of the day' }} />
             <Stack.Screen name="write-note" options={{ title: 'Write a note' }} />
           </Stack.Protected>
         </Stack>

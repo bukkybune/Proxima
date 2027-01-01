@@ -185,7 +185,7 @@ export class MemoriesStore {
     }
     if (reply.ok) {
       this.takeAway(kind, id);
-      if (kind !== 'mood') this.handlers?.onGone([id]);
+      if (hasFile(kind)) this.handlers?.onGone([id]);
       this.handlers?.onDeleted();
       void api.removeFiles(reply.data.remove);
     }
@@ -201,7 +201,7 @@ export class MemoriesStore {
     const failure = await reloaded;
     if (era !== this.era) return null;
     if (failure || !isDayHere || this.find(kind, id)) return reply.error;
-    if (kind !== 'mood') this.handlers?.onGone([id]);
+    if (hasFile(kind)) this.handlers?.onGone([id]);
     this.handlers?.onDeleted();
     return null;
   };
@@ -272,7 +272,7 @@ export class MemoriesStore {
     const entries = (this.snapshot.entries ?? []).flatMap((entry): Memory[] => {
       return entry.kind === kind && entry.id === id ? [] : [entry];
     });
-    this.set({ entries: kind === 'mood' ? entries : without(entries, [id]) });
+    this.set({ entries: hasFile(kind) ? without(entries, [id]) : entries });
   }
 
   private set(part: Partial<MemoriesSnapshot>) {
@@ -280,6 +280,8 @@ export class MemoriesStore {
     this.listeners.forEach((listener) => listener());
   }
 }
+
+const hasFile = (kind: DeletableKind) => kind === 'picture' || kind === 'proof';
 
 /** The same page when these files are gone. */
 function without(entries: Memory[], files: string[]): Memory[] {

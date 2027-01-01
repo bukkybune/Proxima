@@ -3,9 +3,10 @@ import { createContext, memo, use, useEffect, useMemo, useSyncExternalStore } fr
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { Answers, type Said } from '@/components/answers';
 import { Blob, Flag, SCRIBBLE, Scribble } from '@/components/drawing';
 import { Emoji, sayEmoji } from '@/components/mood';
-import { Tape, useBoardSize } from '@/components/paper';
+import { Paper, Tape, useBoardSize } from '@/components/paper';
 import { onionPath } from '@/components/shapes';
 import { Note, TapedPicture } from '@/components/taped-picture';
 import { FIXED_TEXT, HAND_LINE, colors, fonts, useBoard } from '@/components/theme';
@@ -15,7 +16,7 @@ import { chance, goalFacts, hasFreeSide, vary, type MemoryRow, type PlacedPictur
 import type { NearRows } from '@/state/near-rows';
 import { usePairingStatus } from '@/state/pairing-status';
 import { useSharing } from '@/state/sharing';
-import type { DeletableKind, GoalMemory, Memory, MoodMemory } from '@/types/memories';
+import type { DeletableKind, GoalMemory, Memory, MoodMemory, QuestionMemory } from '@/types/memories';
 
 /** What a row says about all that is in it. */
 const RowContext = createContext({ isNear: true, isPrivateDay: false });
@@ -73,6 +74,8 @@ const Row = memo(function Row({ row }: { row: MemoryRow }) {
       return <DayLabel label={row} />;
     case 'goal':
       return <GoalPage goal={row.goal} />;
+    case 'question':
+      return <QuestionPaper question={row.question} side={row.side} />;
     case 'beside': {
       const { placed, moods } = row;
       const column = (
@@ -293,6 +296,53 @@ function Mood({ mood }: { mood: MoodMemory }) {
   );
 }
 
+const QUESTION_WIDTH = 282;
+
+/** Both answers to one question. */
+function QuestionPaper({ question, side }: { question: QuestionMemory; side: 'left' | 'right' }) {
+  const { at } = useBoard();
+  const open = useOpenMemory();
+  const said = useSaid(question);
+  const { note } = useOwner(question);
+  const { id } = question;
+  const lean = side === 'left' ? -1 : 1;
+  return (
+    <View
+      style={[
+        styles.row,
+        side === 'left' ? styles.left : styles.right,
+        { paddingHorizontal: at(EDGE) },
+        rowRoom(at),
+      ]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={say(question.question, ...said.map(({ name, words }) => `${name}: ${words}`), note)}
+        onPress={() => open('question', id)}
+        style={usePressStyle(null)}>
+        <Paper
+          width={QUESTION_WIDTH}
+          minHeight={110}
+          turn={lean * vary(id, 'turn', 0.8, 1.8)}
+          tape={{ left: QUESTION_WIDTH * vary(id, 'tape', 0.3, 0.5), width: 70, turn: -lean * vary(id, 'tape turn', 3, 5) }}
+          style={{ paddingHorizontal: at(18), paddingTop: at(20), paddingBottom: at(20), gap: at(10) }}>
+          <Text style={[styles.question, { fontSize: at(23), lineHeight: at(23 * HAND_LINE) }]}>
+            {question.question}
+          </Text>
+          <Answers all={said} size={19} />
+          {note ? <Note text={note} /> : null}
+        </Paper>
+      </Pressable>
+    </View>
+  );
+}
+
+/** What each has said, as far as it is still here. */
+export function useSaid({ my_words, their_words }: QuestionMemory): Said[] {
+  const partner = usePairingStatus().status?.pair?.partner.display_name;
+  const mine = { name: 'You', words: my_words };
+  return partner && their_words !== null ? [mine, { name: partner, words: their_words }] : [mine];
+}
+
 const GOAL_WIDTH = 350;
 
 function GoalPage({ goal }: { goal: GoalMemory }) {
@@ -403,6 +453,7 @@ const styles = StyleSheet.create({
   mood: { alignItems: 'center' },
   name: { fontFamily: fonts.hand, color: colors.ink, textAlign: 'center' },
   words: { fontFamily: fonts.hand, color: colors.inkSoft, textAlign: 'center' },
+  question: { fontFamily: fonts.hand, color: colors.ink },
   goalRow: { alignItems: 'center' },
   goalPaper: { position: 'absolute', left: 0, top: 0 },
   did: { fontFamily: fonts.hand, color: colors.white },

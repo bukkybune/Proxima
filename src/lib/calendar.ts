@@ -18,9 +18,12 @@ export function yearAhead(today: string): DayRange {
   return { first: today, last: dayAt(last) };
 }
 
+/** For a day that has been. */
+export const untilToday = (today: string): DayRange => ({ first: '1900-01-01', last: today });
+
 export const monthOf = (day: string): string => day.slice(0, 7);
 
-export function monthAfter(month: string, step: 1 | -1): string {
+export function monthAfter(month: string, step: number): string {
   const [year, number] = month.split('-').map(Number);
   return new Date(Date.UTC(year, number - 1 + step, 1)).toISOString().slice(0, 7);
 }

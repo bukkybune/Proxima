@@ -11,7 +11,7 @@ import {
 } from 'react';
 
 import { writeSource, type Whisper } from '@/lib/home-storage';
-import { countdownWords } from '@/lib/countdown';
+import { slipOf } from '@/lib/countdown';
 import { timeZone } from '@/lib/memories';
 import { useForeground } from '@/state/foreground';
 import { HomeStore } from '@/state/home-store';
@@ -98,7 +98,7 @@ export function useHomeExtras() {
     if (isReady && home) {
       // One at a time, and the second only once the first has nothing more to say.
       if (!opened.distance && !home.has_place) whisper = 'distance';
-      else if (!opened.countdown && !countdownWords(home.countdown, today)) whisper = 'countdown';
+      else if (!opened.countdown && !slipOf(home, today)) whisper = 'countdown';
       // Whether there can be one, and is none yet, only Home asks the phone.
       else if (!opened.widget) whisper = 'widget';
     }

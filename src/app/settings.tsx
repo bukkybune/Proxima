@@ -7,7 +7,7 @@ import { FormPage } from '@/components/page';
 import { PaperWords } from '@/components/paper';
 import { SettingsRow, SettingsRows } from '@/components/settings-rows';
 import { AppText } from '@/components/ui';
-import { countdownWords } from '@/lib/countdown';
+import { countdownWords, sinceWords } from '@/lib/countdown';
 import { formatDate } from '@/lib/dates';
 import { distanceWords } from '@/lib/distance';
 import { addWidget } from '@/lib/widget';
@@ -72,6 +72,14 @@ export default function Settings() {
             title="Countdown"
             value={countdownWords(pair.home.countdown, today)?.big ?? 'none'}
             onPress={() => router.navigate('/countdown')}
+          />
+        ) : null}
+        {pair ? (
+          <SettingsRow
+            hasArrow
+            title="Days together"
+            value={sinceWords(pair.home.since, today)?.big ?? 'none'}
+            onPress={() => router.navigate('/together')}
           />
         ) : null}
         {widgetCount === 0 ? (

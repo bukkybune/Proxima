@@ -65,9 +65,9 @@ const THEIRS = { mine: false };
 
 const has = (entries: Memory[], rest?: Partial<MemoriesPage>) =>
   memoriesRpc.mockImplementation(async (name) =>
-    ok(name === 'get_memories' ? memoriesPage(entries, rest) : { remove: [] })
+    ok(name === 'get_scrapbook' ? memoriesPage(entries, rest) : { remove: [] })
   );
-const loads = () => memoriesRpc.mock.calls.filter(([name]) => name === 'get_memories').length;
+const loads = () => memoriesRpc.mock.calls.filter(([name]) => name === 'get_scrapbook').length;
 const deletes = () =>
   memoriesRpc.mock.calls.flatMap(([name, args]) =>
     name === 'delete_memory' ? [[args?.p_kind, args?.p_id]] : []
@@ -514,7 +514,7 @@ describe('/memory', () => {
     const goalsBefore = goalsRpc.mock.calls.length;
     // The day of the picture is asked for again, and nothing is left on it.
     memoriesRpc.mockImplementation(async (name) =>
-      ok(name === 'get_memories' ? memoriesPage([]) : { remove: ['cat.jpg', 'old.jpg'] })
+      ok(name === 'get_scrapbook' ? memoriesPage([]) : { remove: ['cat.jpg', 'old.jpg'] })
     );
     const { question, buttons } = await pressAndConfirm('Delete');
     expect(question).toBe('Delete this picture? It goes away for both of you.');

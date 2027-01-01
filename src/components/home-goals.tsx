@@ -161,6 +161,8 @@ export function HomeGoals({ onError, children }: HomeGoalsProps) {
 type PanelRowProps = {
   title: string;
   line: string;
+  /** Cut off where the button starts. */
+  isLineCut?: boolean;
   isStruck?: boolean;
   onPress?: () => void;
   children: ReactNode;
@@ -168,7 +170,7 @@ type PanelRowProps = {
 
 const TITLE_LINE = 22;
 
-export function PanelRow({ title, line, isStruck = false, onPress, children }: PanelRowProps) {
+export function PanelRow({ title, line, isLineCut = false, isStruck = false, onPress, children }: PanelRowProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   // The pen stroke fits one line. More lines are struck through the plain way.
   const isOneLine = size.width > 0 && size.height < TITLE_LINE * 1.8;
@@ -187,7 +189,9 @@ export function PanelRow({ title, line, isStruck = false, onPress, children }: P
           </View>
         ) : null}
       </View>
-      <AppText style={styles.line}>{line}</AppText>
+      <AppText numberOfLines={isLineCut ? 1 : undefined} style={styles.line}>
+        {line}
+      </AppText>
     </>
   );
   return (

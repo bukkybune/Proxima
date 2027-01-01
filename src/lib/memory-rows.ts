@@ -1,5 +1,5 @@
 import { dayLabel, dayNumber, dayOf, parseTimestamp } from '@/lib/dates';
-import type { GoalMemory, Memory, MoodMemory, PictureMemory } from '@/types/memories';
+import type { GoalMemory, Memory, MoodMemory, PictureMemory, QuestionMemory } from '@/types/memories';
 
 // Puts memories on the page. Everything follows from the entry's id and its day, so nothing moves
 // when more arrives.
@@ -28,6 +28,7 @@ export type MemoryRow = {
       doodle: number | null;
     }
   | { type: 'goal'; goal: GoalMemory }
+  | { type: 'question'; question: QuestionMemory; side: Side }
   /** A large picture with up to two moods on its other side. */
   | { type: 'beside'; placed: PlacedPicture; moods: MoodMemory[] }
   | { type: 'pictures'; placed: PlacedPicture[] }
@@ -82,6 +83,14 @@ export function memoryRows(entries: Memory[], today: string, isNarrow = false): 
         all.filter((entry) => entry.kind === 'mood'),
         isNarrow
       ),
+      ...all
+        .filter((entry) => entry.kind === 'question')
+        .map((question, i): Row => ({
+          type: 'question',
+          key: `question ${question.id}`,
+          question,
+          side: i % 2 === 0 ? otherSide(sideOf(day)) : sideOf(day),
+        })),
     ];
     const first = label(day, today, index === 0, !hasFreeSide(rows[0]));
     return [first, ...rows].map((row): MemoryRow => ({ ...row, isPrivateDay }));

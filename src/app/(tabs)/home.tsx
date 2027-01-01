@@ -9,6 +9,7 @@ import { BothUp, CountdownSlip, Distance, WidgetWhisper } from '@/components/hom
 import { Heart, heartHeight } from '@/components/heart';
 import { HomeGoals, PanelRow } from '@/components/home-goals';
 import { MoodBadge, QuickMoods, sayMood, sayPicture } from '@/components/mood';
+import { QuestionRow } from '@/components/question-row';
 import { NudgeSign } from '@/components/nudge-sign';
 import { Beat, FlowingPath, FlyingEmoji } from '@/components/motion';
 import {
@@ -22,7 +23,7 @@ import {
   useTextSize,
 } from '@/components/theme';
 import { Button, ErrorText, RoundButton, StatusBarOn, usePressStyle } from '@/components/ui';
-import { countdownWords } from '@/lib/countdown';
+import { slipOf } from '@/lib/countdown';
 import { isSameEmoji, lengthOf } from '@/lib/text';
 import { useCelebration, useHomeExtras } from '@/state/home-extras';
 import { usePassingError } from '@/state/message';
@@ -61,8 +62,9 @@ export default function Home() {
 
   const { home, whisper } = useHomeExtras();
   const isWidgetOffered = useWidgetOffer();
-  const countdown = countdownWords(home?.countdown ?? null, useToday());
-  const isCelebrating = useCelebration(countdown?.isToday ? (home?.countdown?.day ?? null) : null);
+  const slip = slipOf(home, useToday());
+  const isCountdownToday = slip?.page === '/countdown' && slip.words.isToday;
+  const isCelebrating = useCelebration(isCountdownToday ? (home?.countdown?.day ?? null) : null);
   const km = home?.distance_km ?? null;
   // Three lines of their own words reach the distance, and with large text the whisper too.
   const hasTwoLines = km !== null || (whisper === 'distance' && textSize > 1);
@@ -111,7 +113,7 @@ export default function Home() {
             top={top}
             isCrowdedMine={isCrowded(me.mood)}
             isCrowdedTheirs={isCrowded(them.mood)}
-            hasCountdown={countdown !== null || whisper === 'countdown'}
+            hasCountdown={slip !== null || whisper === 'countdown'}
             hasWidgetWhisper={isWidgetOffered}
           />
           <View style={place(22, 14)}>
@@ -235,7 +237,7 @@ export default function Home() {
           {home?.both_up && !isOld ? <BothUp top={top} /> : null}
           <Distance km={km} isWhisper={whisper === 'distance'} top={top} />
           <CountdownSlip
-            countdown={countdown}
+            slip={slip}
             isWhisper={whisper === 'countdown'}
             isCelebrating={isCelebrating}
             top={top}
@@ -263,9 +265,11 @@ export default function Home() {
         <PanelEdge />
         <View style={[styles.panel, { paddingHorizontal: at(20), paddingTop: at(12) }]}>
           <HomeGoals onError={setError}>
-            <PanelRow title="How are you?" line="Any emoji and a few words">
-              <Button kind="small" title="Write" onPress={openMood} />
-            </PanelRow>
+            <QuestionRow>
+              <PanelRow title="How are you?" line="Any emoji and a few words">
+                <Button kind="small" title="Write" onPress={openMood} />
+              </PanelRow>
+            </QuestionRow>
           </HomeGoals>
           <ErrorText code={error} />
         </View>

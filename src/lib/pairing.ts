@@ -1,6 +1,7 @@
 import { call, isObject, isPath, isText, isTextOrNull, type Reply } from '@/lib/rpc';
 import type { Square } from '@/lib/place';
 import { PLACE_STEPS, type HomeExtras } from '@/types/home';
+import type { QuestionState } from '@/types/more';
 import { NUDGES, type NudgeKind, type Nudges } from '@/types/nudges';
 import { NEEDED_DATABASE_LEVEL, type PairingStatus } from '@/types/pairing';
 
@@ -103,6 +104,20 @@ export function seeNudges(until: string): Promise<PairingResponse> {
   return callForStatus('see_nudges', { p_until: until });
 }
 
+/** Like `saveCountdown`, for a day that has been. */
+export function saveSince(
+  words: string,
+  day: string,
+  seen: string | null,
+  pairedAt: string
+): Promise<PairingResponse> {
+  return callForStatus('save_since', { p_words: words, p_day: day, p_seen: seen, p_paired_at: pairedAt });
+}
+
+export function removeSince(seen: string): Promise<PairingResponse> {
+  return callForStatus('remove_since', { p_seen: seen });
+}
+
 export function savePhone(token: string): Promise<PairingResponse> {
   return callForStatus('save_phone', { p_token: token });
 }
@@ -122,15 +137,25 @@ function isNudges(value: unknown): value is Nudges {
 
 function isHome(value: unknown): value is HomeExtras {
   if (!isObject(value) || !isTextOrNull(value.time_zone)) return false;
-  const { has_place, both_up, distance_km, countdown } = value;
-  const countdownOk =
-    countdown === null ||
-    (isObject(countdown) && [countdown.words, countdown.day, countdown.changed_at].every(isText));
+  const { has_place, both_up, distance_km, countdown, since } = value;
+  const areDaysOk = [countdown, since].every(
+    (one) => one === null || (isObject(one) && [one.words, one.day, one.changed_at].every(isText))
+  );
   return (
     typeof has_place === 'boolean' &&
     typeof both_up === 'boolean' &&
     (distance_km === null || typeof distance_km === 'number') &&
-    countdownOk
+    areDaysOk
+  );
+}
+
+function isQuestion(value: unknown): value is QuestionState {
+  if (value === null) return true;
+  return (
+    isObject(value) &&
+    [value.day, value.words].every(isText) &&
+    typeof value.they_answered === 'boolean' &&
+    ['answer', 'read'].includes(value.todo as string)
   );
 }
 
@@ -158,7 +183,7 @@ export function isStatus(value: unknown): value is PairingStatus {
   const { pair, invite } = value;
   const pairOk =
     pair === null ||
-    (isObject(pair) && isText(pair.paired_at) && isPerson(pair.partner) && isHome(pair.home) && isNudges(pair.nudges));
+    (isObject(pair) && isText(pair.paired_at) && isPerson(pair.partner) && isHome(pair.home) && isNudges(pair.nudges) && isQuestion(pair.question));
   const inviteOk =
     invite === null ||
     (isObject(invite) && isText(invite.code) && isText(invite.expires_at));

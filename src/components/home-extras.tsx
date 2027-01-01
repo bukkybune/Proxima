@@ -8,7 +8,7 @@ import { Celebration, PopWhen } from '@/components/motion';
 import { slipPath } from '@/components/shapes';
 import { FIXED_TEXT, HAND_LINE, MIN_TAP, colors, fonts, useBoard, useTextSize } from '@/components/theme';
 import { usePressStyle } from '@/components/ui';
-import type { CountdownWords } from '@/lib/countdown';
+import type { Slip } from '@/lib/countdown';
 import { distanceWords } from '@/lib/distance';
 import { lengthOf } from '@/lib/text';
 import { addWidget } from '@/lib/widget';
@@ -137,16 +137,17 @@ const SMALLEST = 14;
 const ONE_LINE = 22;
 
 type CountdownSlipProps = {
-  countdown: CountdownWords | null;
+  slip: Slip | null;
   isWhisper: boolean;
   isCelebrating: boolean;
   top: number;
 };
 
 /** The paper above the other person's name. */
-export function CountdownSlip({ countdown, isWhisper, isCelebrating, top }: CountdownSlipProps) {
+export function CountdownSlip({ slip, isWhisper, isCelebrating, top }: CountdownSlipProps) {
   const router = useRouter();
   const { at } = useBoard();
+  const countdown = slip?.words ?? null;
   const { lines, measure } = useLines(countdown?.small ?? '');
   const { width } = SLIP;
   const height = SLIP.height + (countdown && lines === 2 ? SECOND_LINE : 0);
@@ -161,7 +162,7 @@ export function CountdownSlip({ countdown, isWhisper, isCelebrating, top }: Coun
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={countdown?.said ?? 'count the days?'}
-        onPress={() => router.navigate('/countdown')}
+        onPress={() => router.navigate(slip?.page ?? '/countdown')}
         style={press}>
         {countdown ? (
           <PopWhen isOn={isCelebrating}>

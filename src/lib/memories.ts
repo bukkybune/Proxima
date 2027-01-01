@@ -1,3 +1,4 @@
+import { takeBackAnswer } from '@/lib/question';
 import { call, isObject, isText, isTextOrNull, type Reply } from '@/lib/rpc';
 import { supabase } from '@/lib/supabase';
 import type {
@@ -7,6 +8,7 @@ import type {
   Memory,
   MoodMemory,
   PictureMemory,
+  QuestionMemory,
 } from '@/types/memories';
 import { PICTURES_BUCKET } from '@/types/sharing';
 
@@ -15,13 +17,15 @@ export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?
 
 /** `before` is a day, as `next` of an earlier page gave it, or null for the newest. */
 export const getMemories = (zone: string, before: string | null): Promise<Reply<MemoriesPage>> =>
-  call('get_memories', isPage, { p_zone: zone, p_before: before });
+  call('get_scrapbook', isPage, { p_zone: zone, p_before: before });
 
 export const deleteMemory = (
   kind: DeletableKind,
   id: string
 ): Promise<Reply<{ remove: string[] }>> =>
-  call('delete_memory', isRemoved, { p_kind: kind, p_id: id, p_zone: timeZone() });
+  kind === 'question'
+    ? takeBackAnswer(id)
+    : call('delete_memory', isRemoved, { p_kind: kind, p_id: id, p_zone: timeZone() });
 
 /** Never throws. Names that could not be removed come back with the next page. */
 export async function removeFiles(paths: string[]): Promise<void> {
@@ -43,6 +47,10 @@ function isMemory(value: unknown): value is Memory {
   if (kind === 'mood') {
     const { emoji, words } = value as MoodMemory;
     return isText(emoji) && isTextOrNull(words);
+  }
+  if (kind === 'question') {
+    const { question, my_words, their_words } = value as QuestionMemory;
+    return [question, my_words].every(isText) && isTextOrNull(their_words);
   }
   const { title, weeks, todos, pictures } = value as GoalMemory;
   return (

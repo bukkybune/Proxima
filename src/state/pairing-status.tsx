@@ -21,9 +21,11 @@ import {
   removeCountdown,
   removePhone,
   removePlace,
+  removeSince,
   saveCountdown,
   savePhone,
   savePlace,
+  saveSince,
   saveTimeZone,
   seeNudges,
   sendNudge,
@@ -204,6 +206,10 @@ export class PairingStore {
   saveCountdown = (words: string, day: string, seen: string | null, pairedAt: string) =>
     this.changeSeen(() => saveCountdown(words, day, seen, pairedAt));
   removeCountdown = (seen: string) => this.changeSeen(() => removeCountdown(seen));
+
+  saveSince = (words: string, day: string, seen: string | null, pairedAt: string) =>
+    this.changeSeen(() => saveSince(words, day, seen, pairedAt));
+  removeSince = (seen: string) => this.changeSeen(() => removeSince(seen));
 
   /** Nothing is sent when it was meant for a pair that has ended by its turn. */
   sendNudge = async (

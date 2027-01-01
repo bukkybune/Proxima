@@ -19,11 +19,14 @@ export type Seen = {
   opened: Record<Whisper, boolean>;
   /** The last day with a happy moment. */
   celebratedOn: string | null;
+  /** The day whose question they do not want to see on Home any more. */
+  skippedQuestion: string | null;
 };
 
 export const NOTHING_SEEN: Seen = {
   opened: { distance: false, countdown: false, widget: false },
   celebratedOn: null,
+  skippedQuestion: null,
 };
 
 const SOURCE_KEY = 'proxima.place.v1';
@@ -54,7 +57,12 @@ export async function readSeen(userId: string): Promise<Seen> {
     countdown: countdown === true,
     widget: widget === true,
   };
-  return { opened, celebratedOn: saved.celebratedOn as string | null };
+  const { celebratedOn, skippedQuestion } = saved as Partial<Seen>;
+  return {
+    opened,
+    celebratedOn: celebratedOn ?? null,
+    skippedQuestion: isText(skippedQuestion) ? (skippedQuestion ?? null) : null,
+  };
 }
 
 let writes: Promise<unknown> = Promise.resolve();

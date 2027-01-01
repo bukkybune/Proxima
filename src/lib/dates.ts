@@ -42,8 +42,10 @@ export function msToMidnight(): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
 }
 
-export const dayAfter = (day: string): string =>
-  new Date((dayNumber(day) + 1) * 24 * HOUR_MS).toISOString().slice(0, 10);
+const dayFrom = (day: string, step: number): string =>
+  new Date((dayNumber(day) + step) * 24 * HOUR_MS).toISOString().slice(0, 10);
+export const dayAfter = (day: string): string => dayFrom(day, 1);
+export const dayBefore = (day: string): string => dayFrom(day, -1);
 
 /** "December 21", with the year if it is not this one. */
 export function formatDay(day: string, today: string): string {

@@ -42,6 +42,7 @@ function shape(rows: MemoryRow[]): string[] {
   return rows.map((row) => {
     if (row.type === 'label') return row.text;
     if (row.type === 'goal') return `goal ${row.goal.id}`;
+    if (row.type === 'question') return `question ${row.question.id}`;
     const pictures = row.type === 'beside' ? [row.placed] : row.type === 'pictures' ? row.placed : [];
     const moods = row.type === 'pictures' ? [] : row.moods;
     return [row.type, ...pictures.map(name), ...moods.map(({ id }) => id)].join(' ');

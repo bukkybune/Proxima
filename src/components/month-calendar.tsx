@@ -21,14 +21,22 @@ type MonthCalendarProps = {
   day: string | null;
   range: DayRange;
   today: string;
+  /** Arrows for a whole year too, when a day can be long ago. */
+  hasYears?: boolean;
   onChange: (day: string) => void;
 };
 
 /** One month at a time, written by hand on a sheet. */
-export function MonthCalendar({ day, range, today, onChange }: MonthCalendarProps) {
+export function MonthCalendar({ day, range, today, hasYears = false, onChange }: MonthCalendarProps) {
   const { at } = useBoard();
-  const [month, setMonth] = useState(monthOf(day ?? range.first));
-  const name = monthName(month, today);
+  const [month, setMonth] = useState(monthOf(day ?? (hasYears ? range.last : range.first)));
+  // The year is above it then.
+  const name = monthName(month, hasYears ? month : today);
+  const [first, last] = [monthOf(range.first), monthOf(range.last)];
+  const go = (step: number) => {
+    const next = monthAfter(month, step);
+    setMonth(next < first ? first : next > last ? last : next);
+  };
   return (
     <Paper
       width={WIDTH}
@@ -37,12 +45,24 @@ export function MonthCalendar({ day, range, today, onChange }: MonthCalendarProp
       tape={{ left: 128, width: 84, turn: 3 }}
       isOnlySheetTurned
       style={[styles.sheet, { paddingHorizontal: at(EDGE), paddingTop: at(20), paddingBottom: at(22) }]}>
+      {hasYears ? (
+        <View style={[styles.top, { paddingHorizontal: at(6) }]}>
+          <Arrow isBack label="Earlier year" disabled={month <= first} onPress={() => go(-12)} />
+          <Text
+            {...FIXED_TEXT}
+            accessibilityLiveRegion="polite"
+            style={[styles.year, { fontSize: at(23), lineHeight: at(23 * HAND_LINE) }]}>
+            {month.slice(0, 4)}
+          </Text>
+          <Arrow label="Later year" disabled={month >= last} onPress={() => go(12)} />
+        </View>
+      ) : null}
       <View style={[styles.top, { paddingHorizontal: at(6), paddingBottom: at(6) }]}>
         <Arrow
           isBack
           label="Earlier month"
-          disabled={month <= monthOf(range.first)}
-          onPress={() => setMonth(monthAfter(month, -1))}
+          disabled={month <= first}
+          onPress={() => go(-1)}
         />
         <View style={styles.name}>
           <Text
@@ -58,8 +78,8 @@ export function MonthCalendar({ day, range, today, onChange }: MonthCalendarProp
         </View>
         <Arrow
           label="Later month"
-          disabled={month >= monthOf(range.last)}
-          onPress={() => setMonth(monthAfter(month, 1))}
+          disabled={month >= last}
+          onPress={() => go(1)}
         />
       </View>
       <View aria-hidden style={styles.week}>
@@ -174,6 +194,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center' },
   name: { flex: 1, alignItems: 'center' },
   month: { fontFamily: fonts.hand, color: colors.ink },
+  year: { flex: 1, textAlign: 'center', fontFamily: fonts.hand, color: colors.inkSoft },
   arrow: { width: MIN_TAP, height: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
   week: { flexDirection: 'row' },
   letter: { fontFamily: fonts.hand, color: colors.inkSoft, textAlign: 'center' },

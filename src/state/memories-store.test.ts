@@ -106,7 +106,7 @@ it('sends the zone of this phone, and the day that a page ended with', async () 
   await Promise.all([store.loadMore(), store.loadMore()]);
   await store.loadMore();
   const p_zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  expect(calls('get_memories')).toEqual([
+  expect(calls('get_scrapbook')).toEqual([
     { p_zone, p_before: null },
     { p_zone, p_before: '2026-12-24' },
   ]);
@@ -120,11 +120,11 @@ it('asks one thing at a time', async () => {
   const loading = store.refresh();
   void store.pull();
   await tick();
-  expect(calls('get_memories')).toHaveLength(1);
+  expect(calls('get_scrapbook')).toHaveLength(1);
   first.resolve(ok(memoriesPage([])));
   await loading;
   await tick();
-  expect(calls('get_memories')).toHaveLength(2);
+  expect(calls('get_scrapbook')).toHaveLength(2);
 });
 
 it('throws away an answer that was asked for before the pair ended', async () => {
@@ -258,7 +258,7 @@ it('starts over in another time zone', async () => {
   expect(ids(store.getSnapshot().entries)).toEqual(['2026-12-24']);
   isIn('America/Chicago');
   await store.loadMore();
-  expect(calls('get_memories').map((args) => [args?.p_zone, args?.p_before])).toEqual([
+  expect(calls('get_scrapbook').map((args) => [args?.p_zone, args?.p_before])).toEqual([
     ['America/Chicago', null],
     ['America/Chicago', '2026-12-24'],
     ['Africa/Lagos', null],
@@ -293,7 +293,7 @@ it('loads at once what gets old while it is in view, and once more if that happe
   const store = start();
   const stop = store.watch();
   await tick();
-  expect(calls('get_memories')).toHaveLength(1);
+  expect(calls('get_scrapbook')).toHaveLength(1);
   const slow = pending<RpcReply>();
   memoriesRpc.mockImplementationOnce(() => slow.promise);
   store.markOld();
@@ -303,9 +303,9 @@ it('loads at once what gets old while it is in view, and once more if that happe
   slow.resolve(ok(memoriesPage([])));
   await tick();
   await tick();
-  expect(calls('get_memories')).toHaveLength(3);
+  expect(calls('get_scrapbook')).toHaveLength(3);
   stop();
   store.markOld();
   await tick();
-  expect(calls('get_memories')).toHaveLength(3);
+  expect(calls('get_scrapbook')).toHaveLength(3);
 });

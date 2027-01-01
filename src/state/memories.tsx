@@ -92,6 +92,8 @@ export function MemoriesProvider({ children }: { children: ReactNode }) {
     if (doubt !== null && doubt !== lastDoubt.current) store.markOld();
     lastDoubt.current = doubt;
   }, [status, store]);
+  // Both answers together are one more paper.
+  useOnChange(status?.pair ? JSON.stringify(status.pair.question) : null, () => store.markOld());
   // A goal can be on any day.
   useOnChange(goals?.version ?? null, () => store.markOld(true));
 

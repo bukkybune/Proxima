@@ -52,7 +52,7 @@ export const supabase = {
   rpc: new Proxy(jest.fn<Promise<RpcReply>, RpcArgs>(), {
     apply: async (rpc, self, args: RpcArgs) => {
       if (GOAL_FUNCTIONS.test(args[0])) return goalsRpc(...args);
-      if (/memor/.test(args[0])) return memoriesRpc(...args);
+      if (/memor|scrapbook/.test(args[0])) return memoriesRpc(...args);
       if (/note/.test(args[0])) return notesRpc(...args);
       const reply: RpcReply = await Reflect.apply(rpc, self, args);
       const status = (reply?.data as { data?: PairingStatus } | null)?.data;

@@ -4,7 +4,9 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Blob, ClosingDoodles, MEMORIES_SCENE, MemoriesScene } from '@/components/drawing';
-import { useOwner, usePicture } from '@/components/memory-pieces';
+import { Answers } from '@/components/answers';
+import { PaperWords } from '@/components/paper';
+import { useOwner, usePicture, useSaid } from '@/components/memory-pieces';
 import { Emoji, sayEmoji } from '@/components/mood';
 import { useGoBack } from '@/components/page';
 import { Note, TapedPicture } from '@/components/taped-picture';
@@ -16,11 +18,11 @@ import { findMemory } from '@/state/memories-store';
 import { useMemories } from '@/state/memories';
 import { useToday } from '@/state/today';
 import { useAction } from '@/state/use-action';
-import type { DeletableKind, Memory } from '@/types/memories';
+import type { DeletableKind, Memory, QuestionMemory } from '@/types/memories';
 
-const KINDS: DeletableKind[] = ['picture', 'proof', 'mood'];
+const KINDS: DeletableKind[] = ['picture', 'proof', 'mood', 'question'];
 
-/** One picture or mood, large. */
+/** One picture, mood or question, large. */
 export default function MemoryScreen() {
   const { kind: asked, id = '' } = useLocalSearchParams<{ kind?: string; id?: string }>();
   const kind = KINDS.find((one) => one === asked) ?? 'picture';
@@ -46,14 +48,17 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
   const { busy, error, run } = useAction();
   const { name, whose, note } = useOwner(memory);
 
+  const isQuestion = memory.kind === 'question';
+  const verb = isQuestion ? 'Take back' : 'Delete';
+
   function askToDelete() {
     Alert.alert(
-      kind === 'mood' ? 'Delete this mood?' : 'Delete this picture?',
+      isQuestion ? 'Take back your answer?' : kind === 'mood' ? 'Delete this mood?' : 'Delete this picture?',
       memory.shared ? 'It goes away for both of you.' : undefined,
       [
         { text: 'Cancel', style: 'cancel' },
         // Once it is gone, the screen closes itself.
-        { text: 'Delete', style: 'destructive', onPress: () => void run(() => store.remove(kind, id)) },
+        { text: verb, style: 'destructive', onPress: () => void run(() => store.remove(kind, id)) },
       ]
     );
   }
@@ -72,7 +77,9 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
         <MemoriesScene top={top + at(MEMORIES_SCENE)} />
         <RoundButton isWhite icon="back" label="Back" onPress={onBack} style={styles.back} />
         <View style={[styles.memory, { paddingTop: at(34) }]}>
-          {memory.kind === 'mood' ? (
+          {memory.kind === 'question' ? (
+            <BigQuestion question={memory} />
+          ) : memory.kind === 'mood' ? (
             <View accessible accessibilityLabel={`${name}, ${sayEmoji(memory.emoji)}`}>
               <Blob width={at(180)} color={colors.white}>
                 <Emoji emoji={memory.emoji} size={at(102)} />
@@ -85,7 +92,7 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
             />
           )}
           <Words memory={memory} />
-          <AppText style={styles.when}>{`${name}, ${day}`}</AppText>
+          <AppText style={styles.when}>{isQuestion ? day : `${name}, ${day}`}</AppText>
           {note ? <Note text={note} /> : null}
         </View>
         <View style={styles.doodles}>
@@ -95,8 +102,8 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
         {memory.mine ? (
           <Button
             kind="quiet"
-            title="Delete"
-            icon="bin"
+            title={verb}
+            icon={isQuestion ? undefined : 'bin'}
             disabled={busy}
             onPress={askToDelete}
             style={styles.delete}
@@ -104,6 +111,14 @@ function OpenMemory({ memory, kind, id, onBack }: OpenMemoryProps) {
         ) : null}
       </ScrollView>
     </View>
+  );
+}
+
+function BigQuestion({ question }: { question: QuestionMemory }) {
+  return (
+    <PaperWords words={question.question}>
+      <Answers all={useSaid(question)} />
+    </PaperWords>
   );
 }
 
@@ -122,7 +137,8 @@ function Words({ memory }: { memory: Memory }) {
     mood: 'words' in memory ? memory.words : null,
     goal: 'title' in memory ? memory.title : null,
     picture: 'caption' in memory ? memory.caption : null,
-    question: 'question' in memory ? memory.question : null,
+    // On the paper already.
+    question: null,
   }[memory.kind];
   if (!words) return null;
   return (

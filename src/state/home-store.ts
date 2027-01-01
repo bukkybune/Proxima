@@ -147,6 +147,8 @@ export class HomeStore {
     if (!opened[whisper]) this.setSeen({ opened: { ...opened, [whisper]: true } });
   };
 
+  skipQuestion = (day: string) => this.setSeen({ skippedQuestion: day });
+
   markCelebrated = (day: string) => this.setSeen({ celebratedOn: day });
 
   private choose(): number {
@@ -203,7 +205,7 @@ export class HomeStore {
     const { userId, choice } = this;
     if (!userId) return;
     const [saved, seen] = await Promise.all([readSource(), readSeen(userId)]);
-    const { opened, celebratedOn } = this.snapshot;
+    const { opened, celebratedOn, skippedQuestion } = this.snapshot;
     this.set({
       isReady: true,
       // Something may have been opened before this was read.
@@ -213,6 +215,7 @@ export class HomeStore {
         widget: opened.widget || seen.opened.widget,
       },
       celebratedOn: celebratedOn ?? seen.celebratedOn,
+      skippedQuestion: skippedQuestion ?? seen.skippedQuestion,
     });
     // A choice made meanwhile is newer.
     if (choice === this.choice) this.saved = saved;
@@ -249,8 +252,8 @@ export class HomeStore {
 
   private setSeen(part: Partial<Seen>) {
     this.set(part);
-    const { opened, celebratedOn } = this.snapshot;
-    if (this.userId) writeSeen(this.userId, { opened, celebratedOn });
+    const { opened, celebratedOn, skippedQuestion } = this.snapshot;
+    if (this.userId) writeSeen(this.userId, { opened, celebratedOn, skippedQuestion });
   }
 
   private set(part: Partial<HomeSnapshot>) {
