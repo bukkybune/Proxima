@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler } from 'react-native';
 
 import { FormPage } from '@/components/page';
@@ -19,11 +19,19 @@ export default function DeleteAccount() {
   const { busy, error, run } = useAction();
   const [password, setPassword] = useState('');
   useNoWayBack(busy);
+  // The app can notice first that the account is gone. Then someone else may be here by the end.
+  const isHere = useRef(false);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
 
   function submit() {
     void run(async () => {
       const failure = await erase(password);
-      if (!failure) await leaveForGood();
+      if (!failure && isHere.current) await leaveForGood();
       return failure;
     });
   }

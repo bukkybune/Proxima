@@ -92,7 +92,7 @@ export async function sendCode(kind: EmailKind, emailInput: string): Promise<Err
 export const cleanEmailCode = (input: string) => input.replace(/\s/g, '');
 
 /** A code whose answer never came. It may have worked, and works only once. */
-let lostCode: string | null = null;
+let lost: { email: string; token: string } | null = null;
 
 /** Signs them in on this phone. */
 export async function confirmEmail(email: string, codeInput: string): Promise<ErrorCode | null> {
@@ -101,13 +101,18 @@ export async function confirmEmail(email: string, codeInput: string): Promise<Er
   const typed = signedUp?.email === tidyEmail(email) ? signedUp.password : null;
   const failure = await verify(supabase, email, token, 'email');
   if (failure) {
-    const isUsedUp = failure === 'email_code_wrong' && lostCode === token && typed !== null;
-    lostCode = failure === 'network' ? token : lostCode;
+    const isLost = lost?.token === token && lost.email === tidyEmail(email);
+    if (failure === 'network') lost = { email: tidyEmail(email), token };
     // Then their email is confirmed, and the password opens the account.
-    return isUsedUp && (await signIn(email, typed)) === null ? null : failure;
+    const isIn =
+      isLost &&
+      failure === 'email_code_wrong' &&
+      typed !== null &&
+      (await signIn(email, typed)) === null;
+    return isIn ? null : failure;
   }
   signedUp = null;
-  lostCode = null;
+  lost = null;
   forgetDeleting();
   // Whoever signed up with this address before, without being able to confirm it, knows the other one.
   if (typed !== null) await supabase.auth.updateUser({ password: typed }).catch(() => {});

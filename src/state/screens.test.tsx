@@ -54,15 +54,14 @@ describe('/sign-in', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
-  it('offers the confirmation email again when the email is not confirmed', async () => {
+  it('opens the page for the code when the email is not confirmed', async () => {
     await open('/sign-in');
-    expect(screen.queryByText('Send it again')).toBeNull();
     supabase.auth.signInWithPassword.mockResolvedValue({
       error: { status: 400, code: 'email_not_confirmed' },
     });
     await type('Email', ` ${EMAIL}`);
     await press('Sign in');
-    expect(screen.getByText(ERROR_MESSAGES.email_not_confirmed)).toBeTruthy();
+    expect(screen).toHavePathname('/check-email');
     await press('Send it again');
     expect(supabase.auth.resend).toHaveBeenCalledWith({ type: 'signup', email: EMAIL });
     expect(screen.getByText('Sent.')).toBeTruthy();
@@ -98,31 +97,6 @@ describe('/sign-up', () => {
       options: { data: { display_name: 'Ada' } },
     });
     expect(screen).toHavePathname('/home');
-  });
-
-  it('goes to /check-email without a session, then back to sign in with the email', async () => {
-    await open('/sign-in');
-    await press('Create an account');
-    await fill('Ada', EMAIL, 'password');
-    expect(screen).toHavePathname('/check-email');
-    expect(
-      screen.getByText(`We sent a link to ${EMAIL}. Open it, then come back and sign in.`)
-    ).toBeTruthy();
-
-    await press('Send it again');
-    expect(supabase.auth.resend).toHaveBeenCalledWith({ type: 'signup', email: EMAIL });
-    expect(screen.getByText('Sent.')).toBeTruthy();
-
-    supabase.auth.resend.mockResolvedValue({
-      error: { status: 429, code: 'over_email_send_rate_limit' },
-    });
-    await press('Send it again');
-    expect(screen.queryByText('Sent.')).toBeNull();
-    expect(screen.getByText(ERROR_MESSAGES.rate_limited)).toBeTruthy();
-
-    await press('Sign in');
-    expect(screen).toHavePathname('/sign-in');
-    expect(screen.getByLabelText('Email')).toHaveDisplayValue(EMAIL);
   });
 
   it.each([
@@ -174,11 +148,11 @@ describe('/pair', () => {
     await press('Create a code');
     expect(screen.getByRole('alert')).toHaveTextContent('Your code is ready.');
     expect(screen.getByText('K7M4-2RXH')).toBeTruthy();
-    expect(screen.getByText('Send this code to one person.')).toBeTruthy();
+    expect(screen.getByText('Send this to one person. They get a link with the code in it.')).toBeTruthy();
     expect(screen.getByText(/^Works until .*2026/)).toBeTruthy();
     await press('Share');
     expect(share).toHaveBeenCalledWith({
-      message: expect.stringMatching(/^Pair with me on Proxima, .* tap Invite, .* enter K7M4-2RXH\. It stops/),
+      message: expect.stringMatching(/^Pair with me on Proxima: https:.*#K7M4-2RXH\nOr type .* K7M4-2RXH\. It stops/),
     });
   });
 
@@ -263,12 +237,11 @@ describe('/settings', () => {
     await open('/settings', paired());
     expect(screen.getByText('Ada and Tolu')).toBeTruthy();
     expect(screen.getByText(/^Paired since .*2026/)).toBeTruthy();
-    // The one that can't be taken back comes last, and nothing promises what is not there.
+    // The ones that can't be taken back come last.
     const names = (role: 'button' | 'link') =>
       screen.getAllByRole(role).map(({ props }) => props.accessibilityLabel);
     expect(names('button')).toEqual(['Back', 'Distance', 'Countdown']);
-    expect(names('link')).toEqual(['Sign out', 'Unpair']);
-    expect(screen.queryByText(/delete/i)).toBeNull();
+    expect(names('link')).toEqual(['Sign out', 'Unpair', 'Delete my account']);
   });
 
   it('shows one name, and no unpair, when solo', async () => {

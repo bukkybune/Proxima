@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { Announcement, Button } from '@/components/ui';
@@ -11,13 +11,14 @@ import { ERROR_MESSAGES } from '@/types/pairing';
 export function ResendEmail({ kind, email }: { kind: EmailKind; email: string }) {
   const { busy, error, run } = useAction();
   const [sent, setSent] = useState(false);
-  const seconds = useSecondsUntilAgain(kind, email);
+  const [seconds, update] = useSecondsUntilAgain(kind, email);
 
   function resend() {
     setSent(false);
     void run(async () => {
       const failure = await sendCode(kind, email);
       setSent(!failure);
+      update();
       return failure;
     });
   }
@@ -37,10 +38,10 @@ export function ResendEmail({ kind, email }: { kind: EmailKind; email: string })
 
 const secondsLeft = (kind: EmailKind, email: string) => Math.ceil(msUntilAgain(kind, email) / 1000);
 
-function useSecondsUntilAgain(kind: EmailKind, email: string): number {
+function useSecondsUntilAgain(kind: EmailKind, email: string) {
   const [seconds, setSeconds] = useState(() => secondsLeft(kind, email));
+  const update = useCallback(() => setSeconds(secondsLeft(kind, email)), [kind, email]);
   useEffect(() => {
-    const update = () => setSeconds(secondsLeft(kind, email));
     const timer = setInterval(update, 1000);
     // Timers stand still while the person looks for the email.
     const subscription = AppState.addEventListener('change', update);
@@ -48,6 +49,6 @@ function useSecondsUntilAgain(kind: EmailKind, email: string): number {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [kind, email]);
-  return seconds;
+  }, [update]);
+  return [seconds, update] as const;
 }

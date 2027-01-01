@@ -12,6 +12,7 @@ describe('authErrorCode', () => {
     ['weak_password', 'weak_password'],
     ['over_request_rate_limit', 'rate_limited'],
     ['over_email_send_rate_limit', 'rate_limited'],
+    ['otp_expired', 'email_code_wrong'],
     ['something_new', 'unexpected'],
     ['toString', 'unexpected'],
   ])('turns %s into %s', (code, expected) => {

@@ -5,8 +5,17 @@ import type { PGlite } from '@electric-sql/pglite';
 
 import { openDb, runAs, runAsStorage } from '../../supabase/tests/db';
 
-type User = { id: string; email: string; password: string };
-type Token = { userId: string; sessionId: string; expiresAt: number };
+type User = {
+  id: string;
+  email: string;
+  password: string;
+  isConfirmed: boolean;
+  /** Of each kind the last one works, once. */
+  codes: { confirm?: string; password?: string };
+};
+/** `typedAt` is when the password was typed, in seconds. Null when they came with a code. */
+type SignIn = { userId: string; sessionId: string; typedAt: number | null };
+type Token = SignIn & { expiresAt: number };
 type Handler = (path: string, init: RequestInit) => Promise<Response | null> | Response | null;
 
 const TOKEN_SECONDS = 3600;
@@ -25,10 +34,12 @@ export class TestServer {
   /** Lets a test delay, drop or replace a reply. Return null to carry on as normal. */
   intercept: Handler | null = null;
   log: string[] = [];
+  /** The emails with a code. */
+  emails: { to: string; kind: 'confirm' | 'password'; code: string }[] = [];
   private queue: Promise<unknown> = Promise.resolve();
   private users: User[] = [];
   private access = new Map<string, Token>();
-  private refresh = new Map<string, Pick<Token, 'userId' | 'sessionId'>>();
+  private refresh = new Map<string, SignIn>();
   private files = new Map<string, Uint8Array>();
   private signed = new Map<string, { name: string; expiresAt: number }>();
 
@@ -65,15 +76,24 @@ export class TestServer {
     if (path.startsWith('/auth/v1/token?grant_type=password')) return this.signIn(body);
     if (path.startsWith('/auth/v1/token?grant_type=refresh_token')) {
       const kept = this.refresh.get(body.refresh_token);
-      if (!kept) return authError(400, 'refresh_token_not_found');
+      if (!kept || !(await this.isOpen(kept))) return authError(400, 'refresh_token_not_found');
       this.refresh.delete(body.refresh_token);
-      return json(200, await this.session(kept.userId, kept.sessionId));
+      return json(200, await this.session(kept));
     }
     if (path.startsWith('/auth/v1/logout')) {
-      const sessionId = this.tokenOf(init)?.sessionId;
-      await this.alone(() => this.db.query('delete from auth.sessions where id = $1', [sessionId]));
+      const token = this.tokenOf(init);
+      const isEverywhere = path.includes('scope=global');
+      await this.alone(() =>
+        this.db.query(`delete from auth.sessions where ${isEverywhere ? 'user_id' : 'id'} = $1`, [
+          isEverywhere ? token?.userId : token?.sessionId,
+        ])
+      );
       return new Response(null, { status: 204 });
     }
+    if (path.startsWith('/auth/v1/verify')) return this.verify(body);
+    if (path.startsWith('/auth/v1/resend')) return this.sendCode('confirm', body.email);
+    if (path.startsWith('/auth/v1/recover')) return this.sendCode('password', body.email);
+    if (path.startsWith('/auth/v1/user')) return this.setPassword(body.password, init);
     if (path.startsWith('/rest/v1/rpc/')) return this.rpc(path.slice(13), body, init);
     throw new Error(`Unexpected request: ${path}`);
   }
@@ -86,27 +106,108 @@ export class TestServer {
     return (await this.intercept?.(path, init)) ?? this.answer(path, init);
   };
 
+  /** With confirmation on, a taken address gets the same answer as a new one. */
   private async signUp(body: { email: string; password: string; data: unknown }) {
-    if (this.users.some((user) => user.email === body.email)) {
-      return authError(422, 'user_already_exists');
+    const email = body.email.toLowerCase();
+    const known = await this.userOf(email);
+    if (known && !this.confirmEmail) return authError(422, 'user_already_exists');
+    if (known) {
+      if (!known.isConfirmed) this.send(known, 'confirm');
+      return json(200, { id: randomUUID(), email });
     }
-    const user = { id: randomUUID(), email: body.email, password: body.password };
-    await this.db.query(
-      'insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3::text::jsonb)',
-      [user.id, user.email, JSON.stringify(body.data)]
+    const { password } = body;
+    const user = { id: randomUUID(), email, password, isConfirmed: !this.confirmEmail, codes: {} };
+    await this.alone(() =>
+      this.db.query(
+        'insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3::text::jsonb)',
+        [user.id, user.email, JSON.stringify(body.data)]
+      )
     );
     this.users.push(user);
-    return json(200, this.confirmEmail ? { id: user.id, email: user.email } : await this.session(user.id));
+    if (this.confirmEmail) {
+      this.send(user, 'confirm');
+      return json(200, { id: user.id, email });
+    }
+    return json(200, await this.session(await this.byPassword(user.id)));
   }
 
   private async signIn(body: { email: string; password: string }) {
-    const user = this.users.find(
-      ({ email, password }) => email === body.email && password === body.password
-    );
-    return user ? json(200, await this.session(user.id)) : authError(400, 'invalid_credentials');
+    const user = await this.userOf(body.email);
+    if (user?.password !== body.password) return authError(400, 'invalid_credentials');
+    // A new project setting does not ask those from before.
+    if (!user.isConfirmed) return authError(400, 'email_not_confirmed');
+    return json(200, await this.session(await this.byPassword(user.id)));
   }
 
-  private async session(userId: string, sessionId: string = randomUUID()) {
+  /** Undefined also once the account was deleted in the database. */
+  private async userOf(email: string): Promise<User | undefined> {
+    const user = this.users.find((one) => one.email === email.toLowerCase());
+    if (!user) return undefined;
+    const { rows } = await this.alone(() =>
+      this.db.query('select 1 from auth.users where id = $1', [user.id])
+    );
+    if (rows.length > 0) return user;
+    this.users = this.users.filter((one) => one !== user);
+    return undefined;
+  }
+
+  private send(user: User, kind: 'confirm' | 'password') {
+    const code = String(10_000_000 + this.emails.length * 7_919);
+    user.codes[kind] = code;
+    this.emails.push({ to: user.email, kind, code });
+  }
+
+  private async sendCode(kind: 'confirm' | 'password', email: string) {
+    const user = await this.userOf(email);
+    if (user && (kind === 'password' || !user.isConfirmed)) this.send(user, kind);
+    return json(200, {});
+  }
+
+  private async verify(body: { email: string; token: string; type: 'email' | 'recovery' }) {
+    const user = await this.userOf(body.email);
+    const kind = body.type === 'email' ? 'confirm' : 'password';
+    if (!user || user.codes[kind] !== body.token) return authError(403, 'otp_expired');
+    delete user.codes[kind];
+    user.isConfirmed = true;
+    return json(
+      200,
+      await this.session({ userId: user.id, sessionId: randomUUID(), typedAt: null })
+    );
+  }
+
+  /** Every other sign-in of theirs ends, as on the real server. */
+  private async setPassword(password: string, init: RequestInit) {
+    const token = this.tokenOf(init);
+    const user = this.users.find(({ id }) => id === token?.userId);
+    if (!token || !user || !(await this.isOpen(token))) return authError(403, 'session_not_found');
+    if (user.password === password) return authError(422, 'same_password');
+    user.password = password;
+    await this.alone(() =>
+      this.db.query('delete from auth.sessions where user_id = $1 and id <> $2', [
+        user.id,
+        token.sessionId,
+      ])
+    );
+    return json(200, { id: user.id, email: user.email });
+  }
+
+  private async isOpen({ sessionId }: SignIn): Promise<boolean> {
+    const { rows } = await this.alone(() =>
+      this.db.query('select 1 from auth.sessions where id = $1', [sessionId])
+    );
+    return rows.length > 0;
+  }
+
+  private async byPassword(userId: string): Promise<SignIn> {
+    // By the clock of the database, which is the one that compares.
+    const { rows } = await this.alone(() =>
+      this.db.query<{ at: number }>('select floor(extract(epoch from now()))::int as at')
+    );
+    return { userId, sessionId: randomUUID(), typedAt: rows[0]!.at };
+  }
+
+  private async session(signIn: SignIn) {
+    const { userId, sessionId } = signIn;
     await this.alone(() =>
       this.db.query('insert into auth.sessions (id, user_id) values ($1, $2) on conflict do nothing', [
         sessionId,
@@ -116,8 +217,8 @@ export class TestServer {
     const token = randomUUID();
     const refreshToken = randomUUID();
     const expiresAt = Math.floor(this.now() / 1000) + TOKEN_SECONDS;
-    this.access.set(token, { userId, sessionId, expiresAt });
-    this.refresh.set(refreshToken, { userId, sessionId });
+    this.access.set(token, { ...signIn, expiresAt });
+    this.refresh.set(refreshToken, signIn);
     return {
       access_token: token,
       refresh_token: refreshToken,
@@ -225,12 +326,15 @@ export class TestServer {
       return json(401, { code: 'PGRST303', message: 'JWT expired' });
     }
     const names = Object.keys(args);
-    // Only this one asks which sign-in is calling, which `runAs` does not say.
-    const from =
-      token && name === 'save_phone'
-        ? ` from (select set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb
-            || '{"session_id": "${token.sessionId}"}')::text, false)) signed_in`
-        : '';
+    // What `runAs` does not say about the sign-in.
+    const claims = token && {
+      session_id: token.sessionId,
+      amr: [{ method: token.typedAt ? 'password' : 'otp', timestamp: token.typedAt ?? 0 }],
+    };
+    const from = claims
+      ? ` from (select set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb
+            || '${JSON.stringify(claims)}')::text, false)) signed_in`
+      : '';
     const sql = `select public.${name}(${names.map((arg, i) => `${arg} => $${i + 1}`).join(', ')}) as result${from}`;
     try {
       const rows = await this.query<{ result: unknown }>(token, sql, Object.values(args));
