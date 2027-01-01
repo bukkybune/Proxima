@@ -163,8 +163,9 @@ describe('the order', () => {
     jest.mocked(ImageManipulator.manipulate).mockReturnValue({
       renderAsync: () => new Promise(() => {}),
     } as never);
+    jest.useFakeTimers();
     void takePen().draw('user-a', SHOWN);
-    await new Promise((done) => setTimeout(done, 5));
+    await jest.advanceTimersByTimeAsync(5);
     await clearWidget();
     expect(isEmpty(homeScreen.now)).toBe(true);
     // And it does not hold up the next person.

@@ -4,6 +4,7 @@ import { inTime } from '@/lib/in-time';
 import { getMyStatus } from '@/lib/pairing';
 import {
   deleteAllPictures,
+  deletePicture,
   downloadPicture,
   findPicture,
   isPicturePath,
@@ -105,6 +106,10 @@ async function fetchPicture(turn: Turn, userId: string, path: string): Promise<b
     const now = await whoIsHere();
     if (now === null) deleteAllPictures();
     else if (now) keepOnlyPicturesOf(now);
+    // Or the pair has ended, and nobody else would delete it.
+    const shown = readWidget()?.shown;
+    const isNamed = [shown?.me.picture, shown?.them?.picture].includes(path);
+    if (!turn.isGood() && !isNamed) deletePicture(userId, path);
     return now === userId && size > 0;
   } catch {
     return false;

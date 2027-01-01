@@ -15,7 +15,7 @@ import { inTime } from '@/lib/in-time';
 import { forgetSession } from '@/lib/secure-session';
 import { supabase } from '@/lib/supabase';
 import { tidyEmail } from '@/lib/text';
-import { clearWidget } from '@/lib/widget';
+import { clearWidget, holdTurns } from '@/lib/widget';
 import type { ErrorCode } from '@/types/pairing';
 
 export type SessionState =
@@ -136,7 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     beforeLeaving.current = work;
   }, []);
 
-  const signOut = useCallback(
+  const leave = useCallback(
     async (reason?: ErrorCode) => {
       // First of all, and without internet too: anyone can see the home screen.
       await inTime(clearWidget(), CLEARING_MS).catch(() => {});
@@ -162,6 +162,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
     },
     [accessToken]
+  );
+
+  const signOut = useCallback(
+    async (reason?: ErrorCode) => {
+      const letGo = holdTurns();
+      try {
+        await leave(reason);
+      } finally {
+        letGo();
+      }
+    },
+    [leave]
   );
 
   const clearNotice = useCallback(() => setNotice(null), []);

@@ -62,6 +62,8 @@ type Job = { userId: string; shown: ShownWidget } | { userId: null; shown: null 
 let era = 0;
 /** Goes up with every drawing from a new answer, so that an older answer does not replace it. */
 let count = 0;
+/** How many sign-outs are going on. The session is still there then. */
+let leaving = 0;
 let pending: Job | null = null;
 let running: Promise<void> | null = null;
 
@@ -194,6 +196,19 @@ export async function clearWidget(): Promise<void> {
   await paint(emptyDrawing(), () => true).catch(() => {});
 }
 
+/**
+ * Until the returned function is called, no run without the app can start to draw. For a sign-out,
+ * because such a run would still find the session.
+ */
+export function holdTurns(): () => void {
+  leaving += 1;
+  let isHeld = true;
+  return () => {
+    if (isHeld) leaving -= 1;
+    isHeld = false;
+  };
+}
+
 /** Draws what is kept, or the empty hearts. */
 export async function redrawWidget(): Promise<void> {
   if (!isWidgetAvailable()) return;
@@ -226,7 +241,7 @@ export function takePen(): Pen {
 /** For a run without the app. No good either once the app or another run has drawn something newer. */
 export function takeTurn(): Pen & { end: () => void } {
   const pen = takePen();
-  let isOver = false;
+  let isOver = leaving > 0;
   count += 1;
   let last = count;
   const isGood = () => !isOver && pen.isGood() && last === count;

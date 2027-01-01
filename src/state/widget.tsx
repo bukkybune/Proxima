@@ -37,9 +37,12 @@ function Sync() {
     const shown = widgetOf(status, mood);
     const isHere = [shown.me.picture, shown.them?.picture].map((path) => Boolean(path && findPath(path)));
     const now = JSON.stringify([shown, isHere]);
-    if (now === drawn.current) {
+    const kept = readWidget();
+    // An hourly run may have drawn something else since.
+    const isSame = !kept || JSON.stringify(kept.shown) === JSON.stringify(shown);
+    if (now === drawn.current && isSame) {
       // What is kept goes too when the pictures of an earlier pair do.
-      if (!readWidget()) writeWidget(userId, shown);
+      if (!kept) writeWidget(userId, shown);
       return;
     }
     drawn.current = now;

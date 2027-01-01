@@ -2,9 +2,11 @@ import { act, renderRouter, screen } from 'expo-router/testing-library';
 import { Platform } from 'react-native';
 import * as Library from 'react-native-android-widget';
 
-import { readWidget, savePicture, writeWidget } from '@/lib/picture-files';
-import { widgetOf } from '@/lib/widget';
+import { findPicture, readWidget, savePicture, writeWidget } from '@/lib/picture-files';
+import { holdTurns, registerWidget, widgetOf } from '@/lib/widget';
 import {
+  callsTo,
+  download,
   emitAppState,
   emitAuth,
   failed,
@@ -18,7 +20,7 @@ import {
   unpaired,
   type RpcReply,
 } from '@/test/fake-supabase';
-import { hasPicture, homeScreen, isEmpty, resetHomeScreen, ROW } from '@/test/fake-widget';
+import { hasPicture, homeScreen, isEmpty, resetHomeScreen, ROW, startTask } from '@/test/fake-widget';
 import { advance, press, pressAndConfirm, settle } from '@/test/helpers';
 import type { PairingStatus } from '@/types/pairing';
 
@@ -115,6 +117,107 @@ describe('while the app is open', () => {
   });
 });
 
+/** One of Android's, with time to finish. */
+async function hourlyRun() {
+  await act(async () => {
+    const run = startTask('WIDGET_UPDATE');
+    await jest.advanceTimersByTimeAsync(500);
+    await run;
+  });
+}
+
+describe('with an hourly run in between', () => {
+  const alone = () => ({ ...unpaired(), me: full().me });
+  const withoutTheirs = () => {
+    const one = full();
+    one.pair!.partner.picture = null;
+    return one;
+  };
+  beforeEach(() => registerWidget());
+
+  it('takes a picture away again that only the run had drawn', async () => {
+    status = withoutTheirs();
+    await open();
+    await act(async () => emitAppState('background'));
+    status = full('secret.jpg');
+    await hourlyRun();
+    expect(has('secret.jpg')).toBe(true);
+    status = withoutTheirs();
+    await act(async () => emitAppState('active'));
+    await settle();
+    await advance(50);
+    expect(has('secret.jpg')).toBe(false);
+    expect(readWidget()?.shown.them?.picture).toBeNull();
+  });
+
+  it('has the new mood in the end, when the run got the old one', async () => {
+    await open();
+    const slow = pending<RpcReply>();
+    replies.set_mood = () => slow.promise;
+    await press('Sleepy');
+    await hourlyRun();
+    status = full();
+    status.me.mood!.emoji = '😴';
+    await act(async () => slow.resolve(ok(status)));
+    await advance(50);
+    expect(homeScreen.now.svg).toContain('>😴<');
+  });
+
+  it('leaves no file when the pair ended during its download', async () => {
+    status = withoutTheirs();
+    await open('/settings');
+    status = full('late.jpg');
+    const slow = pending<void>();
+    download.mockImplementation(() => slow.promise.then(() => jpeg()));
+    let run = Promise.resolve();
+    await act(async () => {
+      run = startTask('WIDGET_UPDATE');
+      await jest.advanceTimersByTimeAsync(300);
+    });
+    replies.unpair = () => ok((status = alone()));
+    await pressAndConfirm('Unpair');
+    await act(async () => {
+      slow.resolve();
+      await jest.advanceTimersByTimeAsync(300);
+      await run;
+    });
+    expect(findPicture('user-a', 'late.jpg')).toBeNull();
+    expect(has('late.jpg')).toBe(false);
+  });
+
+  it('does not bring anything back while a sign-out goes on, and goes on after it', async () => {
+    await open('/settings');
+    const slow = pending<{ error: null }>();
+    supabase.auth.signOut.mockReturnValue(slow.promise);
+    await press('Sign out');
+    await advance(50);
+    homeScreen.drawn = [];
+    await hourlyRun();
+    expect(homeScreen.drawn.every(isEmpty)).toBe(true);
+    expect(readWidget()).toBeNull();
+    await act(async () => slow.resolve({ error: null }));
+    await settle();
+    // Nobody is there any more, and then somebody is again.
+    await act(async () => emitAuth('SIGNED_OUT', null));
+    await act(async () => emitAuth('SIGNED_IN', fakeSession()));
+    await settle();
+    const before = callsTo('get_my_status');
+    await hourlyRun();
+    expect(callsTo('get_my_status')).toBeGreaterThan(before);
+    expect(has('theirs.jpg')).toBe(true);
+  });
+
+  it('can draw again after a sign-out that failed', async () => {
+    const letGo = holdTurns();
+    await hourlyRun();
+    expect(homeScreen.drawn.every(isEmpty)).toBe(true);
+    letGo();
+    letGo();
+    await hourlyRun();
+    expect(has('theirs.jpg')).toBe(true);
+  });
+});
+
 describe('leaving', () => {
   it('empties it before anything is sent, also without internet, and nothing comes back', async () => {
     await open('/settings');
@@ -176,6 +279,7 @@ describe('leaving', () => {
     await act(async () => slow.resolve(ok(theirs)));
     await advance(50);
     expect(homeScreen.now.label).toBe('You and Kemi');
+    replies.get_my_status = () => ok({ ...theirs });
     await poll();
     expect(readWidget()?.userId).toBe('user-b');
   });
